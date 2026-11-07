@@ -75,6 +75,8 @@ const {
   isPreviewing,
   exitPreview,
 } = useCluPreviewMode()
+// En entrant dans un aperçu, démarrer à 100 %, puis laisser le zoom
+// fonctionner dans tous les réseaux (RATP, SNCF, TCL, RTM, Ilévia, etc.).
 watch(isPreviewing, value => { if (value) viewZoom.value = 1 })
 
 /*
@@ -194,14 +196,14 @@ onBeforeUnmount(() => {
           <div
             class="editor-zoom-space"
             :style="mapSurfaceSize.width && mapSurfaceSize.height ? {
-              width: `${mapSurfaceSize.width * (isPreviewing ? 1 : viewZoom)}px`,
-              height: `${mapSurfaceSize.height * (isPreviewing ? 1 : viewZoom)}px`,
+              width: `${mapSurfaceSize.width * viewZoom}px`,
+              height: `${mapSurfaceSize.height * viewZoom}px`,
             } : undefined"
           >
             <div
               class="editor-zoom-transform"
-              :data-view-zoom="isPreviewing ? 1 : viewZoom"
-              :style="{ transform: `scale(${isPreviewing ? 1 : viewZoom})` }"
+              :data-view-zoom="viewZoom"
+              :style="{ transform: `scale(${viewZoom})` }"
             >
               <div ref="el" class="editor-map-surface" :class="{ 'is-preview-mode': isPreviewing }">
                 <LineCanvas
@@ -217,8 +219,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Zoom d'affichage : la feuille reste éditable à tous les pourcentages. -->
-    <div v-if="!isPreviewing" class="editor-view-controls" role="group" aria-label="Zoom du plan">
+    <!-- Zoom d'affichage disponible dans l'éditeur et tous les aperçus. -->
+    <div class="editor-view-controls" role="group" aria-label="Zoom du plan">
       <button type="button" aria-label="Dézoomer" title="Dézoomer" @click="zoomOut">−</button>
       <span class="editor-view-percentage">{{ Math.round(viewZoom * 100) }} %</span>
       <button type="button" aria-label="Zoomer" title="Zoomer" @click="zoomIn">+</button>

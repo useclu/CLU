@@ -1304,13 +1304,13 @@ function toggleSnow() {
   text-align: left;
 }
 
-/* Les actions ordinaires de Fichier gardent le même blanc que les menus
- * Outils/Prévisualiser, et non le gris PrimeVue de severity=secondary.
- * Les actions d'export (primary/vertes) ne sont pas ciblées. */
+/* Couleur de texte issue du thème actif : foncée en clair, claire en sombre.
+ * Couvre Nouveau projet, profils, préréglages, pictogrammes, ouvrir et sauver.
+ * Les boutons d'export verts ne sont pas ciblés. */
 .file-menu-wrapper :deep(.p-button.p-button-text.p-button-secondary:not(:disabled)),
 .file-menu-wrapper :deep(.p-button.p-button-text.p-button-secondary:not(:disabled) .p-button-label),
 .file-menu-wrapper :deep(.p-button.p-button-text.p-button-secondary:not(:disabled) .p-button-icon) {
-  color: #f7f8fa !important;
+  color: var(--clu-label) !important;
   opacity: 1;
 }
 
