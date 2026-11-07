@@ -1,0 +1,663 @@
+{
+  "version": "1.0.0",
+  "line": {
+    "mode": "BUS",
+    "index": {
+      "mode": "BUS",
+      "$builtinLineIndex": {
+        "index": "9111"
+      }
+    },
+    "color": "#276CC3",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 38.0,
+    "topology": [
+      {
+        "id": "4fc5116a-3b3c-5749-a4c2-fe4f9a413362",
+        "$lineSection": {
+          "elements": [
+            {
+              "id": "64b58221-142e-5bf2-998e-1789791886d7",
+              "$branch": {
+                "elementSpacing": "2.5",
+                "marginLeft": 0,
+                "marginRight": 0,
+                "invertedElements": false,
+                "elements": [
+                  {
+                    "id": "aaf024f8-bf3f-582d-9a4a-16d4f1f5b9fc",
+                    "$stop": {
+                      "name": "Gare de Massy - Palaiseau",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "57533ed2-87d2-57dc-a758-f0d87370eb85",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "5c546e33-3716-56a0-80a7-7ac687c2ff67",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "B"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "07aadd62-97ca-5aeb-b1a6-987aea60024f",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "ad5cced5-c395-56a3-919f-e8b487a4d7d6",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "C"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "69d47c09-972c-5263-90d2-4d5c7e07c30d",
+                          "$modeConnection": {
+                            "mode": "TRAM_TRAIN",
+                            "elements": [
+                              {
+                                "id": "1b18e49e-c7fb-57d8-a5c7-de69139e177c",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAM_TRAIN",
+                                    "$builtinLineIndex": {
+                                      "index": "12"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "d3c03f29-111b-5b09-a6d8-3e591b01023e",
+                    "$stop": {
+                      "name": "Palaiseau Ville",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "eaeccbfc-8d27-5dd5-a1e7-e54031133daa",
+                    "$stop": {
+                      "name": "La Vallée",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "68169774-9552-55f1-a9c9-6f89387c3853",
+                    "$stop": {
+                      "name": "Camille Claudel",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "abc3459a-3082-5a04-b691-6ff0ff89641d",
+                    "$stop": {
+                      "name": "La Martinière",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "5f5657b0-5e2a-5a60-858b-65158cc8427d",
+                    "$stop": {
+                      "name": "Christ de Saclay",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "ee0bc8c1-a112-5dd1-b6ec-d893bc0ffa2c",
+                    "$stop": {
+                      "name": "CEA Porte Nord",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "9f29489d-b295-5710-8a92-eb527a2dcce2",
+                    "$stop": {
+                      "name": "Rond-Point de Villiers - Maison Foujita",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "16f68567-defc-50ca-9154-084d7053e4d6",
+                    "$stop": {
+                      "name": "Le Thuit",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "70cf0a29-934c-5182-ba07-43604fa8dc4c",
+                    "$stop": {
+                      "name": "Rond-Point",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "03a014e6-233e-5cde-85f7-5a0f505f2afe",
+                    "$stop": {
+                      "name": "Geneviève Aubé - RD36",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "2f546fb2-b0a5-5bb6-b8c9-b98ff93c28b3",
+                    "$stop": {
+                      "name": "Mérantais",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "779a8f47-d1ee-5eb3-a719-055c7aa2dd4d",
+                    "$stop": {
+                      "name": "Guynemer",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "3559c51b-6f9f-552e-98b1-343fe35cb8bf",
+                    "$stop": {
+                      "name": "Golf National",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "04550a4d-eddb-59bf-9d52-5808965771c0",
+                    "$stop": {
+                      "name": "Odyssée",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "0f3612f1-f5a7-5c22-bdbe-309a9b0286d2",
+                    "$stop": {
+                      "name": "Le Corbusier",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "51f7c18f-0c59-5978-80a6-018a6becaef0",
+                    "$stop": {
+                      "name": "Jean Monnet",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "5e3d15af-514a-5f65-98c9-fde23f72a625",
+                    "$stop": {
+                      "name": "D’Alembert",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "c5ab478c-fb5b-53c7-9b15-624bfab6c40d",
+                    "$stop": {
+                      "name": "Lycée Émilie de Breteuil",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "af214a13-97bf-539f-b2c1-079948d4cdf1",
+                    "$stop": {
+                      "name": "Saint-Quentin - Gare Routière des Prés",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "dda1d522-1f2e-5976-b10c-5f147a2ec8f3",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "e89fee96-dc9e-584b-966a-b9dc68588237",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "C"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "4f715437-57a7-5b82-a436-d11e69428328",
+                          "$modeConnection": {
+                            "mode": "TRAIN",
+                            "elements": [
+                              {
+                                "id": "03315d20-fc87-523c-8ee9-2144a52490d7",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAIN",
+                                    "$builtinLineIndex": {
+                                      "index": "N"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "ff484bf9-9bee-5f8b-817d-ae821a460114",
+                          "$modeConnection": {
+                            "mode": "TRAIN",
+                            "elements": [
+                              {
+                                "id": "756499f6-890f-54cb-bba6-0281c953b641",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAIN",
+                                    "$builtinLineIndex": {
+                                      "index": "U"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  }
+                ],
+                "primaryLineVisible": true,
+                "additionalLines": [],
+                "passthroughLineIds": []
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {},
+    "formatStyle": "RATP",
+    "tramStyle": "HORIZONTAL"
+  },
+  "presetBased": true,
+  "customIndices": []
+}

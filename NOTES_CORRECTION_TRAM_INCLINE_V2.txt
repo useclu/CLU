@@ -1,0 +1,16 @@
+CLU-dev — correction tram incliné V2
+===================================
+
+Correction supplémentaire après les captures Stade Charléty / Porte de Versailles.
+Fichier source modifié :
+  components/editor/parts/elements/branch/children/stops/StopRegularLabel.vue
+
+- Sous-titres ordinaires inclinés : marge sous le sous-titre pour dégager la voie.
+- Sous-titres de points d'intérêt : fond marron séparé du titre et voie dégagée.
+- Le dégagement minimal fonctionne même lorsque l'option anti-chevauchement du stop est désactivée.
+- Les libellés sans sous-titre, les arrêts inversés, les terminus et le mode horizontal ne reçoivent pas de nouvelle translation.
+- Le fichier EXEMPLE_TEST_TRAM_3A.json reprend le JSON de test fourni, sans modifier les données.
+
+Validation : contrôle visuel en navigateur Chromium sur maquette CSS simplifiée,
+avec mesures de dégagement ; pas de validation complète du rendu dans Nuxt.
+Les répertoires de dépendances et builds ne sont pas inclus ; réinstaller les dépendances si nécessaire.

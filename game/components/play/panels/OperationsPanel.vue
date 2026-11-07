@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import CuIcon from '../../ui/CuIcon.vue'
 import { currentGameLocale, translateGameText, formatGameInteger, formatGameCurrencyCompact } from '../../../config/i18n'
 import { useMetropoleGame } from '../../../composables/useMetropoleGame'
 import { useGameClock } from '../../../composables/useGameClock'
@@ -7,6 +8,7 @@ import { useGameOperations } from '../../../composables/useGameOperations'
 import { useGameTransitRuntime } from '../../../composables/useGameTransitRuntime'
 import { useGameRollingStock } from '../../../composables/useGameRollingStock'
 import { useCluOnline } from '../../../composables/useCluOnline'
+import { useGameSelection } from '../../../composables/useGameSelection'
 import { getLineAllStations } from '../../../engine/network/geometry'
 import { gameTimeLabel, parseGameTime } from '../../../engine/timetable'
 import { gameDayAndMinuteFromAbsolute } from '../../../engine/operations'
@@ -33,6 +35,31 @@ const selectedLine = computed<GameLine | null>(() => operationalLines.value.find
 watch(operationalLines, (lines) => {
   if (!lines.some(line => line.id === selectedLineId.value)) selectedLineId.value = lines[0]?.id ?? ''
 })
+
+/* V2 — PCC : les lignes à gauche, la ligne choisie à droite en onglets. */
+type PccTab = 'LIVE' | 'RUNS' | 'INCIDENT' | 'JOURNAL'
+const pccTab = ref<PccTab>('LIVE')
+const pccView = ref<'NETWORK' | 'LINE'>(operationalLines.value.length ? 'LINE' : 'NETWORK')
+function openPccLine(lineId: string, tab: PccTab = 'LIVE') {
+  selectedLineId.value = lineId
+  pccView.value = 'LINE'
+  pccTab.value = tab
+}
+const pccSelection = useGameSelection()
+watch(() => pccSelection.panelLineRequest.value, request => {
+  if (!request) return
+  const lineId = pccSelection.consumePanelLine()
+  if (lineId && operationalLines.value.some(line => line.id === lineId)) openPccLine(lineId)
+}, { immediate: true })
+function lineDisruptionCount(lineId: string) {
+  return operations.activeDisruptions.value.filter(item => item.lineId === lineId).length
+}
+function lineName(lineId: string) {
+  return operationalLines.value.find(line => line.id === lineId)?.name ?? ''
+}
+function severityTone(severity: GameDisruptionSeverity) {
+  return severity === 'CRITICAL' || severity === 'MAJOR' ? 'cu-note--danger' : severity === 'MODERATE' ? 'cu-note--warn' : ''
+}
 
 const upcomingRuns = computed(() => selectedLine.value ? operations.lineUpcomingRuns(selectedLine.value, 12) : [])
 const lineVehicles = computed(() => transit.vehicles.value.filter(vehicle => vehicle.lineId === selectedLine.value?.id))
@@ -72,6 +99,15 @@ const disruptionCancellationPercent = ref(12)
 const disruptionCapacityPercent = ref(88)
 const disruptionSuspended = ref(false)
 const operationMessage = ref('')
+const responseBusyId = ref<string | null>(null)
+const responseFeedback = ref<{ id: string; lineId: string; ok: boolean; applied: boolean; message: string } | null>(null)
+
+// Un retour appartient à la ligne sélectionnée ; il ne doit pas reparaître
+// sous une autre ligne après navigation dans le PCC.
+watch(selectedLineId, () => {
+  operationMessage.value = ''
+  responseFeedback.value = null
+})
 
 const SEVERITY_LABELS: Record<GameDisruptionSeverity, string> = {
   MINOR: 'Mineure',
@@ -220,10 +256,24 @@ async function stopSubstitution(id: string) {
 }
 
 async function automaticResponse(item: GameManualDisruption) {
-  if (!canManageIncidents.value) return
+  if (!canManageIncidents.value || responseBusyId.value) return
   operationMessage.value = ''
-  const result = await operations.applyAutomaticResponse(item.id)
-  operationMessage.value = result.message
+  responseFeedback.value = null
+  responseBusyId.value = item.id
+  try {
+    const result = await operations.applyAutomaticResponse(item.id)
+    responseFeedback.value = { id: item.id, lineId: item.lineId, ...result }
+  }
+  catch (error) {
+    console.error('[CLU] Réponse automatique PCC :', error)
+    responseFeedback.value = {
+      id: item.id, lineId: item.lineId, ok: false, applied: false,
+      message: 'La réponse CLU a échoué. Réessayez ou consultez le journal du PCC.',
+    }
+  }
+  finally {
+    responseBusyId.value = null
+  }
 }
 
 function toggleDisruptionStation(id: string) {
@@ -307,209 +357,231 @@ function statusClass(run: GameOperationalRun) {
 </script>
 
 <template>
-  <div class="operations-panel">
-    <section class="pcc-hero">
-      <div>
-        <span class="pcc-kicker">Exploitation</span>
-        <h2>Régulation</h2>
-        <p>Surveillez une ligne, renforcez-la ou gérez un incident. Les commandes avancées restent repliées tant qu’elles ne servent pas.</p>
-      </div>
-      <div class="pcc-clock"><strong>{{ clock.timeLabel.value }}</strong><small>Jour {{ operations.day.value }}</small></div>
+  <div class="cu-split pcc-split">
+    <nav class="cu-list" aria-label="Lignes supervisées">
+      <button type="button" class="cu-row" :aria-current="pccView === 'NETWORK'" @click="pccView = 'NETWORK'">
+        <span class="cu-tile"><CuIcon name="control" /></span>
+        <span class="cu-row__copy"><span class="cu-row__title">Tout le réseau</span><span class="cu-row__sub">{{ operations.activeDisruptions.value.length }} incident{{ operations.activeDisruptions.value.length > 1 ? 's' : '' }} · {{ clock.timeLabel.value }}</span></span>
+      </button>
+      <p class="cu-group">Lignes en exploitation</p>
+      <button v-for="line in operationalLines" :key="line.id" type="button" class="cu-row" :style="{ '--cu-row-accent': line.color }" :aria-current="pccView === 'LINE' && selectedLine?.id === line.id" @click="openPccLine(line.id)">
+        <span class="cu-badge" :style="{ '--badge': line.color }">{{ line.shortCode }}</span>
+        <span class="cu-row__copy"><span class="cu-row__title" data-i18n-skip>{{ line.name }}</span><span class="cu-row__sub">{{ operations.pccControlLevel(line.id) === 'AUTO' ? 'Régulation automatique' : operations.pccControlLevel(line.id) === 'SIMPLE' ? 'Régulation simple' : 'Régulation avancée' }}</span></span>
+        <span v-if="lineDisruptionCount(line.id)" class="cu-row__count">{{ lineDisruptionCount(line.id) }}</span>
+      </button>
+      <p v-if="!operationalLines.length" class="cu-text pcc-empty">Aucune ligne en exploitation.</p>
+    </nav>
+
+    <section class="cu-detail">
+      <!-- Vue réseau -->
+      <template v-if="pccView === 'NETWORK' || !selectedLine">
+        <div class="cu-hero">
+          <span class="cu-tile cu-tile--lg"><CuIcon name="control" :size="28" /></span>
+          <div class="cu-hero__copy"><h2 class="cu-hero__title">Poste de commande</h2><p class="cu-hero__text">Il est {{ clock.timeLabel.value }}, jour {{ operations.day.value }}. Surveillez les lignes, injectez des renforts et répondez aux incidents.</p></div>
+        </div>
+        <div class="cu-stats">
+          <div class="cu-stat" :class="operations.activeDisruptions.value.length ? 'is-bad' : 'is-good'"><span class="cu-stat__value">{{ operations.activeDisruptions.value.length }}</span><span class="cu-stat__label">{{ operations.activeDisruptions.value.length > 1 ? 'incidents en cours' : 'incident en cours' }}</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ operations.state.value.extraTrips.filter(item => item.day === operations.day.value).length }}</span><span class="cu-stat__label">renforts aujourd’hui</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ operations.activeSubstitutions.value.length }}</span><span class="cu-stat__label">bus de substitution</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ transit.vehicles.value.length }}</span><span class="cu-stat__label">véhicules en circulation</span></div>
+        </div>
+        <section class="cu-section">
+          <h3 class="cu-section__title">Incidents en cours</h3>
+          <button v-for="item in operations.activeDisruptions.value" :key="item.id" type="button" class="pcc-incident-link" @click="openPccLine(item.lineId)">
+            <span class="cu-note" :class="severityTone(item.severity)"><strong>{{ item.title }}</strong> · <span data-i18n-skip>{{ lineName(item.lineId) }}</span> · {{ SEVERITY_LABELS[item.severity] }}, +{{ item.delayMinutes }} min</span>
+          </button>
+          <p v-if="!operations.activeDisruptions.value.length" class="cu-note cu-note--good">Aucun incident : tout le réseau roule normalement.</p>
+        </section>
+        <p v-if="!operationalLines.length" class="cu-note">Ouvrez d’abord une ligne pour utiliser le poste de commande.</p>
+      </template>
+
+      <!-- Ligne -->
+      <template v-else>
+        <div class="cu-hero">
+          <span class="cu-badge cu-badge--lg" :style="{ '--badge': selectedLine.color }">{{ selectedLine.shortCode }}</span>
+          <div class="cu-hero__copy"><h2 class="cu-hero__title" data-i18n-skip>{{ selectedLine.name }}</h2><p class="cu-hero__text">{{ lineVehicles.length }} véhicule{{ lineVehicles.length > 1 ? 's' : '' }} en ligne · {{ availableReserve }} en réserve · {{ lineActiveDisruptions.length }} incident{{ lineActiveDisruptions.length > 1 ? 's' : '' }}</p></div>
+        </div>
+        <div class="cu-tabs" role="tablist">
+          <button type="button" role="tab" class="cu-tab" :aria-selected="pccTab === 'LIVE'" @click="pccTab = 'LIVE'">En direct</button>
+          <button type="button" role="tab" class="cu-tab" :aria-selected="pccTab === 'RUNS'" @click="pccTab = 'RUNS'">Circulations</button>
+          <button type="button" role="tab" class="cu-tab" :aria-selected="pccTab === 'INCIDENT'" @click="pccTab = 'INCIDENT'">Signaler un incident</button>
+          <button type="button" role="tab" class="cu-tab" :aria-selected="pccTab === 'JOURNAL'" @click="pccTab = 'JOURNAL'">Journal</button>
+        </div>
+        <p v-if="operationMessage" class="cu-note" role="status" aria-live="polite">{{ operationMessage }}</p>
+
+        <template v-if="pccTab === 'LIVE'">
+          <p v-if="!canManagePcc" class="cu-note cu-note--warn">{{ pccLockedReason }}</p>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Niveau de régulation</h3>
+            <div class="cu-segment" role="group">
+              <button type="button" :aria-pressed="controlLevel === 'AUTO'" :disabled="!canManagePcc" @click="changeControlLevel('AUTO')">Automatique</button>
+              <button type="button" :aria-pressed="controlLevel === 'SIMPLE'" :disabled="!canManagePcc" @click="changeControlLevel('SIMPLE')">Simple</button>
+              <button type="button" :aria-pressed="controlLevel === 'ADVANCED'" :disabled="!canManagePcc" @click="changeControlLevel('ADVANCED')">Avancé</button>
+            </div>
+            <p class="cu-text">{{ controlLevel === 'AUTO' ? 'Selon la gravité, CLU lance une substitution, ajoute un renfort ou confirme la surveillance. Le résultat apparaît sous l’incident.' : controlLevel === 'SIMPLE' ? 'Vous gardez les décisions utiles, sans régulation course par course.' : 'Toutes les commandes, y compris chaque circulation.' }}</p>
+            <div class="pcc-counter">
+              <span>Renfort depuis la réserve</span>
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManagePcc || (selectedLine.manualBoostVehicles ?? 0) <= 0" aria-label="Moins" @click="changeReserveBoost(-1)">−</button>
+              <strong>{{ selectedLine.manualBoostVehicles ?? 0 }}</strong>
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManagePcc || (selectedLine.manualBoostVehicles ?? 0) >= rollingStock.reserveVehicles(selectedLine)" aria-label="Plus" @click="changeReserveBoost(1)">+</button>
+            </div>
+          </section>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Incidents</h3>
+            <article v-for="item in [...lineActiveDisruptions, ...linePlannedDisruptions]" :key="item.id" class="pcc-incident" :class="`is-${item.severity.toLowerCase()}`">
+              <div class="pcc-incident__head"><strong>{{ item.title }}</strong><span>{{ SEVERITY_LABELS[item.severity] }} · {{ TYPE_LABELS[item.type] }}</span></div>
+              <p v-if="item.passengerMessage" class="cu-text" data-i18n-skip>{{ item.passengerMessage }}</p>
+              <p class="pcc-incident__meta">{{ formatAbsoluteMinute(item.startsAtAbsoluteMinute) }} → {{ formatAbsoluteMinute(item.endsAtAbsoluteMinute) }} · +{{ item.delayMinutes }} min · {{ Math.round(item.cancellationRate * 100) }} % de courses supprimées</p>
+              <template v-if="item.startsAtAbsoluteMinute <= operations.currentAbsoluteMinute.value && !item.resolvedAt">
+                <p v-if="substitutionEstimate(item)" class="pcc-incident__meta">Bus de substitution possible : {{ substitutionEstimate(item)?.stationIds.length }} arrêts, toutes les {{ substitutionEstimate(item)?.headwayMinutes }} min, {{ money(substitutionEstimate(item)?.cost ?? 0) }}.</p>
+                <div class="cu-actions">
+                  <button v-if="controlLevel === 'AUTO'" type="button" class="cu-btn cu-btn--sm cu-btn--primary" :disabled="!canManageIncidents || responseBusyId !== null" :title="!canManageIncidents ? incidentsLockedReason : ''" :aria-busy="responseBusyId === item.id" @click="automaticResponse(item)">{{ responseBusyId === item.id ? 'Réponse en cours…' : 'Appliquer la réponse CLU' }}</button>
+                  <button v-if="!substitutionFor(item.id) && (item.suspended || item.severity === 'CRITICAL' || item.severity === 'MAJOR')" type="button" class="cu-btn cu-btn--sm" :disabled="!canManageIncidents" @click="startSubstitution(item)">Bus de substitution</button>
+                  <button v-if="substitutionFor(item.id)" type="button" class="cu-btn cu-btn--sm" :disabled="!canManageIncidents" @click="stopSubstitution(substitutionFor(item.id)!.id)">Terminer la substitution</button>
+                  <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageIncidents" @click="canManageIncidents && operations.resolveDisruption(item.id)">Incident terminé</button>
+                  <button type="button" class="cu-btn cu-btn--sm cu-btn--quiet cu-btn--danger" :disabled="!canManageIncidents" @click="canManageIncidents && operations.deleteDisruption(item.id)">Supprimer</button>
+                </div>
+                <p
+                  v-if="responseFeedback?.id === item.id && responseFeedback.lineId === selectedLine.id"
+                  class="cu-note"
+                  :class="!responseFeedback.ok ? 'cu-note--danger' : responseFeedback.applied ? 'cu-note--good' : ''"
+                  role="status"
+                  aria-live="polite"
+                >{{ responseFeedback.message }}</p>
+              </template>
+              <div v-else class="cu-actions"><button type="button" class="cu-btn cu-btn--sm cu-btn--quiet cu-btn--danger" :disabled="!canManageIncidents" @click="canManageIncidents && operations.deleteDisruption(item.id)">Supprimer</button></div>
+            </article>
+            <p v-if="!lineActiveDisruptions.length && !linePlannedDisruptions.length" class="cu-note cu-note--good">Aucun incident actif ou prévu sur cette ligne.</p>
+          </section>
+          <section v-if="lineSubstitutions.length" class="cu-section">
+            <h3 class="cu-section__title">Bus de substitution</h3>
+            <div class="cu-facts">
+              <div v-for="service in lineSubstitutions" :key="service.id" class="cu-fact"><span>{{ service.buses }} bus toutes les {{ service.headwayMinutes }} min · {{ service.stationIds.length }} arrêts · {{ integer(service.dailyCapacity) }} voy./jour · {{ money(service.cost) }}</span><button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageIncidents" @click="stopSubstitution(service.id)">Terminer</button></div>
+            </div>
+          </section>
+          <section v-if="activeStationWorks.length" class="cu-section">
+            <h3 class="cu-section__title">Travaux en station</h3>
+            <div class="cu-facts">
+              <div v-for="work in activeStationWorks" :key="work.id" class="cu-fact"><span data-i18n-skip>{{ work.stationName }} · niveau {{ work.targetFacilityLevel }}, jours {{ work.startDay }} → {{ work.endDay }}</span><strong>{{ Math.max(0, work.endDay - operations.day.value) }} j</strong></div>
+            </div>
+          </section>
+        </template>
+
+        <template v-else-if="pccTab === 'RUNS'">
+          <p v-if="selectedLine.schedule?.mode !== 'TIMETABLE'" class="cu-note">Cette ligne roule à la fréquence automatique. Passez-la en « Horaires personnalisés » (Réseau › Service) pour gérer chaque course.</p>
+          <p v-else-if="controlLevel !== 'ADVANCED'" class="cu-note">La régulation course par course est disponible en niveau « Avancé » (onglet En direct).</p>
+          <template v-else>
+            <section class="cu-section">
+              <h3 class="cu-section__title">Prochains départs</h3>
+              <article v-for="run in upcomingRuns" :key="run.id" class="pcc-run" :class="statusClass(run)">
+                <div class="pcc-run__main">
+                  <div class="pcc-run__time"><strong>{{ gameTimeLabel(run.scheduledDepartureMinute) }}</strong><small v-if="run.delayMinutes">→ {{ gameTimeLabel(run.effectiveDepartureMinute) }}</small></div>
+                  <div class="pcc-run__copy"><b>{{ run.missionCode }}</b> <span data-i18n-skip>{{ routeDestination(run) }}</span><small>{{ runStatus(run) }}</small></div>
+                  <span v-if="run.extra" class="pcc-run__badge">Renfort</span>
+                </div>
+                <div class="cu-actions">
+                  <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManagePcc || run.cancelled" @click="addDelay(run, 5)">+5 min</button>
+                  <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManagePcc || run.cancelled" @click="addDelay(run, 10)">+10 min</button>
+                  <button type="button" class="cu-btn cu-btn--sm" :class="{ 'cu-btn--danger': !run.cancelled }" :disabled="!canManagePcc" @click="cancelOrRestore(run)">{{ run.cancelled ? 'Rétablir' : 'Supprimer' }}</button>
+                  <select class="cu-input pcc-run__select" :value="run.shortTurnStationId ?? ''" :disabled="!canManagePcc || run.cancelled" aria-label="Terminus temporaire" @change="changeShortTurn(run, $event)">
+                    <option value="">Terminus normal</option>
+                    <option v-for="station in shortTurnOptions(run)" :key="station.id" :value="station.id">Terminus {{ station.name }}</option>
+                  </select>
+                  <button v-if="run.extra" type="button" class="cu-btn cu-btn--sm cu-btn--quiet cu-btn--danger" :disabled="!canManagePcc" @click="removeExtraRun(run)">Retirer le renfort</button>
+                  <button v-else type="button" class="cu-btn cu-btn--sm cu-btn--quiet" :disabled="!canManagePcc" @click="resetRun(run)">Réinitialiser</button>
+                </div>
+                <div v-if="editableMissionStops(run).length" class="pcc-run__stops">
+                  <span class="cu-label">Arrêts desservis par cette course</span>
+                  <div><button v-for="station in editableMissionStops(run)" :key="station.id" type="button" :aria-pressed="run.stopStationIds.includes(station.id)" :disabled="!canManagePcc || run.cancelled" @click="toggleRunStop(run, station.id)">{{ station.name }}</button></div>
+                </div>
+              </article>
+              <p v-if="!upcomingRuns.length" class="cu-empty">Aucune circulation à venir dans cette grille.</p>
+            </section>
+            <section class="cu-section">
+              <h3 class="cu-section__title">Injecter un renfort</h3>
+              <div class="cu-fields">
+                <label class="cu-field"><span>Mission</span><select v-model="selectedMissionId"><option v-for="mission in missionOptions" :key="mission.id" :value="mission.id">{{ mission.code }} · {{ mission.name }}</option></select></label>
+                <label class="cu-field"><span>Départ</span><input v-model="extraDeparture" type="time"></label>
+              </div>
+              <div class="cu-actions"><button type="button" class="cu-btn cu-btn--primary" :disabled="!canManagePcc || !selectedMissionId || availableReserve <= 0" @click="addExtraTrip">Ajouter le renfort · {{ money(selectedReinforcementCost) }}</button></div>
+            </section>
+          </template>
+        </template>
+
+        <template v-else-if="pccTab === 'INCIDENT'">
+          <p v-if="!canManageIncidents" class="cu-note cu-note--warn">{{ incidentsLockedReason }}</p>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Gravité</h3>
+            <div class="cu-segment" role="group">
+              <button v-for="severity in severityOptions" :key="severity" type="button" :disabled="!canManageIncidents" :aria-pressed="disruptionSeverity === severity" @click="applySeverityPreset(severity)">{{ SEVERITY_LABELS[severity] }}</button>
+            </div>
+          </section>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Détails</h3>
+            <label class="cu-field"><span>Titre</span><input v-model="disruptionTitle" :disabled="!canManageIncidents" type="text" maxlength="100" placeholder="Incident d’exploitation"></label>
+            <div class="cu-fields">
+              <label class="cu-field"><span>Type</span><select v-model="disruptionType" :disabled="!canManageIncidents"><option v-for="(label, value) in TYPE_LABELS" :key="value" :value="value">{{ label }}</option></select></label>
+              <label class="cu-field"><span>Portée</span><select v-model="disruptionScope" :disabled="!canManageIncidents"><option v-for="(label, value) in SCOPE_LABELS" :key="value" :value="value">{{ label }}</option></select></label>
+              <label class="cu-field"><span>Début</span><input v-model="disruptionStart" :disabled="!canManageIncidents" type="time"></label>
+              <label class="cu-field"><span>Durée (min)</span><input v-model.number="disruptionDuration" :disabled="!canManageIncidents" type="number" min="5" max="10080" step="5"></label>
+              <label class="cu-field"><span>Retard ajouté (min)</span><input v-model.number="disruptionDelay" :disabled="!canManageIncidents" type="number" min="0" max="180" step="1"></label>
+              <label class="cu-field"><span>Courses supprimées (%)</span><input v-model.number="disruptionCancellationPercent" :disabled="!canManageIncidents" type="number" min="0" max="100" step="1"></label>
+              <label class="cu-field"><span>Capacité restante (%)</span><input v-model.number="disruptionCapacityPercent" :disabled="!canManageIncidents" type="number" min="0" max="100" step="1"></label>
+            </div>
+            <div v-if="disruptionScope === 'STATIONS'" class="pcc-run__stops">
+              <span class="cu-label">Stations concernées</span>
+              <div><button v-for="station in stations" :key="station.id" type="button" :disabled="!canManageIncidents" :aria-pressed="disruptionStationIds.includes(station.id)" @click="toggleDisruptionStation(station.id)">{{ station.name }}</button></div>
+            </div>
+            <div v-else-if="disruptionScope === 'SEGMENT'" class="cu-fields">
+              <label class="cu-field"><span>De</span><select v-model="segmentFromStationId" :disabled="!canManageIncidents"><option value="">Choisir…</option><option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option></select></label>
+              <label class="cu-field"><span>À</span><select v-model="segmentToStationId" :disabled="!canManageIncidents"><option value="">Choisir…</option><option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option></select></label>
+            </div>
+            <label class="cu-switch"><input v-model="disruptionSuspended" :disabled="!canManageIncidents" type="checkbox"><span class="cu-switch__copy"><strong>Interruption totale</strong><small>La portée choisie est coupée pendant toute la période.</small></span></label>
+            <label class="cu-field"><span>Message aux voyageurs</span><textarea v-model="passengerMessage" class="cu-input pcc-textarea" :disabled="!canManageIncidents" rows="3" maxlength="600" placeholder="Message affiché aux voyageurs…" /></label>
+            <div class="cu-actions"><button type="button" class="cu-btn cu-btn--primary" :disabled="!canManageIncidents" @click="createDisruption">Publier la perturbation</button></div>
+
+          </section>
+        </template>
+
+        <template v-else>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Dernières décisions</h3>
+            <div class="cu-facts">
+              <div v-for="entry in historyForLine" :key="entry.id" class="cu-fact"><span><b>{{ entry.title }}</b><template v-if="entry.detail"> · {{ entry.detail }}</template></span><strong>{{ gameTimeLabel(entry.minute) }}</strong></div>
+            </div>
+            <p v-if="!historyForLine.length" class="cu-empty">Le journal se remplira quand vous commencerez à réguler.</p>
+          </section>
+        </template>
+      </template>
     </section>
-
-    <div class="pcc-kpis pcc-kpis--essential">
-      <div><small>Incidents actifs</small><strong>{{ operations.activeDisruptions.value.length }}</strong></div>
-      <div><small>Renforts aujourd’hui</small><strong>{{ operations.state.value.extraTrips.filter(item => item.day === operations.day.value).length }}</strong></div>
-      <div><small>Bus de substitution</small><strong>{{ operations.activeSubstitutions.value.length }}</strong></div>
-    </div>
-    <details class="pcc-fold pcc-fold--metrics">
-      <summary>Autres indicateurs</summary>
-      <div class="pcc-kpis">
-        <div><small>Véhicules visibles</small><strong>{{ transit.vehicles.value.length }}</strong></div>
-        <div><small>Décisions PCC</small><strong>{{ operations.state.value.tripOverrides.length }}</strong></div>
-        <div><small>Chantiers stations</small><strong>{{ (operations.state.value.stationWorks ?? []).filter(item => item.status === 'ACTIVE').length }}</strong></div>
-      </div>
-    </details>
-
-    <section class="pcc-section line-control">
-      <div class="section-heading"><div><span>Supervision</span><h3>Ligne contrôlée</h3></div><span v-if="selectedLine" class="line-chip" :style="{ '--line-color': selectedLine.color }">{{ selectedLine.shortCode }} · {{ selectedLine.name }}</span></div>
-      <select v-model="selectedLineId" class="wide-select">
-        <option v-for="line in operationalLines" :key="line.id" :value="line.id">{{ line.shortCode }} · {{ line.name }}</option>
-      </select>
-      <p v-if="!operationalLines.length" class="empty-state">Aucune ligne en exploitation. Ouvrez d’abord une ligne pour utiliser le PCC.</p>
-      <div v-else-if="selectedLine" class="line-live-summary">
-        <span><b>{{ lineVehicles.length }}</b> véhicule(s) actuellement visibles</span>
-        <span><b>{{ lineActiveDisruptions.length }}</b> perturbation(s) active(s)</span>
-        <span><b>{{ availableReserve }}</b> véhicule(s) réellement disponible(s) en réserve</span>
-        <span><b>{{ lineSubstitutions.length }}</b> substitution(s) BUS active(s)</span>
-      </div>
-    </section>
-
-    <template v-if="selectedLine">
-      <section v-if="activeStationWorks.length" class="pcc-section station-works-section">
-        <div class="section-heading"><div><span>Infrastructure</span><h3>Travaux de stations</h3></div></div>
-        <div class="works-list">
-          <article v-for="work in activeStationWorks" :key="work.id"><div><strong>🚧 {{ work.stationName }}</strong><small>Capacité cible {{ work.targetFacilityLevel }} · chantier Jour {{ work.startDay }} → {{ work.endDay }}</small></div><b>{{ Math.max(0, work.endDay - operations.day.value) }} j</b></article>
-        </div>
-      </section>
-
-      <section class="pcc-section regulation-section">
-        <p v-if="!canManagePcc" class="permission-note">🔒 {{ pccLockedReason }}</p>
-        <div class="section-heading"><div><span>Régulation</span><h3>Réserve et renfort immédiat</h3></div></div>
-        <div class="regulation-grid">
-          <div class="segmented segmented-3">
-            <button type="button" :class="{ active: controlLevel === 'AUTO' }" :disabled="game.isReadOnly.value || !canManagePcc" :title="pccLockedReason || undefined" @click="changeControlLevel('AUTO')">Automatique</button>
-            <button type="button" :class="{ active: controlLevel === 'SIMPLE' }" :disabled="game.isReadOnly.value || !canManagePcc" :title="pccLockedReason || undefined" @click="changeControlLevel('SIMPLE')">Simple</button>
-            <button type="button" :class="{ active: controlLevel === 'ADVANCED' }" :disabled="game.isReadOnly.value || !canManagePcc" :title="pccLockedReason || undefined" @click="changeControlLevel('ADVANCED')">Avancé</button>
-          </div>
-          <p class="control-help">{{ controlLevel === 'AUTO' ? 'CLU privilégie une réponse raisonnable aux perturbations importantes.' : controlLevel === 'SIMPLE' ? 'Vous gardez les décisions utiles sans la régulation course par course.' : 'Toutes les commandes PCC, y compris chaque circulation, sont disponibles.' }}</p>
-          <div class="boost-control">
-            <span>Renfort depuis la réserve</span>
-            <div><button type="button" :disabled="game.isReadOnly.value || !canManagePcc || (selectedLine.manualBoostVehicles ?? 0) <= 0" :title="pccLockedReason || undefined" @click="changeReserveBoost(-1)">−</button><strong>{{ selectedLine.manualBoostVehicles ?? 0 }}</strong><button type="button" :disabled="game.isReadOnly.value || !canManagePcc || (selectedLine.manualBoostVehicles ?? 0) >= rollingStock.reserveVehicles(selectedLine)" :title="pccLockedReason || undefined" @click="changeReserveBoost(1)">+</button></div>
-          </div>
-        </div>
-      </section>
-
-      <details class="pcc-fold">
-        <summary><span><b>Circulations</b><small>Départs et renforts course par course</small></span></summary>
-        <div class="pcc-fold__content">
-      <section class="pcc-section">
-        <div class="section-heading"><div><span>Circulations</span><h3>Prochains départs</h3></div><small v-if="selectedLine.schedule?.mode !== 'TIMETABLE'">Disponible avec Horaires personnalisés</small></div>
-
-        <div v-if="selectedLine.schedule?.mode === 'TIMETABLE' && controlLevel === 'ADVANCED'" class="runs-list">
-          <article v-for="run in upcomingRuns" :key="run.id" class="run-card" :class="statusClass(run)">
-            <div class="run-main">
-              <div class="run-time"><strong>{{ gameTimeLabel(run.scheduledDepartureMinute) }}</strong><small v-if="run.delayMinutes">→ {{ gameTimeLabel(run.effectiveDepartureMinute) }}</small></div>
-              <div class="run-identity"><b>{{ run.missionCode }}</b><span>{{ routeDestination(run) }}</span><small>{{ runStatus(run) }}</small></div>
-              <span v-if="run.extra" class="run-badge">RENFORT</span>
-            </div>
-            <div class="run-actions">
-              <button type="button" :disabled="game.isReadOnly.value || !canManagePcc || run.cancelled" :title="pccLockedReason || undefined" @click="addDelay(run, 5)">+5 min</button>
-              <button type="button" :disabled="game.isReadOnly.value || !canManagePcc || run.cancelled" :title="pccLockedReason || undefined" @click="addDelay(run, 10)">+10</button>
-              <button type="button" :disabled="game.isReadOnly.value || !canManagePcc" :title="pccLockedReason || undefined" :class="{ danger: !run.cancelled }" @click="cancelOrRestore(run)">{{ run.cancelled ? 'Rétablir' : 'Supprimer' }}</button>
-              <select :value="run.shortTurnStationId ?? ''" :disabled="game.isReadOnly.value || !canManagePcc || run.cancelled" :title="pccLockedReason || undefined" aria-label="Terminus temporaire" @change="changeShortTurn(run, $event)">
-                <option value="">Terminus normal</option>
-                <option v-for="station in shortTurnOptions(run)" :key="station.id" :value="station.id">Terminus {{ station.name }}</option>
-              </select>
-              <button v-if="run.extra" type="button" class="danger" :disabled="game.isReadOnly.value || !canManagePcc" :title="pccLockedReason || undefined" @click="removeExtraRun(run)">Retirer le renfort</button>
-              <button v-else type="button" class="quiet" :disabled="game.isReadOnly.value || !canManagePcc" :title="pccLockedReason || undefined" @click="resetRun(run)">Réinitialiser</button>
-            </div>
-            <details v-if="editableMissionStops(run).length" class="run-stops">
-              <summary>Desserte de cette course</summary>
-              <div><button v-for="station in editableMissionStops(run)" :key="station.id" type="button" :class="{ active: run.stopStationIds.includes(station.id) }" :disabled="game.isReadOnly.value || !canManagePcc || run.cancelled" :title="pccLockedReason || undefined" @click="toggleRunStop(run, station.id)">{{ station.name }}</button></div>
-              <small>Un arrêt désactivé reste traversé physiquement mais n'est plus desservi par cette course.</small>
-            </details>
-          </article>
-          <p v-if="!upcomingRuns.length" class="empty-state">Aucune circulation à venir dans cette grille.</p>
-        </div>
-        <p v-else-if="selectedLine.schedule?.mode !== 'TIMETABLE'" class="empty-state">Cette ligne utilise encore la fréquence automatique. Passez-la sur « Horaires personnalisés » dans Réseau pour gérer course par course.</p>
-        <p v-else class="empty-state">La régulation course par course est volontairement masquée en mode {{ controlLevel === 'AUTO' ? 'Automatique' : 'Simple' }}. Passez en « Avancé » si vous voulez agir sur chaque circulation.</p>
-      </section>
-
-      <section v-if="selectedLine.schedule?.mode === 'TIMETABLE'" class="pcc-section extra-service">
-        <div class="section-heading"><div><span>Réserve</span><h3>Injecter une circulation de renfort</h3></div><small>Sur infrastructure existante uniquement</small></div>
-        <div class="extra-form">
-          <label>Mission<select v-model="selectedMissionId"><option v-for="mission in missionOptions" :key="mission.id" :value="mission.id">{{ mission.code }} · {{ mission.name }}</option></select></label>
-          <label>Départ<input v-model="extraDeparture" type="time"></label>
-          <button type="button" :disabled="game.isReadOnly.value || !canManagePcc || !selectedMissionId || availableReserve <= 0" :title="pccLockedReason || undefined" @click="addExtraTrip">{{ `Ajouter le renfort · ${money(selectedReinforcementCost)}` }}</button>
-        </div>
-      </section>
-
-        </div>
-      </details>
-
-      <details class="pcc-fold" :open="lineActiveDisruptions.length > 0">
-        <summary><span><b>Incidents & information voyageurs</b><small>{{ lineActiveDisruptions.length + linePlannedDisruptions.length }} perturbation(s) sur cette ligne</small></span></summary>
-        <div class="pcc-fold__content">
-      <section class="pcc-section disruption-creator">
-        <p v-if="!canManageIncidents" class="permission-note">🔒 {{ incidentsLockedReason }}</p>
-        <div class="section-heading"><div><span>Information voyageurs</span><h3>Créer une perturbation</h3></div></div>
-        <div class="severity-row">
-          <button v-for="severity in severityOptions" :key="severity" type="button" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" :class="{ active: disruptionSeverity === severity }" @click="applySeverityPreset(severity)">{{ SEVERITY_LABELS[severity] }}</button>
-        </div>
-        <div class="form-grid">
-          <label class="span-2">Titre<input v-model="disruptionTitle" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" type="text" maxlength="100" placeholder="Ex. Incident d’exploitation"></label>
-          <label>Type<select v-model="disruptionType" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined"><option v-for="(label, value) in TYPE_LABELS" :key="value" :value="value">{{ label }}</option></select></label>
-          <label>Portée<select v-model="disruptionScope" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined"><option v-for="(label, value) in SCOPE_LABELS" :key="value" :value="value">{{ label }}</option></select></label>
-          <label>Début<input v-model="disruptionStart" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" type="time"></label>
-          <label>Durée (min)<input v-model.number="disruptionDuration" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" type="number" min="5" max="10080" step="5"></label>
-          <label>Retard ajouté<input v-model.number="disruptionDelay" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" type="number" min="0" max="180" step="1"></label>
-          <label>Courses supprimées (%)<input v-model.number="disruptionCancellationPercent" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" type="number" min="0" max="100" step="1"></label>
-          <label>Capacité restante (%)<input v-model.number="disruptionCapacityPercent" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" type="number" min="0" max="100" step="1"></label>
-          <label class="switch-label"><input v-model="disruptionSuspended" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" type="checkbox"><span><b>Interruption totale</b><small>La portée choisie est considérée comme interrompue pendant la période.</small></span></label>
-          <label class="span-2">Message voyageurs<textarea v-model="passengerMessage" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" rows="3" maxlength="600" placeholder="Message affiché aux voyageurs…"></textarea></label>
-        </div>
-
-        <div v-if="disruptionScope === 'STATIONS'" class="station-picker">
-          <small>Stations concernées</small>
-          <div><button v-for="station in stations" :key="station.id" type="button" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined" :class="{ active: disruptionStationIds.includes(station.id) }" @click="toggleDisruptionStation(station.id)">{{ station.name }}</button></div>
-        </div>
-        <div v-else-if="disruptionScope === 'SEGMENT'" class="segment-picker">
-          <label>De<select v-model="segmentFromStationId" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined"><option value="">Choisir…</option><option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option></select></label>
-          <label>À<select v-model="segmentToStationId" :disabled="!canManageIncidents" :title="incidentsLockedReason || undefined"><option value="">Choisir…</option><option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option></select></label>
-        </div>
-        <button type="button" class="primary-action" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="createDisruption">Publier la perturbation</button>
-      </section>
-
-      <p v-if="operationMessage" class="operation-message">{{ operationMessage }}</p>
-
-      <section class="pcc-section disruptions-list">
-        <div class="section-heading"><div><span>État du réseau</span><h3>Perturbations actives et prévues</h3></div></div>
-        <article v-for="item in [...lineActiveDisruptions, ...linePlannedDisruptions]" :key="item.id" class="disruption-card" :class="item.severity.toLowerCase()">
-          <div><span>{{ SEVERITY_LABELS[item.severity] }} · {{ TYPE_LABELS[item.type] }}</span><h4>{{ item.title }}</h4><p v-if="item.passengerMessage" data-i18n-skip>{{ item.passengerMessage }}</p><small>{{ formatAbsoluteMinute(item.startsAtAbsoluteMinute) }} → {{ formatAbsoluteMinute(item.endsAtAbsoluteMinute) }} · +{{ item.delayMinutes }} min · {{ Math.round(item.cancellationRate * 100) }} % supprimées</small></div>
-          <div v-if="item.startsAtAbsoluteMinute <= operations.currentAbsoluteMinute.value && !item.resolvedAt" class="response-box">
-            <small v-if="substitutionEstimate(item)">Réponse possible · BUS de substitution {{ substitutionEstimate(item)?.stationIds.length }} arrêts · toutes les {{ substitutionEstimate(item)?.headwayMinutes }} min · {{ money(substitutionEstimate(item)?.cost ?? 0) }}</small>
-            <div class="disruption-actions">
-              <button v-if="controlLevel === 'AUTO'" type="button" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="automaticResponse(item)">Appliquer la réponse CLU</button>
-              <button v-if="!substitutionFor(item.id) && (item.suspended || item.severity === 'CRITICAL' || item.severity === 'MAJOR')" type="button" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="startSubstitution(item)">🚌 Bus de substitution</button>
-              <button v-if="substitutionFor(item.id)" type="button" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="stopSubstitution(substitutionFor(item.id)!.id)">Terminer la substitution</button>
-              <button type="button" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="canManageIncidents && operations.resolveDisruption(item.id)">Terminer l’incident</button>
-              <button type="button" class="danger" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="canManageIncidents && operations.deleteDisruption(item.id)">Supprimer</button>
-            </div>
-          </div>
-          <div v-else class="disruption-actions"><button type="button" class="danger" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="canManageIncidents && operations.deleteDisruption(item.id)">Supprimer</button></div>
-        </article>
-        <p v-if="!lineActiveDisruptions.length && !linePlannedDisruptions.length" class="empty-state">Aucune perturbation active ou programmée sur cette ligne.</p>
-      </section>
-
-      <section v-if="lineSubstitutions.length" class="pcc-section substitutions-section">
-        <div class="section-heading"><div><span>Substitution</span><h3>Bus temporaires en circulation</h3></div><small>BUS uniquement · fin automatique avec l’incident</small></div>
-        <div class="substitution-list">
-          <article v-for="service in lineSubstitutions" :key="service.id">
-            <div><strong>🚌 {{ service.buses }} bus · toutes les {{ service.headwayMinutes }} min</strong><small>{{ service.stationIds.length }} arrêts · capacité {{ integer(service.dailyCapacity) }} voy. · coût {{ money(service.cost) }}</small></div>
-            <button type="button" :disabled="game.isReadOnly.value || !canManageIncidents" :title="incidentsLockedReason || undefined" @click="stopSubstitution(service.id)">Terminer</button>
-          </article>
-        </div>
-      </section>
-
-        </div>
-      </details>
-
-      <details class="pcc-fold">
-        <summary><span><b>Journal PCC</b><small>{{ historyForLine.length }} entrée(s)</small></span></summary>
-        <div class="pcc-fold__content">
-      <section class="pcc-section history-section">
-        <div class="section-heading"><div><span>Journal PCC</span><h3>Dernières décisions</h3></div></div>
-        <div class="history-list"><div v-for="entry in historyForLine" :key="entry.id"><span>{{ gameTimeLabel(entry.minute) }}</span><p><b>{{ entry.title }}</b><small v-if="entry.detail">{{ entry.detail }}</small></p></div></div>
-        <p v-if="!historyForLine.length" class="empty-state">Le journal se remplira lorsque vous commencerez à réguler le réseau.</p>
-      </section>
-        </div>
-      </details>
-    </template>
   </div>
 </template>
 
 <style scoped>
-.operations-panel{display:grid;gap:14px;padding-bottom:18px}.pcc-hero{display:flex;justify-content:space-between;gap:14px;padding:17px;border:1px solid rgba(85,224,232,.19);border-radius:16px;background:linear-gradient(135deg,rgba(57,192,201,.13),rgba(255,255,255,.025))}.pcc-kicker,.section-heading span{display:block;font-size:calc(8px * var(--clu-text-scale,1));font-weight:900;text-transform:uppercase;letter-spacing:.14em;color:#8fe8ed}.pcc-hero h2{margin:4px 0 5px;font-size:calc(21px * var(--clu-text-scale,1))}.pcc-hero p{margin:0;max-width:320px;font-size:calc(10px * var(--clu-text-scale,1));line-height:1.55;opacity:.68}.pcc-clock{display:grid;align-content:center;text-align:right;white-space:nowrap}.pcc-clock strong{font-size:calc(24px * var(--clu-text-scale,1));font-variant-numeric:tabular-nums}.pcc-clock small{opacity:.52}.pcc-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}.pcc-kpis>div{padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:11px;background:rgba(255,255,255,.035);display:grid;gap:3px}.pcc-kpis small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.52}.pcc-kpis strong{font-size:calc(18px * var(--clu-text-scale,1))}.pcc-section{padding:14px;border:1px solid rgba(255,255,255,.085);border-radius:14px;background:rgba(255,255,255,.025);display:grid;gap:11px}.section-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.section-heading h3{margin:3px 0 0;font-size:calc(14px * var(--clu-text-scale,1))}.section-heading>small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.48;text-align:right}.line-chip{--line-color:#55dfe7!important;padding:5px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--line-color) 55%,transparent);background:color-mix(in srgb,var(--line-color) 14%,transparent);color:inherit!important;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wide-select,.operations-panel select,.operations-panel input,.operations-panel textarea{box-sizing:border-box;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:#111d23;color:inherit;padding:8px 9px;outline:none;font:inherit}.wide-select{width:100%}.line-live-summary{display:flex;flex-wrap:wrap;gap:6px}.line-live-summary span{padding:6px 7px;border-radius:8px;background:rgba(255,255,255,.045);font-size:calc(8px * var(--clu-text-scale,1));opacity:.75}.line-live-summary b{color:#a8eef1}.regulation-grid{display:grid;gap:9px}.segmented{display:grid;grid-template-columns:1fr 1fr;gap:5px}.segmented-3{grid-template-columns:repeat(3,1fr)}.segmented button,.severity-row button,.station-picker button,.run-actions button,.disruption-actions button,.boost-control button,.primary-action,.extra-form button{border:1px solid rgba(255,255,255,.11);border-radius:8px;background:rgba(255,255,255,.045);color:inherit;padding:7px 8px;cursor:pointer}.segmented button.active,.severity-row button.active,.station-picker button.active{background:rgba(77,211,220,.15);border-color:rgba(77,211,220,.38);color:#b3f4f6}.control-help{margin:0;font-size:calc(8px * var(--clu-text-scale,1));line-height:1.45;opacity:.58}.boost-control{display:flex;align-items:center;justify-content:space-between;gap:8px}.boost-control>span{font-size:calc(9px * var(--clu-text-scale,1));opacity:.62}.boost-control>div{display:flex;align-items:center;gap:5px}.boost-control button{width:30px;height:30px;padding:0}.boost-control strong{min-width:26px;text-align:center}.runs-list{display:grid;gap:7px}.run-card{border:1px solid rgba(255,255,255,.08);border-left:3px solid #6bdd9b;border-radius:10px;background:rgba(255,255,255,.025);overflow:hidden}.run-card.warning{border-left-color:#efb75f}.run-card.danger{border-left-color:#ef7373}.run-card.extra{border-left-color:#67dbe7}.run-main{display:grid;grid-template-columns:58px 1fr auto;align-items:center;gap:8px;padding:9px}.run-time{display:grid}.run-time strong{font-variant-numeric:tabular-nums}.run-time small{font-size:calc(8px * var(--clu-text-scale,1));color:#efb75f}.run-identity{display:grid;min-width:0}.run-identity b{font-size:calc(10px * var(--clu-text-scale,1))}.run-identity span,.run-identity small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-identity span{font-size:calc(9px * var(--clu-text-scale,1));opacity:.72}.run-identity small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.48}.run-badge{font-size:calc(7px * var(--clu-text-scale,1));font-weight:900;letter-spacing:.08em;padding:4px 5px;border-radius:6px;background:rgba(72,211,221,.15);color:#9aebef}.run-actions{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 8px}.run-actions button,.run-actions select{font-size:calc(8px * var(--clu-text-scale,1));padding:6px}.run-actions .danger,.disruption-actions .danger{color:#ffabab;border-color:rgba(255,111,111,.22)}.run-actions .quiet{opacity:.7}.run-stops{border-top:1px solid rgba(255,255,255,.055);padding:7px 8px 8px}.run-stops summary{cursor:pointer;font-size:calc(8px * var(--clu-text-scale,1));opacity:.62}.run-stops>div{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}.run-stops button{border:1px solid rgba(255,255,255,.1);border-radius:7px;background:rgba(255,255,255,.035);color:inherit;padding:5px 6px;font-size:calc(8px * var(--clu-text-scale,1));cursor:pointer;opacity:.55}.run-stops button.active{opacity:1;border-color:rgba(78,211,220,.32);background:rgba(78,211,220,.1)}.run-stops small{display:block;margin-top:6px;font-size:calc(7px * var(--clu-text-scale,1));opacity:.42}.extra-form{display:grid;grid-template-columns:1fr 100px;gap:8px}.extra-form label,.form-grid label,.segment-picker label{display:grid;gap:4px;font-size:calc(8px * var(--clu-text-scale,1));opacity:.75}.extra-form button{grid-column:1/-1;background:rgba(76,211,220,.13);border-color:rgba(76,211,220,.32)}.severity-row{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.severity-row button{padding:7px 3px;font-size:calc(8px * var(--clu-text-scale,1))}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form-grid .span-2{grid-column:1/-1}.form-grid input,.form-grid select,.form-grid textarea{width:100%;margin:0;min-width:0}.switch-label{grid-column:1/-1!important;display:flex!important;align-items:center;gap:8px;padding:8px;border:1px solid rgba(255,255,255,.07);border-radius:9px}.switch-label input{width:auto}.switch-label span{display:grid}.switch-label small{opacity:.55}.station-picker{display:grid;gap:6px}.station-picker>small{opacity:.5}.station-picker>div{display:flex;flex-wrap:wrap;gap:4px}.station-picker button{padding:5px 6px;font-size:calc(8px * var(--clu-text-scale,1))}.segment-picker{display:grid;grid-template-columns:1fr 1fr;gap:8px}.primary-action{background:rgba(74,211,220,.16);border-color:rgba(74,211,220,.38);font-weight:800}.operation-message{margin:0;padding:9px 11px;border-radius:9px;border:1px solid rgba(92,217,225,.18);background:rgba(92,217,225,.08);font-size:calc(9px * var(--clu-text-scale,1));line-height:1.45}.disruptions-list{gap:8px}.disruption-card{display:grid;gap:8px;padding:10px;border:1px solid rgba(255,255,255,.08);border-left:3px solid #e8ba66;border-radius:10px;background:rgba(255,255,255,.025)}.disruption-card.major,.disruption-card.critical{border-left-color:#ee7777}.disruption-card.minor{border-left-color:#72d5a0}.disruption-card span{font-size:calc(7px * var(--clu-text-scale,1));font-weight:900;text-transform:uppercase;letter-spacing:.08em;opacity:.56}.disruption-card h4{margin:3px 0;font-size:calc(11px * var(--clu-text-scale,1))}.disruption-card p{margin:4px 0;font-size:calc(9px * var(--clu-text-scale,1));line-height:1.4;opacity:.7}.disruption-card small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.48}.response-box{display:grid;gap:6px;padding:8px;border-radius:8px;background:rgba(92,217,225,.055);border:1px solid rgba(92,217,225,.12)}.disruption-actions{display:flex;gap:5px;flex-wrap:wrap}.disruption-actions button{font-size:calc(8px * var(--clu-text-scale,1));padding:6px 7px}.history-list{display:grid}.history-list>div{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.055)}.history-list>div:last-child{border-bottom:0}.history-list>div>span{font-size:calc(8px * var(--clu-text-scale,1));font-variant-numeric:tabular-nums;opacity:.45}.history-list p{margin:0;display:grid;gap:2px}.history-list b{font-size:calc(9px * var(--clu-text-scale,1))}.history-list small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.empty-state{margin:0;padding:10px;border-radius:9px;background:rgba(255,255,255,.025);font-size:calc(9px * var(--clu-text-scale,1));line-height:1.5;opacity:.55}button:disabled,input:disabled,select:disabled{opacity:.38;cursor:not-allowed}@media(max-width:520px){.pcc-hero{display:grid}.pcc-clock{text-align:left}.form-grid,.segment-picker,.extra-form{grid-template-columns:1fr}.extra-form button,.form-grid .span-2{grid-column:1}.severity-row{grid-template-columns:1fr 1fr}.run-main{grid-template-columns:54px 1fr}.run-badge{grid-column:2}.pcc-kpis{grid-template-columns:1fr 1fr}}
-.substitution-list{display:grid;gap:7px}.substitution-list article{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px;border-radius:9px;background:rgba(80,201,214,.07);border:1px solid rgba(80,201,214,.16)}.substitution-list article>div{display:grid;gap:3px}.substitution-list small{opacity:.55;font-size:8px}.substitution-list button{border:1px solid rgba(255,255,255,.11);border-radius:8px;background:rgba(255,255,255,.045);color:inherit;padding:6px 8px;cursor:pointer}.works-list{display:grid;gap:8px}.works-list article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border-radius:10px;background:rgba(239,183,95,.07);border:1px solid rgba(239,183,95,.16)}.works-list article>div{display:grid;gap:3px}.works-list strong{font-size:11px}.works-list small{font-size:9px;opacity:.58}.works-list b{font-size:13px;color:#efc477}
-
-/* Exploitation : PCC compact, détails à la demande. */
-.operations-panel{gap:10px;padding-bottom:10px}.pcc-hero{padding:10px;border-radius:10px;background:rgba(79,211,220,.055);border-color:rgba(79,211,220,.14)}.pcc-hero h2{font-size:calc(16px * var(--clu-text-scale,1));margin:2px 0}.section-heading h3{font-size:calc(11px * var(--clu-text-scale,1))}.operations-panel :is(.metric-grid,.pcc-grid,.regulation-grid,.incident-grid){gap:5px}.operations-panel :is(.metric-card,.pcc-card,.regulation-card,.incident-card){padding:8px;border-radius:9px;background:rgba(255,255,255,.02)}.operations-panel p{line-height:1.35}.operations-panel details{border-radius:9px}.operations-panel summary{font-size:calc(9px * var(--clu-text-scale,1))}
-
-/* Exploitation : les commandes lourdes restent à la demande. */
-.pcc-kpis--essential{grid-template-columns:repeat(3,minmax(0,1fr))}.pcc-fold{border-top:1px solid rgba(255,255,255,.065)}.pcc-fold>summary{list-style:none;min-height:38px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 3px;cursor:pointer}.pcc-fold>summary::-webkit-details-marker{display:none}.pcc-fold>summary>span{display:grid;gap:1px}.pcc-fold>summary b{font-size:calc(9.5px * var(--clu-text-scale,1))}.pcc-fold>summary small{font-size:calc(7.5px * var(--clu-text-scale,1));opacity:.42}.pcc-fold>summary::after{content:'+';font-size:15px;opacity:.4}.pcc-fold[open]>summary::after{content:'−'}.pcc-fold__content{display:grid;gap:7px;padding:2px 0 8px}.pcc-fold__content>.pcc-section{margin:0}.pcc-fold--metrics>summary{min-height:30px;font-size:calc(8px * var(--clu-text-scale,1));opacity:.58}.pcc-fold--metrics .pcc-kpis{grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:7px}.pcc-hero p{max-width:440px}.pcc-section{border-radius:9px!important}.pcc-section .section-heading h3{font-size:calc(10.5px * var(--clu-text-scale,1))!important}
-@media(max-width:580px){.pcc-kpis--essential,.pcc-fold--metrics .pcc-kpis{grid-template-columns:1fr 1fr}.pcc-kpis--essential>div:last-child{grid-column:1/-1}}
-
-
-.permission-note{padding:9px 11px;border:1px solid rgba(255,193,86,.2);border-radius:9px;background:rgba(255,193,86,.07);color:#ffd28a;font-size:calc(10px * var(--clu-text-scale,1));line-height:1.35}.operations-panel :is(button,input,select,textarea):disabled{cursor:not-allowed;filter:saturate(.35);opacity:.48}
+.pcc-split{--cu-list-width:300px;height:100%}
+.pcc-empty{padding:4px 12px}
+.pcc-incident-link{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pcc-incident-link .cu-note{display:block}
+.pcc-counter{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:var(--cu-text-2)}
+.pcc-counter strong{min-width:32px;text-align:center;font-family:var(--cu-font-display);font-size:calc(22px * var(--cu-s));color:var(--cu-text)}
+.pcc-incident{display:grid;gap:8px;padding:14px 16px;border-radius:var(--cu-r-l);background:var(--cu-raised);border-left:3px solid var(--cu-amber)}
+.pcc-incident.is-major,.pcc-incident.is-critical{border-left-color:var(--cu-rose)}
+.pcc-incident.is-minor{border-left-color:var(--cu-accent)}
+.pcc-incident__head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.pcc-incident__head strong{font-size:calc(15px * var(--cu-s))}
+.pcc-incident__head span,.pcc-incident__meta{color:var(--cu-text-2);font-size:calc(13px * var(--cu-s));margin:0}
+.pcc-run{display:grid;gap:10px;padding:12px 14px;border-radius:var(--cu-r-l);background:var(--cu-raised)}
+.pcc-run__main{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px}
+.pcc-run__time{display:grid}
+.pcc-run__time strong{font-family:var(--cu-font-display);font-size:calc(20px * var(--cu-s))}
+.pcc-run__time small{color:var(--cu-amber)}
+.pcc-run__copy{display:grid;gap:2px}
+.pcc-run__copy small{color:var(--cu-text-2)}
+.pcc-run__badge{padding:3px 8px;border-radius:999px;background:var(--cu-accent-soft);color:var(--cu-accent);font-size:12px;font-weight:600}
+.pcc-run__select{height:34px!important;width:auto!important;font-size:13px!important}
+.pcc-run__stops{display:grid;gap:6px}
+.pcc-run__stops>div{display:flex;flex-wrap:wrap;gap:6px}
+.pcc-run__stops button{min-height:30px;padding:0 10px;border:1px solid var(--cu-line);border-radius:999px;background:transparent;color:var(--cu-text-2);font:inherit;font-size:13px;cursor:pointer}
+.pcc-run__stops button[aria-pressed='true']{border-color:var(--cu-accent-line);background:var(--cu-accent-soft);color:var(--cu-text)}
+.pcc-textarea{height:auto!important;padding:10px 14px!important;resize:vertical}
 </style>

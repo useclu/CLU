@@ -8,14 +8,17 @@ import { useGameNetwork } from '../../../composables/useGameNetwork'
 import { useMetropoleGame } from '../../../composables/useMetropoleGame'
 import { createLineLogoDataUrl } from '../../../utils/lineLogo'
 import TransportModeIcon from '../../common/TransportModeIcon.vue'
-import { suggestLineColor } from '../../../engine/network'
+import { LINE_COLORS, suggestLineColor } from '../../../engine/network'
+import { getDefaultRollingStockModel } from '../../../config/rollingStock'
+import { formatGameNumber } from '../../../config/i18n'
+import { allowedModesInSave } from '../../../utils/careerState'
 
 const emit = defineEmits<{ close: []; created: [lineId: string] }>()
 const network = useGameNetwork()
 const game = useMetropoleGame()
 const availableModes = computed(() => {
-  const allowed = game.state.value.save?.data.challenge?.definition.allowedModes
-  return allowed?.length ? GAME_TRANSPORT_MODES.filter(item => allowed.includes(item.value)) : GAME_TRANSPORT_MODES
+  const allowed = allowedModesInSave(game.state.value.save)
+  return allowed.length ? GAME_TRANSPORT_MODES.filter(item => allowed.includes(item.value)) : GAME_TRANSPORT_MODES
 })
 const mode = ref<GameTransportMode>((availableModes.value[0]?.value ?? 'METRO') as GameTransportMode)
 const name = ref('')
@@ -33,6 +36,32 @@ const selectedModeEconomy = computed(() => getModeEconomyDefinition(mode.value))
 function money(value: number) {
   return formatGameCurrencyCompact(value)
 }
+/* V2 — fiche du mode : ce que le choix implique, avant de tracer. */
+const MODE_STORIES: Record<GameTransportMode, { text: string; routing: string }> = {
+  METRO: { text: 'Souterrain ou en viaduc, très capacitaire et régulier. Le choix naturel pour le cœur dense de la ville.', routing: 'Tracé libre ou guidé, indépendant des rues.' },
+  TRAM: { text: 'En surface, sur la voirie. Moins cher qu’un métro, il dessert finement les quartiers et transforme la rue.', routing: 'Suit les rues et les voies de tram existantes.' },
+  RER: { text: 'Traverse l’agglomération sur les voies ferrées existantes et relie la banlieue au centre en peu d’arrêts.', routing: 'Suit automatiquement les vraies voies ferrées.' },
+  TRAIN: { text: 'Trains de banlieue sur le réseau ferré : longues distances, gares espacées, grande capacité.', routing: 'Suit automatiquement les vraies voies ferrées.' },
+  TER: { text: 'Liaisons régionales rapides entre villes, exploitées par un opérateur indépendant.', routing: 'Suit automatiquement les vraies voies ferrées.' },
+  TGV: { text: 'Grande vitesse entre métropoles : très coûteux, très peu d’arrêts, une attraction énorme.', routing: 'Suit automatiquement les vraies voies ferrées.' },
+  CAR: { text: 'Cars interurbains sur route pour relier des communes éloignées à moindre coût.', routing: 'Suit les routes principales.' },
+  BUS: { text: 'Le moins cher et le plus souple : parfait pour mailler un quartier ou tester une demande.', routing: 'Suit les rues.' },
+  BRT: { text: 'Bus à haut niveau de service sur voie réservée : rapide à construire, plus capacitaire qu’un bus.', routing: 'Suit les grands axes routiers.' },
+  CABLE: { text: 'Franchit relief, fleuve ou autoroute en ligne droite, avec de petites cabines très fréquentes.', routing: 'Tracé aérien, en ligne droite entre les stations.' },
+  FERRY: { text: 'Navettes sur la rivière, le lac ou la mer. Les haltes et tout le trajet doivent rester sur l’eau.', routing: 'Reste sur l’eau ; des points guides suivent les méandres.' },
+}
+const modeStory = computed(() => MODE_STORIES[mode.value])
+const vehicleModel = computed(() => getDefaultRollingStockModel(mode.value))
+const lineCount = computed(() => network.lines.value.length)
+const previewCode = computed(() => shortCode.value.trim() || String(lineCount.value + 1))
+const previewName = computed(() => name.value.trim() || `${selectedMode.value.label} ${lineCount.value + 1}`)
+const usedColors = computed(() => new Set(network.lines.value.map(line => line.color.toLowerCase())))
+const swatches = computed(() => LINE_COLORS)
+
+function chooseMode(value: GameTransportMode) {
+  mode.value = value
+}
+
 const modeConstraintNote = computed(() => {
   if (mode.value === 'FERRY') return 'Navette fluviale : les haltes et chaque segment doivent rester sur l’eau. CLU refuse le placement dès que le tracé quitte une rivière, un canal ou un plan d’eau cartographié.'
   if (mode.value === 'CABLE') return 'Téléphérique : le tracé reste aérien, mais vous pourrez choisir Rail auto, Aide légère ou Libre pendant la conception. Les coûts incluent l’infrastructure câble et les stations.'
@@ -75,74 +104,124 @@ async function createLine() {
 </script>
 
 <template>
-  <section class="creation-panel">
-    <header class="creation-head">
-      <div>
-        <span>Nouvelle ligne</span>
-        <h2>Choisir le mode et l’identité</h2>
+  <section class="creation-panel cu-shell" aria-labelledby="creation-title">
+    <header class="cu-head">
+      <div class="cu-head__copy">
+        <h2 id="creation-title" class="cu-head__title">Nouvelle ligne</h2>
+        <p class="cu-head__sub">Choisissez le mode à gauche, puis son identité à droite.</p>
       </div>
-      <button class="close" type="button" aria-label="Fermer" @click="emit('close')">×</button>
+      <button class="cu-close" type="button" aria-label="Fermer" @click="emit('close')">×</button>
     </header>
 
-    <div class="creation-scroll">
-      <section class="mode-section" aria-label="Mode de transport">
-        <div class="section-label"><strong>Mode de transport</strong><small>Le tracé et les contraintes s’adaptent au mode choisi.</small></div>
-        <div class="mode-groups">
-          <div v-if="urbanModes.length" class="mode-group">
-            <small class="mode-group__label">Réseau urbain & métropolitain</small>
-            <div class="mode-grid">
-              <button v-for="item in urbanModes" :key="item.value" type="button" :class="{ active: mode === item.value }" @click="mode = item.value">
-                <span class="mode-icon" :style="{ '--mode-accent': item.accent }"><TransportModeIcon :mode="item.value" /></span>
-                <span><strong>{{ item.label }}</strong><small>{{ item.shortLabel }}</small></span>
-                <i v-if="mode === item.value">✓</i>
-              </button>
+    <div class="cu-split creation-split">
+      <nav class="cu-list" aria-label="Mode de transport">
+        <template v-if="urbanModes.length">
+          <p class="cu-group">Réseau urbain</p>
+          <button v-for="item in urbanModes" :key="item.value" type="button" class="cu-row" :style="{ '--cu-row-accent': item.accent }" :aria-current="mode === item.value" @click="chooseMode(item.value)">
+            <span class="cu-tile" :style="{ '--tile': item.accent }"><TransportModeIcon :mode="item.value" /></span>
+            <span class="cu-row__copy"><span class="cu-row__title">{{ item.label }}</span><span class="cu-row__sub">{{ money(getModeEconomyDefinition(item.value).infrastructurePerKm) }} / km</span></span>
+            <span class="cu-row__meta">{{ item.shortLabel }}</span>
+          </button>
+        </template>
+        <template v-if="intercityModes.length">
+          <p class="cu-group">Interurbain, opérateur indépendant</p>
+          <button v-for="item in intercityModes" :key="item.value" type="button" class="cu-row" :style="{ '--cu-row-accent': item.accent }" :aria-current="mode === item.value" @click="chooseMode(item.value)">
+            <span class="cu-tile" :style="{ '--tile': item.accent }"><TransportModeIcon :mode="item.value" /></span>
+            <span class="cu-row__copy"><span class="cu-row__title">{{ item.label }}</span><span class="cu-row__sub">{{ money(getModeEconomyDefinition(item.value).infrastructurePerKm) }} / km</span></span>
+            <span class="cu-row__meta">{{ item.shortLabel }}</span>
+          </button>
+        </template>
+      </nav>
+
+      <section class="cu-detail">
+        <div class="cu-hero">
+          <span class="cu-tile cu-tile--lg" :style="{ '--tile': selectedMode.accent }"><TransportModeIcon :mode="selectedMode.value" /></span>
+          <div class="cu-hero__copy">
+            <h3 class="cu-hero__title">{{ selectedMode.label }}</h3>
+            <p class="cu-hero__text">{{ modeStory.text }}</p>
+          </div>
+        </div>
+
+        <div class="cu-stats">
+          <div class="cu-stat"><span class="cu-stat__value">{{ money(selectedModeEconomy.stationCost) }}</span><span class="cu-stat__label">par station</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ money(selectedModeEconomy.infrastructurePerKm) }}</span><span class="cu-stat__label">par kilomètre</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ formatGameNumber(vehicleModel.capacity) }}</span><span class="cu-stat__label">places par véhicule</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ vehicleModel.maxSpeedKmh }} km/h</span><span class="cu-stat__label">vitesse maximale</span></div>
+        </div>
+        <p class="cu-note"><strong>Tracé.</strong> {{ modeStory.routing }} <span data-i18n-skip>{{ vehicleModel.name }}</span> · {{ vehicleModel.composition }}.</p>
+        <p v-if="modeConstraintNote" class="cu-note cu-note--warn">{{ modeConstraintNote }}</p>
+
+        <section class="cu-section">
+          <h3 class="cu-section__title">Identité de la ligne</h3>
+          <div class="creation-identity">
+            <label class="cu-field creation-identity__name"><span>Nom</span><input v-model="name" maxlength="60" :placeholder="`${selectedMode.label} ${lineCount + 1}`"></label>
+            <label class="cu-field"><span>Indice</span><input v-model="shortCode" maxlength="4" :placeholder="String(lineCount + 1)"></label>
+          </div>
+          <div class="cu-field">
+            <span>Couleur</span>
+            <div class="creation-swatches" role="radiogroup" aria-label="Couleur de la ligne">
+              <button
+                v-for="swatch in swatches"
+                :key="swatch"
+                type="button"
+                role="radio"
+                class="creation-swatch"
+                :class="{ used: usedColors.has(swatch.toLowerCase()) }"
+                :style="{ '--swatch': swatch }"
+                :aria-checked="color.toLowerCase() === swatch.toLowerCase()"
+                :title="usedColors.has(swatch.toLowerCase()) ? 'Déjà utilisée par une autre ligne' : swatch"
+                @click="color = swatch"
+              />
+              <label class="creation-swatch creation-swatch--custom" title="Couleur personnalisée"><input v-model="color" type="color" aria-label="Couleur personnalisée"><span>+</span></label>
             </div>
           </div>
-          <div v-if="intercityModes.length" class="mode-group mode-group--intercity">
-            <small class="mode-group__label">Interurbain · opérateur indépendant</small>
-            <div class="mode-grid">
-              <button v-for="item in intercityModes" :key="item.value" type="button" :class="{ active: mode === item.value }" @click="mode = item.value">
-                <span class="mode-icon" :style="{ '--mode-accent': item.accent }"><TransportModeIcon :mode="item.value" /></span>
-                <span><strong>{{ item.label }}</strong><small>{{ item.shortLabel }}</small></span>
-                <i v-if="mode === item.value">✓</i>
-              </button>
+          <div class="creation-preview">
+            <span class="cu-badge cu-badge--lg" :style="{ '--badge': color }"><img v-if="customLogoDataUrl" :src="customLogoDataUrl" alt="Logo personnalisé"><template v-else>{{ previewCode }}</template></span>
+            <span class="creation-preview__copy"><strong data-i18n-skip>{{ previewName }}</strong><small>{{ selectedMode.label }} · aperçu sur le plan</small></span>
+            <span class="creation-preview__stripe" :style="{ background: color }" aria-hidden="true" />
+          </div>
+          <div class="creation-logo">
+            <span><strong>Logo personnalisé</strong><small>Facultatif : sans image, CLU affiche l’indice dans la couleur de la ligne.</small></span>
+            <div class="cu-actions">
+              <label class="cu-btn cu-btn--sm">Importer<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden @change="importLogo"></label>
+              <button v-if="customLogoDataUrl" type="button" class="cu-btn cu-btn--sm cu-btn--quiet" @click="customLogoDataUrl = undefined">Retirer</button>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section class="cost-guide" aria-label="Coûts indicatifs du mode sélectionné">
-        <div class="cost-chip"><span>Station</span><strong>{{ money(selectedModeEconomy.stationCost) }}</strong></div>
-        <div class="cost-chip"><span>Infrastructure / km</span><strong>{{ money(selectedModeEconomy.infrastructurePerKm) }}</strong></div>
-        <p v-if="modeConstraintNote" class="constraint"><b>{{ selectedMode.label }}</b>{{ modeConstraintNote }}</p>
-        <p v-if="mode !== 'FERRY'" class="constraint">Après création, choisissez Rail auto, Aide légère ou Libre dans la barre Tracé.</p>
-      </section>
-
-      <section class="identity-section">
-        <div class="section-label"><strong>Identité de la ligne</strong><small>Vous pourrez la modifier plus tard.</small></div>
-        <div class="identity-grid">
-          <label class="field wide">Nom<input v-model="name" maxlength="60" placeholder="Ex. Ligne des Lacs"></label>
-          <label class="field">Indice<input v-model="shortCode" maxlength="4" placeholder="A, 1, T3…"></label>
-          <label class="field color-field">Couleur<span><input v-model="color" type="color"><b :style="{ background: color }" /></span></label>
-        </div>
-      </section>
-
-      <section class="logo-box">
-        <span class="logo-preview" :style="{ background: color }"><img v-if="customLogoDataUrl" :src="customLogoDataUrl" alt="Logo personnalisé"><b v-else>{{ shortCode || selectedMode.shortLabel }}</b></span>
-        <div>
-          <strong>Logo personnalisé <small>facultatif</small></strong>
-          <p>Sans image, CLU utilise automatiquement le badge de la ligne.</p>
-          <div class="logo-actions"><label class="file-button">Importer<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" @change="importLogo"></label><button v-if="customLogoDataUrl" type="button" @click="customLogoDataUrl = undefined">Retirer</button></div>
-          <p v-if="logoError" class="error">{{ logoError }}</p>
-        </div>
+          <p v-if="logoError" class="cu-note cu-note--danger">{{ logoError }}</p>
+        </section>
       </section>
     </div>
 
-    <footer class="actions"><button type="button" @click="emit('close')">Annuler</button><button class="primary" type="button" @click="createLine">Tracer la ligne →</button></footer>
+    <footer class="cu-foot">
+      <button class="cu-btn cu-btn--quiet" type="button" @click="emit('close')">Annuler</button>
+      <span class="cu-foot__summary">{{ selectedMode.label }} · <strong data-i18n-skip>{{ previewName }}</strong></span>
+      <div class="cu-foot__actions"><button class="cu-btn cu-btn--primary cu-btn--lg" type="button" @click="createLine">Tracer la ligne</button></div>
+    </footer>
   </section>
 </template>
 
 <style scoped>
-.creation-panel{height:min(600px,calc(100dvh - 76px));max-height:calc(100dvh - 76px);min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;color:inherit}.creation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:2px 2px 13px;border-bottom:1px solid rgba(255,255,255,.07)}.creation-head>div{display:grid;gap:2px}.creation-head span,.section-label small{font-size:calc(8.5px * var(--clu-text-scale,1));color:rgba(235,246,250,.46)}.creation-head>div>span{text-transform:uppercase;letter-spacing:.13em;color:#76dce3;font-weight:800}.creation-head h2{margin:0;font-size:calc(18px * var(--clu-text-scale,1));letter-spacing:-.025em}.close{width:30px;height:30px;border:0;border-radius:8px;background:rgba(255,255,255,.045);color:inherit;font-size:20px;cursor:pointer}.creation-scroll{min-height:0;overflow:auto;padding:13px 3px 10px 0;display:grid;gap:16px;scrollbar-width:thin}.section-label{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px}.section-label strong{font-size:calc(11px * var(--clu-text-scale,1))}.mode-groups{display:grid;gap:10px}.mode-group{display:grid;gap:5px}.mode-group__label{font-size:calc(7.5px * var(--clu-text-scale,1));letter-spacing:.06em;text-transform:uppercase;opacity:.48}.mode-group--intercity{padding-top:9px;border-top:1px solid rgba(255,255,255,.06)}.mode-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.mode-grid button{position:relative;min-height:54px;display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:9px;padding:7px 9px;border:1px solid rgba(255,255,255,.075);border-radius:10px;background:rgba(255,255,255,.025);color:inherit;text-align:left;cursor:pointer}.mode-grid button:hover{background:rgba(255,255,255,.045)}.mode-grid button.active{border-color:color-mix(in srgb,var(--mode-accent,#5ed6df) 45%,transparent);background:rgba(82,205,215,.075)}.mode-grid button>span:nth-child(2){display:grid;gap:1px}.mode-grid strong{font-size:calc(10px * var(--clu-text-scale,1))}.mode-grid small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.45}.mode-grid i{font-style:normal;color:#8fe9ee;font-size:11px}.mode-icon{--mode-accent:#6fdde5;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--mode-accent);background:color-mix(in srgb,var(--mode-accent) 10%,transparent);border:1px solid color-mix(in srgb,var(--mode-accent) 18%,transparent)}.cost-guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.cost-chip{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;padding:0 10px;border:1px solid rgba(255,255,255,.065);border-radius:9px;background:rgba(255,255,255,.018)}.cost-chip span{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.cost-chip strong{font-size:calc(10px * var(--clu-text-scale,1));white-space:nowrap}.constraint{grid-column:1/-1;margin:1px 0 0;padding:8px 9px;border-radius:8px;background:rgba(239,180,77,.07);font-size:calc(8px * var(--clu-text-scale,1));line-height:1.4;color:rgba(255,236,198,.72)}.constraint b{display:block;margin-bottom:2px;color:#f0c772}.identity-grid{display:grid;grid-template-columns:minmax(0,1fr) 96px 92px;gap:7px}.field{display:grid;gap:5px;font-size:calc(8.5px * var(--clu-text-scale,1));color:rgba(237,246,248,.62)}.field input{min-width:0;height:36px;box-sizing:border-box;border:1px solid rgba(255,255,255,.1);border-radius:8px;background:#111b21;color:inherit;padding:0 9px;outline:none}.field input:focus{border-color:rgba(83,216,224,.45)}.color-field>span{position:relative;height:36px}.color-field input{width:100%;padding:3px}.color-field b{display:none}.logo-box{display:grid;grid-template-columns:48px minmax(0,1fr);gap:11px;align-items:center;padding:9px 10px;border:1px solid rgba(255,255,255,.065);border-radius:10px;background:rgba(255,255,255,.018)}.logo-preview{width:46px;height:46px;border-radius:10px;display:grid;place-items:center;overflow:hidden;color:#081014;font-weight:900}.logo-preview img{width:100%;height:100%;object-fit:contain;background:#fff}.logo-box>div{display:grid;gap:3px}.logo-box strong{font-size:calc(9.5px * var(--clu-text-scale,1))}.logo-box strong small{font-weight:500;opacity:.42}.logo-box p{margin:0;font-size:calc(8px * var(--clu-text-scale,1));line-height:1.3;opacity:.47}.logo-actions{display:flex;gap:5px}.logo-actions button,.file-button{width:max-content;border:1px solid rgba(255,255,255,.09);border-radius:7px;background:rgba(255,255,255,.035);color:inherit;padding:5px 7px;font-size:calc(8px * var(--clu-text-scale,1));cursor:pointer}.file-button input{display:none}.logo-box .error{color:#ff9b9b;opacity:1}.actions{display:grid;grid-template-columns:minmax(110px,.7fr) minmax(170px,1.3fr);gap:8px;padding:12px 2px max(11px,env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.08);background:inherit;position:relative;z-index:2}.actions button{min-height:40px;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(255,255,255,.045);color:inherit;padding:8px 12px;cursor:pointer;font-weight:750}.actions .primary{border-color:#54d6df;background:#54d6df;color:#071316;font-weight:900;box-shadow:0 5px 18px rgba(62,205,216,.16)}.actions .primary:hover{background:#6de1e8;filter:brightness(1.02)}
-@media(max-width:560px){.mode-grid{grid-template-columns:1fr}.cost-guide{grid-template-columns:1fr}.identity-grid{grid-template-columns:1fr 1fr}.field.wide{grid-column:1/-1}.section-label{align-items:flex-start;flex-direction:column;gap:2px}}@media(max-height:700px){.creation-panel{height:calc(100dvh - 76px);max-height:calc(100dvh - 76px)}.creation-scroll{padding-bottom:14px}.actions button{min-height:42px}}
+.creation-panel{width:100%;height:100%}
+.creation-split{--cu-list-width:300px}
+.creation-panel :deep(.transport-mode-icon){width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.creation-panel .cu-tile--lg :deep(.transport-mode-icon){width:32px;height:32px}
+.creation-panel :deep(.transport-mode-icon circle){fill:currentColor;stroke:none}
+.creation-identity{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:12px}
+.creation-swatches{display:flex;flex-wrap:wrap;gap:8px}
+.creation-swatch{position:relative;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:var(--swatch);cursor:pointer;box-shadow:inset 0 0 0 1px rgb(0 0 0 / 18%)}
+.creation-swatch.used{opacity:.4}
+.creation-swatch[aria-checked='true']::after{content:'';position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--swatch);pointer-events:none}
+.creation-swatch--custom{display:grid;place-items:center;overflow:hidden;background:conic-gradient(#ef6a6a,#ffd166,#69d391,#56b4ff,#ba8cff,#ef6a6a)}
+.creation-swatch--custom input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.creation-swatch--custom span{font-family:var(--cu-font-display);font-weight:700;color:#fff;text-shadow:0 1px 2px rgb(0 0 0 / 50%);pointer-events:none}
+.creation-preview{position:relative;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--cu-r-l);background:var(--cu-raised);overflow:hidden}
+.creation-preview__copy{display:grid;gap:2px;min-width:0}
+.creation-preview__copy strong{font-family:var(--cu-font-display);font-size:calc(19px * var(--cu-s));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.creation-preview__copy small{color:var(--cu-text-2);font-size:calc(13px * var(--cu-s))}
+.creation-preview__stripe{position:absolute;right:-10px;top:50%;width:160px;height:8px;margin-top:-4px;border-radius:4px;opacity:.85}
+.creation-logo{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.creation-logo>span{display:grid;gap:2px}
+.creation-logo strong{font-size:calc(14.5px * var(--cu-s));font-weight:600}
+.creation-logo small{color:var(--cu-text-2);font-size:calc(13px * var(--cu-s))}
+@media(max-width:560px){.creation-identity{grid-template-columns:1fr}}
 </style>

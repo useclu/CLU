@@ -1,4 +1,4 @@
-import { computed, watch } from 'vue'
+import { computed, watch, effectScope } from 'vue'
 
 import type { GameLine } from '../types/network'
 import type {
@@ -65,10 +65,6 @@ function createGameOperations() {
     .sort((a, b) => a.startsAtAbsoluteMinute - b.startsAtAbsoluteMinute))
   const activeSubstitutions = computed(() => activeSubstitutionServicesAt(state.value, currentAbsoluteMinute.value))
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
-
   function currentState() {
     const save = game.state.value.save
     if (!save) return null
@@ -86,7 +82,12 @@ function createGameOperations() {
   }
 
   function pccControlLevel(lineId: string): GamePccControlLevel {
-    return state.value.pccControlLevels?.[lineId] ?? 'SIMPLE'
+    const chosen = state.value.pccControlLevels?.[lineId]
+    if (chosen) return chosen
+    // Sans choix explicite, le PCC suit la régulation de la ligne : une ligne
+    // en régulation automatique (le réglage guidé par défaut) est en « Automatique ».
+    const line = game.state.value.save?.data.network.lines.find(item => item.id === lineId)
+    return line?.regulationMode === 'MANUAL' ? 'SIMPLE' : 'AUTO'
   }
 
   function availableReserveVehicles(line: GameLine) {
@@ -104,7 +105,6 @@ function createGameOperations() {
   }
 
   async function setPccControlLevel(lineId: string, level: GamePccControlLevel) {
-    assertWritable()
     const save = game.state.value.save
     const operations = currentState()
     if (!save || !operations) return false
@@ -136,7 +136,6 @@ function createGameOperations() {
   }
 
   async function startBusSubstitution(disruptionId: string) {
-    assertWritable()
     const save = game.state.value.save
     const operations = currentState()
     const estimate = substitutionEstimate(disruptionId)
@@ -160,7 +159,6 @@ function createGameOperations() {
   }
 
   async function stopBusSubstitution(id: string) {
-    assertWritable()
     const operations = currentState()
     if (!operations) return false
     const service = operations.substitutionServices.find(item => item.id === id)
@@ -172,26 +170,79 @@ function createGameOperations() {
     return true
   }
 
+  /**
+   * Réponse PCC à un incident actif. La surveillance seule est explicitement
+   * distinguée d'une intervention réelle, pour que le bouton ne semble pas inerte.
+   * Les actions coûteuses sont protégées contre un second clic immédiat.
+   */
   async function applyAutomaticResponse(disruptionId: string) {
-    const estimate = substitutionEstimate(disruptionId)
-    if (!estimate) return { ok: false as const, message: 'Perturbation introuvable.' }
-    if (estimate.disruption.suspended || estimate.disruption.severity === 'CRITICAL') {
-      const result = await startBusSubstitution(disruptionId)
-      if (!result.ok) return { ok: false as const, message: result.reason === 'BUDGET' ? `Budget insuffisant pour la substitution (${result.cost?.toLocaleString('fr-FR')} €).` : 'Substitution impossible.' }
-      addHistory('AUTO_RESPONSE_APPLIED', estimate.line.id, `Réponse automatique · ${estimate.line.name}`, 'Bus de substitution activé.')
-      return { ok: true as const, message: result.alreadyActive ? 'Le bus de substitution était déjà actif.' : 'Bus de substitution activé automatiquement.' }
+    const operations = currentState()
+    const save = game.state.value.save
+    const disruption = operations?.disruptions.find(item => item.id === disruptionId)
+    const line = disruption ? save?.data.network.lines.find(item => item.id === disruption.lineId) : null
+    if (!operations || !disruption || !line) {
+      return { ok: false as const, applied: false, message: 'Incident introuvable sur cette ligne.' }
     }
-    if (estimate.line.schedule?.mode === 'TIMETABLE') {
-      const mission = estimate.line.schedule.missions.find(item => item.enabled)
-      if (mission && availableReserveVehicles(estimate.line) > 0) {
-        const trip = await addExtraTrip(estimate.line.id, mission.id, Math.min(1439, currentMinute.value + 8))
+    const now = currentAbsoluteMinute.value
+    if (disruption.resolvedAt || disruption.endsAtAbsoluteMinute <= now) {
+      return { ok: false as const, applied: false, message: 'Cet incident est déjà terminé.' }
+    }
+    if (disruption.startsAtAbsoluteMinute > now) {
+      return { ok: false as const, applied: false, message: 'Cet incident est prévu, mais pas encore actif.' }
+    }
+
+    const needsSubstitution = disruption.suspended || disruption.severity === 'CRITICAL'
+    if (needsSubstitution) {
+      const estimate = substitutionEstimate(disruptionId)
+      if (!estimate) {
+        return {
+          ok: false as const,
+          applied: false,
+          message: 'CLU ne peut pas organiser de bus de substitution : aucun parcours compatible entre deux arrêts. Vérifiez la portée de l’incident dans le PCC.',
+        }
+      }
+      const result = await startBusSubstitution(disruptionId)
+      if (!result.ok) {
+        return {
+          ok: false as const,
+          applied: false,
+          message: result.reason === 'BUDGET'
+            ? `Budget insuffisant pour le bus de substitution (${result.cost?.toLocaleString('fr-FR')} € nécessaires).`
+            : 'Impossible de démarrer la substitution. Vérifiez le parcours de la ligne.',
+        }
+      }
+      if (result.alreadyActive) {
+        return { ok: true as const, applied: false, message: 'Réponse déjà en place : le bus de substitution circule actuellement.' }
+      }
+      addHistory('AUTO_RESPONSE_APPLIED', line.id, `Réponse CLU · ${line.name}`, `Incident ${disruption.title} · Bus de substitution activé.`)
+      await persist()
+      return { ok: true as const, applied: true, message: `Bus de substitution activé : ${result.service.buses} bus, fréquence ${result.service.headwayMinutes} min.` }
+    }
+
+    if (line.schedule?.mode === 'TIMETABLE') {
+      const mission = line.schedule.missions.find(item => item.enabled)
+      if (mission && availableReserveVehicles(line) > 0) {
+        const departureMinute = Math.min(1439, currentMinute.value + 8)
+        const alreadyPlanned = operations.extraTrips.some(trip =>
+          trip.lineId === line.id && trip.missionId === mission.id
+          && trip.day === day.value && trip.departureMinute === departureMinute)
+        if (alreadyPlanned) {
+          return { ok: true as const, applied: false, message: `Renfort déjà prévu à ${gameTimeLabel(departureMinute)} sur cette ligne.` }
+        }
+        const trip = await addExtraTrip(line.id, mission.id, departureMinute)
         if (trip) {
-          addHistory('AUTO_RESPONSE_APPLIED', estimate.line.id, `Réponse automatique · ${estimate.line.name}`, 'Circulation de renfort injectée.')
-          return { ok: true as const, message: 'Une circulation de renfort a été injectée depuis la réserve.' }
+          addHistory('AUTO_RESPONSE_APPLIED', line.id, `Réponse CLU · ${line.name}`, `Incident ${disruption.title} · Renfort à ${gameTimeLabel(departureMinute)}.`)
+          await persist()
+          return { ok: true as const, applied: true, message: `Renfort ajouté à ${gameTimeLabel(departureMinute)} depuis la réserve.` }
         }
       }
     }
-    return { ok: true as const, message: 'Surveillance automatique maintenue : aucune action lourde n’est nécessaire pour l’instant.' }
+
+    return {
+      ok: true as const,
+      applied: false,
+      message: 'CLU maintient la surveillance. Aucune mesure supplémentaire n’a été engagée (gravité, réserve ou conditions d’exploitation insuffisantes). Les retards restent actifs ; vous pouvez intervenir manuellement au PCC.',
+    }
   }
 
   function addHistory(kind: GameOperationsHistoryEntry['kind'], lineId: string | null, title: string, detail = '') {
@@ -217,7 +268,6 @@ function createGameOperations() {
   }
 
   async function createDisruption(input: CreateManualDisruptionInput) {
-    assertWritable()
     const operations = currentState()
     const save = game.state.value.save
     if (!operations || !save) return null
@@ -256,7 +306,6 @@ function createGameOperations() {
   }
 
   async function resolveDisruption(id: string) {
-    assertWritable()
     const operations = currentState()
     if (!operations) return false
     const disruption = operations.disruptions.find(item => item.id === id)
@@ -274,7 +323,6 @@ function createGameOperations() {
   }
 
   async function deleteDisruption(id: string) {
-    assertWritable()
     const operations = currentState()
     if (!operations) return false
     const index = operations.disruptions.findIndex(item => item.id === id)
@@ -323,7 +371,6 @@ function createGameOperations() {
   }
 
   async function setTripDelay(lineId: string, targetDay: number, missionId: string, departure: number, delayMinutes: number) {
-    assertWritable()
     const override = ensureOverride(lineId, targetDay, missionId, departure)
     if (!override) return false
     override.delayMinutes = Math.max(0, Math.min(240, Math.round(delayMinutes)))
@@ -335,7 +382,6 @@ function createGameOperations() {
   }
 
   async function setTripCancelled(lineId: string, targetDay: number, missionId: string, departure: number, cancelled: boolean) {
-    assertWritable()
     const override = ensureOverride(lineId, targetDay, missionId, departure)
     if (!override) return false
     override.cancelled = cancelled
@@ -347,7 +393,6 @@ function createGameOperations() {
   }
 
   async function setTripShortTurn(lineId: string, targetDay: number, missionId: string, departure: number, stationId: string | null) {
-    assertWritable()
     const override = ensureOverride(lineId, targetDay, missionId, departure)
     if (!override) return false
     override.shortTurnStationId = stationId || null
@@ -359,7 +404,6 @@ function createGameOperations() {
   }
 
   async function toggleSkippedStation(lineId: string, targetDay: number, missionId: string, departure: number, stationId: string) {
-    assertWritable()
     const override = ensureOverride(lineId, targetDay, missionId, departure)
     if (!override) return false
     const skipped = new Set(override.skippedStationIds)
@@ -374,7 +418,6 @@ function createGameOperations() {
   }
 
   async function resetTrip(lineId: string, targetDay: number, missionId: string, departure: number) {
-    assertWritable()
     const operations = currentState()
     if (!operations) return false
     const before = operations.tripOverrides.length
@@ -386,7 +429,6 @@ function createGameOperations() {
   }
 
   async function addExtraTrip(lineId: string, missionId: string, departureMinute: number, targetDay = day.value) {
-    assertWritable()
     const operations = currentState()
     const save = game.state.value.save
     if (!operations || !save) return null
@@ -418,7 +460,6 @@ function createGameOperations() {
   }
 
   async function removeExtraTrip(id: string) {
-    assertWritable()
     const operations = currentState()
     if (!operations) return false
     const index = operations.extraTrips.findIndex(item => item.id === id)
@@ -449,7 +490,7 @@ function createGameOperations() {
   // que plusieurs composants utilisant ce composable ne déclenchent pas deux réponses.
   watch(activeDisruptions, disruptions => {
     const operations = currentState()
-    if (!operations || game.isReadOnly.value) return
+    if (!operations) return
     for (const disruption of disruptions) {
       if (disruption.source !== 'NATURAL' || pccControlLevel(disruption.lineId) !== 'AUTO') continue
       if (operations.autoHandledDisruptionIds.includes(disruption.id)) continue
@@ -497,6 +538,8 @@ export function useGameOperations() {
   // Les opérations appartiennent à l'état global de la partie. Les partager
   // évite plusieurs filtres de perturbations et plusieurs watchers identiques
   // quand GamePlay, StationInspector et les panneaux sont montés ensemble.
-  if (!sharedOperationsRuntime) sharedOperationsRuntime = createGameOperations()
+  // Portée détachée : le singleton survit au composant qui l'a créé en premier
+  // (sinon ses watchers et computed s'arrêtent quand GamePlay est démonté).
+  if (!sharedOperationsRuntime) sharedOperationsRuntime = effectScope(true).run(() => createGameOperations())!
   return sharedOperationsRuntime
 }

@@ -72,6 +72,17 @@ export function useGameI18n() {
     return translateGameText(text, locale.value)
   }
 
+  /**
+   * Typographie française pour les phrases calculées : espace insécable avant
+   * « : ; ? ! » et à l'intérieur des guillemets, pour qu'un signe ne parte jamais
+   * seul en début de ligne. Les autres langues gardent le texte source, que
+   * l'observateur traduit ensuite.
+   */
+  function typo(text: string) {
+    if (locale.value !== 'fr' || !text) return text
+    return text.replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0')
+  }
+
   function number(value: number, options?: Intl.NumberFormatOptions) {
     return formatGameNumber(value, options, localeTag.value)
   }
@@ -144,5 +155,5 @@ export function useGameI18n() {
     observedRoot = null
   }
 
-  return { locale, localeTag, t, number, currency, date, applyDocumentLanguage, refreshDom, startDomTranslation, stopDomTranslation }
+  return { locale, localeTag, t, typo, number, currency, date, applyDocumentLanguage, refreshDom, startDomTranslation, stopDomTranslation }
 }

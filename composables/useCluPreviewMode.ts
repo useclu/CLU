@@ -4,6 +4,15 @@ import { useState } from '#app'
 export const PREVIEW_MODES = [
   'SNCF',
   'RATP',
+  'TCL',
+  'RTM',
+  'ILEVIA',
+  'STAR',
+  'TBM',
+  'BIBUS',
+  'TISSEO',
+  'ASTUCE',
+  'CLU_DESIGN',
 ] as const
 
 export type PreviewMode =

@@ -49,7 +49,6 @@ export function useGameInfrastructure() {
     toStationId: string,
     key: GameInfrastructureUpgradeKey,
   ) {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)

@@ -1,0 +1,444 @@
+{
+  "version": "1.0.0",
+  "line": {
+    "mode": "BUS",
+    "index": {
+      "mode": "BUS",
+      "$builtinLineIndex": {
+        "index": "eve"
+      }
+    },
+    "color": "#2B9CB4",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 18.5,
+    "topology": [
+      {
+        "id": "cf4b14e2-8585-5889-9180-6abc994b4e38",
+        "$lineSection": {
+          "elements": [
+            {
+              "id": "4e38a6a5-af0a-52f2-b088-dfae9b41b55f",
+              "$branch": {
+                "elementSpacing": "2.5",
+                "marginLeft": 0,
+                "marginRight": 0,
+                "invertedElements": false,
+                "elements": [
+                  {
+                    "id": "8d926daf-2d95-5f03-98b8-64de1d22c147",
+                    "$stop": {
+                      "name": "Gare d’Esbly",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "9b41c255-06f5-5944-bf47-53382897a5fb",
+                          "$modeConnection": {
+                            "mode": "TRAIN",
+                            "elements": [
+                              {
+                                "id": "2013dbaf-778a-53e1-97cf-606399642ed6",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAIN",
+                                    "$builtinLineIndex": {
+                                      "index": "P"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "798e99e4-47e8-5207-9618-b74731f43b55",
+                          "$modeConnection": {
+                            "mode": "TRAM",
+                            "elements": [
+                              {
+                                "id": "189ef1ba-d6ef-5ab3-acdd-fc344208a96f",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAM",
+                                    "$builtinLineIndex": {
+                                      "index": "14"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "993f6c97-a76c-51b0-9fde-11a58ffa0cd0",
+                    "$stop": {
+                      "name": "Collège Louis Braille",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "28f67886-d269-538f-a0c6-07b1991d0357",
+                    "$stop": {
+                      "name": "Les Champs Forts",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "6e64b1c5-8876-5bde-b405-442edd360664",
+                    "$stop": {
+                      "name": "Cent Arpents",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "20874353-346d-5355-8791-0d09171edb57",
+                    "$stop": {
+                      "name": "Trois Ormes",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "79753113-4688-57a8-9e29-62fde64b0cb1",
+                    "$stop": {
+                      "name": "Hôtels du Val de France",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "37127442-184c-546c-8486-e9f01d47794a",
+                    "$stop": {
+                      "name": "René Goscinny",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "cc35eef9-4315-575e-837c-c59d36976b3d",
+                    "$stop": {
+                      "name": "Gare de Marne-la-Vallée - Chessy Sud",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "131ac09d-3605-55f8-b6f1-8b05500655d0",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "ed4cd727-c8ab-519f-9172-b57da2b14ac6",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "A"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "0bc2c376-c783-521d-a22d-ab5236eb1b99",
+                          "$serviceConnection": {
+                            "elements": [
+                              {
+                                "id": "c8131ece-265e-5fbf-9e8d-747260843da0",
+                                "$serviceConnectionElement": {
+                                  "service": "TGV",
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false,
+                            "transfer": null
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "d41a0418-1f56-57dc-bcfe-541443836960",
+                    "$stop": {
+                      "name": "Campus",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "ad7b436a-8e20-5a03-ab97-aa259dca0bcf",
+                    "$stop": {
+                      "name": "Ariane",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "52d07579-e4f6-5be3-8e99-f7baf7266901",
+                    "$stop": {
+                      "name": "Val d’Europe",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "7efc2cb3-83a9-5ce6-9303-3f979bd12317",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "2f78e102-8d15-57d8-a396-0c9c82cc5de0",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "A"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "ca4a7cbe-7def-5736-92a9-13fc53acb7af",
+                    "$stop": {
+                      "name": "Hôpital intercommunal de Marne-la-Vallée",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  }
+                ],
+                "primaryLineVisible": true,
+                "additionalLines": [],
+                "passthroughLineIds": []
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {},
+    "formatStyle": "RATP",
+    "tramStyle": "HORIZONTAL"
+  },
+  "presetBased": true,
+  "customIndices": []
+}

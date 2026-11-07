@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { currentGameLocale, translateGameText, formatGameInteger, formatGameCurrencyCompact, formatGamePercent, gameNumericCollator } from '../../../config/i18n'
+import { currentGameLocale, translateGameText, formatGameInteger, formatGameCurrencyCompact, formatGamePercent, formatGameNumber, gameNumericCollator } from '../../../config/i18n'
+import CuIcon from '../../ui/CuIcon.vue'
 import { getTransportModeDefinition } from '../../../config/transportModes'
 import { useGameNetwork } from '../../../composables/useGameNetwork'
 import { useGameRollingStock } from '../../../composables/useGameRollingStock'
 import { useGameDialog } from '../../../composables/useGameDialog'
 import { useCluOnline } from '../../../composables/useCluOnline'
+import { useGameSelection } from '../../../composables/useGameSelection'
 import { getLineAllStations } from '../../../engine/network/geometry'
 import { focusGameMapPoint } from '../../../utils/mapBridge'
 import type { GameLine, GameTransportMode } from '../../../types/network'
@@ -26,6 +28,16 @@ const modelDrafts = reactive<Record<string, string>>({})
 const transferTargets = reactive<Record<string, string>>({})
 const transferCounts = reactive<Record<string, number>>({})
 const fleetPending = reactive<Record<string, boolean>>({})
+
+/* V2 — à gauche : le parc et les dépôts ; à droite : la fiche choisie. */
+const view = ref<'OVERVIEW' | 'DEPOTS' | string>('OVERVIEW')
+const fleetSelection = useGameSelection()
+watch(() => fleetSelection.panelLineRequest.value, request => {
+  if (!request) return
+  const lineId = fleetSelection.consumePanelLine()
+  if (lineId) view.value = lineId
+}, { immediate: true })
+const activeLine = computed(() => sortedLines.value.find(line => line.id === view.value) ?? null)
 
 const depotName = ref('')
 const depotMode = ref<GameTransportMode>('RER')
@@ -206,122 +218,146 @@ async function removeDepot(depotId: string) {
 </script>
 
 <template>
-  <section class="fleet-panel">
-    <header class="section-head">
-      <div><span class="eyebrow">Exploitation</span><h2>Matériel roulant & dépôts</h2></div>
-      <span class="pill">V51</span>
-    </header>
-
-    <div class="fleet-kpis">
-      <div><span>Parc total</span><strong>{{ integer(rollingStock.totalVehicles.value) }}</strong><small>véhicules</small></div>
-      <div><span>Besoin actuel</span><strong>{{ integer(totalRequired) }}</strong><small>pour le service</small></div>
-      <div><span>Réserve</span><strong>{{ integer(totalReserve) }}</strong><small>mobilisable</small></div>
-      <div><span>Capacité dépôts</span><strong>{{ integer(rollingStock.assignedDepotVehicles.value) }} / {{ integer(rollingStock.totalDepotCapacity.value) }}</strong><small>{{ linesWithoutDepot }} ligne(s) hors dépôt</small></div>
-    </div>
-
-    <details class="fleet-fold">
-      <summary><span><b>Dépôts</b><small>{{ rollingStock.depots.value.length }} dépôt(s) · {{ linesWithoutDepot }} ligne(s) hors dépôt</small></span><em>Gérer</em></summary>
-      <div class="fleet-fold__content">
-    <div v-if="!canManageDepots" class="permission-note">🔒 {{ depotsLockedReason }}</div>
-    <section class="depot-builder" :class="{ 'permission-disabled': !canManageDepots }">
-      <div class="sub-head"><div><span class="eyebrow">Infrastructure</span><strong>Construire un dépôt</strong></div><b>{{ money(newDepotCost) }}</b></div>
-      <p>Le dépôt est implanté près d’une station existante. Une ligne affectée ne peut plus dépasser la capacité disponible de son dépôt.</p>
-      <div class="form-grid">
-        <label>Nom<input v-model="depotName" :disabled="!canManageDepots" maxlength="60" placeholder="Dépôt principal"></label>
-        <label>Mode<select v-model="depotMode" :disabled="!canManageDepots"><option v-for="mode in MODE_ORDER" :key="mode" :value="mode">{{ getTransportModeDefinition(mode).label }}</option></select></label>
-        <label class="wide">Emplacement<select v-model="depotAnchor" :disabled="!canManageDepots"><option v-if="!depotAnchorOptions.length" value="">Aucune station disponible</option><option v-for="option in depotAnchorOptions" :key="option.key" :value="option.key" data-i18n-skip>{{ option.label }}</option></select></label>
-        <label>Capacité<input v-model.number="depotCapacity" :disabled="!canManageDepots" type="number" min="1" max="500"></label>
-        <button class="primary" type="button" :disabled="!canManageDepots || !depotAnchorOptions.length" :title="depotsLockedReason || undefined" @click="createDepot">Construire · {{ money(newDepotCost) }}</button>
-      </div>
-    </section>
-
-    <section v-if="rollingStock.depots.value.length" class="depot-list">
-      <div class="sub-head"><div><span class="eyebrow">Remisage</span><strong>Mes dépôts</strong></div><span>{{ rollingStock.depots.value.length }}</span></div>
-      <article v-for="depot in rollingStock.depots.value" :key="depot.id" class="depot-card">
-        <button class="depot-main" type="button" @click="focusGameMapPoint(depot.longitude, depot.latitude, 13)">
-          <i :style="{ background: getTransportModeDefinition(depot.mode).accent }"></i>
-          <span><strong data-i18n-skip>{{ depot.name }}</strong><small>{{ getTransportModeDefinition(depot.mode).label }} · {{ rollingStock.depotUsedCapacity(depot.id) }}/{{ depot.capacity }} places utilisées</small></span>
+  <div class="cu-split fleet-split">
+    <nav class="cu-list" aria-label="Matériel roulant">
+      <button type="button" class="cu-row" :aria-current="view === 'OVERVIEW'" @click="view = 'OVERVIEW'">
+        <span class="cu-tile"><CuIcon name="train" /></span>
+        <span class="cu-row__copy"><span class="cu-row__title">Parc total</span><span class="cu-row__sub">{{ integer(rollingStock.totalVehicles.value) }} véhicules · {{ integer(totalRequired) }} nécessaires</span></span>
+      </button>
+      <button type="button" class="cu-row" :aria-current="view === 'DEPOTS'" @click="view = 'DEPOTS'">
+        <span class="cu-tile"><CuIcon name="home" /></span>
+        <span class="cu-row__copy"><span class="cu-row__title">Dépôts</span><span class="cu-row__sub">{{ rollingStock.depots.value.length }} dépôt{{ rollingStock.depots.value.length > 1 ? 's' : '' }}{{ linesWithoutDepot ? ` · ${linesWithoutDepot} ligne${linesWithoutDepot > 1 ? 's' : ''} sans dépôt` : '' }}</span></span>
+        <span v-if="linesWithoutDepot" class="cu-row__count fleet-warn-count">{{ linesWithoutDepot }}</span>
+      </button>
+      <template v-if="sortedLines.length">
+        <p class="cu-group">Parc par ligne</p>
+        <button v-for="line in sortedLines" :key="line.id" type="button" class="cu-row" :style="{ '--cu-row-accent': line.color }" :aria-current="view === line.id" @click="view = line.id">
+          <span class="cu-badge" :style="{ '--badge': line.color }"><img v-if="line.customLogoDataUrl" :src="line.customLogoDataUrl" :alt="line.name"><template v-else>{{ line.shortCode }}</template></span>
+          <span class="cu-row__copy"><span class="cu-row__title" data-i18n-skip>{{ line.name }}</span><span class="cu-row__sub">{{ currentModel(line).name }}</span></span>
+          <span class="cu-row__meta" :class="{ 'fleet-short': line.vehicleCount < rollingStock.requiredVehicles(line) }">{{ line.vehicleCount }}/{{ rollingStock.requiredVehicles(line) }}</span>
         </button>
-        <div class="capacity-bar"><i :style="{ width: `${Math.min(100, rollingStock.depotUsedCapacity(depot.id) / Math.max(1, depot.capacity) * 100)}%` }" /></div>
-        <div class="depot-actions"><button type="button" :disabled="!canManageDepots" :title="depotsLockedReason || undefined" @click="expandDepot(depot.id, 10)">+10 · {{ money(rollingStock.depotExpansionCost(depot.mode, 10)) }}</button><button type="button" :disabled="!canManageDepots" :title="depotsLockedReason || undefined" @click="expandDepot(depot.id, 25)">+25 · {{ money(rollingStock.depotExpansionCost(depot.mode, 25)) }}</button><button class="danger" type="button" :disabled="!canManageDepots" :title="depotsLockedReason || undefined" @click="removeDepot(depot.id)">Supprimer</button></div>
-      </article>
-    </section>
+      </template>
+    </nav>
 
-      </div>
-    </details>
-
-    <section class="line-fleets">
-      <div v-if="!canManageFleet" class="permission-note">🔒 {{ fleetLockedReason }}</div>
-      <div class="sub-head"><div><span class="eyebrow">Affectations</span><strong>Parc par ligne</strong></div><span>{{ sortedLines.length }}</span></div>
-      <p v-if="!sortedLines.length" class="empty">Créez d’abord une ligne pour gérer son matériel roulant.</p>
-
-      <article v-for="line in sortedLines" :key="line.id" class="fleet-card">
-        <header>
-          <span class="line-badge" :style="{ background: line.color }"><img v-if="line.customLogoDataUrl" :src="line.customLogoDataUrl"><b v-else>{{ line.shortCode }}</b></span>
-          <div><strong data-i18n-skip>{{ line.name }}</strong><small>{{ getTransportModeDefinition(line.mode).label }} · {{ currentModel(line).name }}</small></div>
-          <span class="fleet-count"><b>{{ line.vehicleCount }}</b><small>/ {{ rollingStock.requiredVehicles(line) }} requis</small></span>
-        </header>
-
-        <div class="fleet-controls">
-          <div class="counter"><button type="button" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" @click="adjustFleet(line, -1)">−</button><strong>{{ line.vehicleCount }}</strong><button type="button" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" @click="adjustFleet(line, 1)">+</button><button type="button" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" @click="adjustFleet(line, 5)">+5</button><button type="button" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" @click="completeFleet(line)">Compléter</button></div>
-          <small>Réserve : {{ rollingStock.reserveVehicles(line) }} · état moyen : {{ Math.round(line.fleetCondition) }} % · achat unitaire : {{ money(currentModel(line).purchaseCost) }}</small>
+    <section class="cu-detail">
+      <!-- Vue d'ensemble -->
+      <template v-if="view === 'OVERVIEW'">
+        <div class="cu-hero">
+          <span class="cu-tile cu-tile--lg"><CuIcon name="train" :size="28" /></span>
+          <div class="cu-hero__copy"><h2 class="cu-hero__title">Votre parc</h2><p class="cu-hero__text">Chaque ligne a besoin d’assez de véhicules pour tenir sa fréquence, plus une réserve pour les pannes et les renforts.</p></div>
         </div>
+        <div class="cu-stats">
+          <div class="cu-stat"><span class="cu-stat__value">{{ integer(rollingStock.totalVehicles.value) }}</span><span class="cu-stat__label">véhicules au total</span></div>
+          <div class="cu-stat" :class="rollingStock.totalVehicles.value < totalRequired ? 'is-warn' : ''"><span class="cu-stat__value">{{ integer(totalRequired) }}</span><span class="cu-stat__label">nécessaires au service</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ integer(totalReserve) }}</span><span class="cu-stat__label">en réserve</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ integer(rollingStock.assignedDepotVehicles.value) }} / {{ integer(rollingStock.totalDepotCapacity.value) }}</span><span class="cu-stat__label">places en dépôt</span></div>
+        </div>
+        <p v-if="!sortedLines.length" class="cu-note">Créez d’abord une ligne pour gérer son matériel roulant.</p>
+        <p v-else-if="linesWithoutDepot" class="cu-note cu-note--warn"><strong>{{ linesWithoutDepot }} ligne{{ linesWithoutDepot > 1 ? 's' : '' }} sans dépôt.</strong> Une petite surcharge d’exploitation s’applique. Construisez un dépôt dans « Dépôts ».</p>
+      </template>
 
-        <details class="fleet-line-details">
-          <summary>Modèle, performances et dépôt</summary>
-          <div class="model-stats">
-            <div><span>Capacité</span><b>{{ integer(rollingStock.effectiveCapacity(line)) }}</b><small>places/véhicule</small></div>
-            <div><span>Vitesse</span><b>{{ rollingStock.effectiveSpeed(line).toFixed(0) }}</b><small>km/h commercial</small></div>
-            <div><span>Fiabilité</span><b>{{ percent(currentModel(line).reliability) }}</b><small>base modèle</small></div>
-            <div><span>Énergie</span><b>{{ Math.round(currentModel(line).energyIndex * 100) }}</b><small>indice 100 = standard</small></div>
-            <div><span>Composition</span><b>{{ currentModel(line).composition }}</b><small>{{ currentModel(line).lengthMeters }} m</small></div>
-            <div><span>Mise en service</span><b>{{ currentModel(line).introducedYear }}</b><small>{{ currentModel(line).generationLabel }}</small></div>
+      <!-- Dépôts -->
+      <template v-else-if="view === 'DEPOTS'">
+        <div class="cu-hero">
+          <span class="cu-tile cu-tile--lg"><CuIcon name="home" :size="28" /></span>
+          <div class="cu-hero__copy"><h2 class="cu-hero__title">Dépôts</h2><p class="cu-hero__text">Un dépôt est implanté près d’une station. Une ligne qui y est affectée ne peut pas dépasser sa capacité.</p></div>
+        </div>
+        <p v-if="!canManageDepots" class="cu-note cu-note--warn">{{ depotsLockedReason }}</p>
+        <section class="cu-section">
+          <h3 class="cu-section__title">Construire un dépôt · {{ money(newDepotCost) }}</h3>
+          <div class="cu-fields">
+            <label class="cu-field"><span>Nom</span><input v-model="depotName" :disabled="!canManageDepots" maxlength="60" placeholder="Dépôt principal"></label>
+            <label class="cu-field"><span>Mode</span><select v-model="depotMode" :disabled="!canManageDepots"><option v-for="mode in MODE_ORDER" :key="mode" :value="mode">{{ getTransportModeDefinition(mode).label }}</option></select></label>
+            <label class="cu-field"><span>Capacité</span><input v-model.number="depotCapacity" :disabled="!canManageDepots" type="number" min="1" max="500"></label>
           </div>
+          <label class="cu-field"><span>Emplacement</span><select v-model="depotAnchor" :disabled="!canManageDepots"><option v-if="!depotAnchorOptions.length" value="">Aucune station disponible</option><option v-for="option in depotAnchorOptions" :key="option.key" :value="option.key" data-i18n-skip>{{ option.label }}</option></select></label>
+          <div class="cu-actions"><button type="button" class="cu-btn cu-btn--primary" :disabled="!canManageDepots || !depotAnchorOptions.length" @click="createDepot">Construire · {{ money(newDepotCost) }}</button></div>
+        </section>
+        <section v-if="rollingStock.depots.value.length" class="cu-section">
+          <h3 class="cu-section__title">Mes dépôts</h3>
+          <article v-for="depot in rollingStock.depots.value" :key="depot.id" class="fleet-depot">
+            <div class="fleet-depot__head">
+              <span class="cu-tile" :style="{ '--tile': getTransportModeDefinition(depot.mode).accent }"><CuIcon name="home" /></span>
+              <span class="fleet-depot__copy"><strong data-i18n-skip>{{ depot.name }}</strong><small>{{ getTransportModeDefinition(depot.mode).label }} · {{ rollingStock.depotUsedCapacity(depot.id) }}/{{ depot.capacity }} places utilisées</small></span>
+              <button type="button" class="cu-btn cu-btn--sm cu-btn--quiet" aria-label="Voir sur la carte" @click="focusGameMapPoint(depot.longitude, depot.latitude, 13)"><CuIcon name="map-pin" :size="16" /></button>
+            </div>
+            <div class="fleet-bar"><i :style="{ width: `${Math.min(100, rollingStock.depotUsedCapacity(depot.id) / Math.max(1, depot.capacity) * 100)}%` }" /></div>
+            <div class="cu-actions">
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageDepots" @click="expandDepot(depot.id, 10)">+10 places · {{ money(rollingStock.depotExpansionCost(depot.mode, 10)) }}</button>
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageDepots" @click="expandDepot(depot.id, 25)">+25 places · {{ money(rollingStock.depotExpansionCost(depot.mode, 25)) }}</button>
+              <button type="button" class="cu-btn cu-btn--sm cu-btn--quiet cu-btn--danger" :disabled="!canManageDepots" @click="removeDepot(depot.id)">Supprimer</button>
+            </div>
+          </article>
+        </section>
+      </template>
 
-        <div class="form-grid compact">
-          <label>Modèle
-            <select :value="modelDraft(line)" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" @change="setModelDraft(line.id, $event)">
-              <option v-for="candidate in modelOptions(line)" :key="candidate.id" :value="candidate.id">{{ candidate.name }} · {{ candidate.capacity }} places · {{ money(candidate.purchaseCost) }}</option>
-            </select>
-          </label>
-          <button type="button" :disabled="!canManageFleet || modelDraft(line) === currentModel(line).id" :title="fleetLockedReason || undefined" @click="applyModel(line)">{{ line.vehicleCount ? 'Remplacer tout le parc' : 'Choisir ce modèle' }}</button>
-          <label>Dépôt
-            <select :value="line.depotId ?? ''" :disabled="!canManageDepots" :title="depotsLockedReason || undefined" @change="assignDepot(line, $event)"><option value="">Aucun / historique</option><option v-for="depot in depotOptions(line)" :key="depot.id" :value="depot.id">{{ depot.name }} · {{ rollingStock.depotUsedCapacity(depot.id) }}/{{ depot.capacity }}</option></select>
-          </label>
-          <div class="depot-assignment">
-            <span class="depot-note" :class="{ warning: (!line.depotId && line.vehicleCount > 0) || (rollingStock.depotAccess(line).distanceKm ?? 0) > 15 }">
-              {{ line.depotId ? `Remisé à ${rollingStock.depotForLine(line)?.name ?? 'dépôt'} · ${depotDistanceLabel(line)}` : 'Aucun dépôt affecté : une petite surcharge d’exploitation est appliquée.' }}
-            </span>
-            <button v-if="rollingStock.suggestedDepot(line) && rollingStock.suggestedDepot(line)?.depot.id !== line.depotId" type="button" :disabled="!canManageDepots" :title="depotsLockedReason || undefined" @click="autoAssignDepot(line)">
-              Auto · {{ rollingStock.suggestedDepot(line)?.depot.name }} ({{ rollingStock.suggestedDepot(line)?.distanceKm.toFixed(1) }} km)
+      <!-- Ligne -->
+      <template v-else-if="activeLine">
+        <div class="cu-hero">
+          <span class="cu-badge cu-badge--lg" :style="{ '--badge': activeLine.color }"><img v-if="activeLine.customLogoDataUrl" :src="activeLine.customLogoDataUrl" :alt="activeLine.name"><template v-else>{{ activeLine.shortCode }}</template></span>
+          <div class="cu-hero__copy"><h2 class="cu-hero__title" data-i18n-skip>{{ activeLine.name }}</h2><p class="cu-hero__text">{{ getTransportModeDefinition(activeLine.mode).label }} · {{ currentModel(activeLine).name }} · {{ currentModel(activeLine).composition }}</p></div>
+        </div>
+        <p v-if="!canManageFleet" class="cu-note cu-note--warn">{{ fleetLockedReason }}</p>
+        <section class="cu-section">
+          <h3 class="cu-section__title">Nombre de véhicules</h3>
+          <div class="fleet-counter">
+            <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageFleet" aria-label="Un de moins" @click="adjustFleet(activeLine, -1)">−</button>
+            <strong>{{ activeLine.vehicleCount }}</strong>
+            <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageFleet" aria-label="Un de plus" @click="adjustFleet(activeLine, 1)">+</button>
+            <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageFleet" @click="adjustFleet(activeLine, 5)">+5</button>
+            <button type="button" class="cu-btn cu-btn--sm cu-btn--primary" :disabled="!canManageFleet" @click="completeFleet(activeLine)">Compléter le parc</button>
+          </div>
+          <p class="cu-text">{{ rollingStock.requiredVehicles(activeLine) }} nécessaires · réserve de {{ rollingStock.reserveVehicles(activeLine) }} · état moyen {{ Math.round(activeLine.fleetCondition) }} % · {{ money(currentModel(activeLine).purchaseCost) }} l’unité.</p>
+        </section>
+        <div class="cu-stats">
+          <div class="cu-stat"><span class="cu-stat__value">{{ integer(rollingStock.effectiveCapacity(activeLine)) }}</span><span class="cu-stat__label">places par véhicule</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ rollingStock.effectiveSpeed(activeLine).toFixed(0) }} km/h</span><span class="cu-stat__label">vitesse commerciale</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ percent(currentModel(activeLine).reliability) }}</span><span class="cu-stat__label">fiabilité du modèle</span></div>
+          <div class="cu-stat"><span class="cu-stat__value">{{ Math.round(currentModel(activeLine).energyIndex * 100) }}</span><span class="cu-stat__label">indice énergie (100 = standard)</span></div>
+        </div>
+        <section class="cu-section">
+          <h3 class="cu-section__title">Modèle de véhicule</h3>
+          <div class="cu-options">
+            <button v-for="candidate in modelOptions(activeLine)" :key="candidate.id" type="button" class="cu-option" :aria-pressed="modelDraft(activeLine) === candidate.id" :disabled="!canManageFleet" @click="modelDrafts[activeLine.id] = candidate.id">
+              <span class="cu-option__title">{{ candidate.name }}</span>
+              <span class="cu-option__text">{{ candidate.generationLabel }} · {{ candidate.composition }} · {{ formatGameNumber(candidate.capacity) }} places · {{ candidate.maxSpeedKmh }} km/h</span>
+              <span class="cu-option__value">{{ money(candidate.purchaseCost) }}</span>
             </button>
           </div>
-        </div>
-
-        <div v-if="compatibleTransferTargets(line).length && line.vehicleCount" class="transfer-box">
-          <strong>Transférer des véhicules</strong>
-          <select v-model="transferTargets[line.id]" :disabled="!canManageFleet" :title="fleetLockedReason || undefined"><option value="">Ligne destinataire</option><option v-for="target in compatibleTransferTargets(line)" :key="target.id" :value="target.id" data-i18n-skip>{{ target.shortCode }} · {{ target.name }}</option></select>
-          <input :value="transferCount(line)" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" type="number" min="1" :max="line.vehicleCount" @input="setTransferCount(line, $event)">
-          <button type="button" :disabled="!canManageFleet || !transferTargets[line.id]" :title="fleetLockedReason || undefined" @click="transfer(line)">Transférer</button>
-          <small>Même mode et même modèle requis. Aucun achat/revente : le parc change seulement d’affectation.</small>
-        </div>
-        </details>
-      </article>
+          <div class="cu-actions"><button type="button" class="cu-btn" :disabled="!canManageFleet || modelDraft(activeLine) === currentModel(activeLine).id" @click="applyModel(activeLine)">{{ activeLine.vehicleCount ? 'Remplacer tout le parc' : 'Choisir ce modèle' }}</button></div>
+        </section>
+        <section class="cu-section">
+          <h3 class="cu-section__title">Dépôt</h3>
+          <label class="cu-field"><span>Dépôt affecté</span><select :value="activeLine.depotId ?? ''" :disabled="!canManageDepots" @change="assignDepot(activeLine, $event)"><option value="">Aucun</option><option v-for="depot in depotOptions(activeLine)" :key="depot.id" :value="depot.id">{{ depot.name }} · {{ rollingStock.depotUsedCapacity(depot.id) }}/{{ depot.capacity }}</option></select></label>
+          <p class="cu-note" :class="{ 'cu-note--warn': (!activeLine.depotId && activeLine.vehicleCount > 0) || (rollingStock.depotAccess(activeLine).distanceKm ?? 0) > 15 }">{{ activeLine.depotId ? `Remisé à ${rollingStock.depotForLine(activeLine)?.name ?? 'dépôt'} · ${depotDistanceLabel(activeLine)}` : 'Aucun dépôt affecté : une petite surcharge d’exploitation est appliquée.' }}</p>
+          <div v-if="rollingStock.suggestedDepot(activeLine) && rollingStock.suggestedDepot(activeLine)?.depot.id !== activeLine.depotId" class="cu-actions">
+            <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageDepots" @click="autoAssignDepot(activeLine)">Affecter au plus proche · {{ rollingStock.suggestedDepot(activeLine)?.depot.name }} ({{ rollingStock.suggestedDepot(activeLine)?.distanceKm.toFixed(1) }} km)</button>
+          </div>
+        </section>
+        <section v-if="compatibleTransferTargets(activeLine).length && activeLine.vehicleCount" class="cu-section">
+          <h3 class="cu-section__title">Transférer des véhicules</h3>
+          <p class="cu-section__hint">Même mode et même modèle : le parc change seulement d’affectation, sans achat ni revente.</p>
+          <div class="cu-fields">
+            <label class="cu-field"><span>Vers la ligne</span><select v-model="transferTargets[activeLine.id]" :disabled="!canManageFleet"><option value="">Choisir…</option><option v-for="target in compatibleTransferTargets(activeLine)" :key="target.id" :value="target.id" data-i18n-skip>{{ target.shortCode }} · {{ target.name }}</option></select></label>
+            <label class="cu-field"><span>Nombre</span><input :value="transferCount(activeLine)" :disabled="!canManageFleet" type="number" min="1" :max="activeLine.vehicleCount" @input="setTransferCount(activeLine, $event)"></label>
+          </div>
+          <div class="cu-actions"><button type="button" class="cu-btn" :disabled="!canManageFleet || !transferTargets[activeLine.id]" @click="transfer(activeLine)">Transférer</button></div>
+        </section>
+      </template>
     </section>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.fleet-panel{display:grid;gap:22px}.section-head,.sub-head,.fleet-card>header,.depot-main,.depot-actions,.counter,.transfer-box{display:flex;align-items:center;gap:10px}.section-head,.sub-head,.fleet-card>header{justify-content:space-between}.eyebrow{font-size:calc(10px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.12em;opacity:.55}.section-head h2{margin:2px 0 0;font-size:calc(22px * var(--clu-text-scale,1))}.pill{padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.08);font-size:calc(11px * var(--clu-text-scale,1))}.fleet-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.fleet-kpis>div,.depot-builder,.depot-card,.fleet-card{border:1px solid rgba(255,255,255,.09);background:rgba(13,20,26,.78);border-radius:13px}.fleet-kpis>div{padding:11px;display:grid;gap:2px}.fleet-kpis span,.model-stats span{font-size:calc(9px * var(--clu-text-scale,1));opacity:.52;text-transform:uppercase;letter-spacing:.06em}.fleet-kpis strong{font-size:calc(17px * var(--clu-text-scale,1))}.fleet-kpis small,.model-stats small,.fleet-controls small,.transfer-box small,.depot-note{font-size:calc(9px * var(--clu-text-scale,1));opacity:.56}.depot-builder,.depot-card,.fleet-card{padding:14px}.depot-builder p{font-size:calc(11px * var(--clu-text-scale,1));line-height:1.45;opacity:.62}.sub-head>div{display:grid}.sub-head>span{opacity:.6}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.form-grid.compact{margin-top:12px}.form-grid label{display:grid;gap:4px;font-size:calc(10px * var(--clu-text-scale,1));opacity:.78}.form-grid input,.form-grid select,.transfer-box select,.transfer-box input{min-width:0;background:#121c23;color:#edf6f7;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px}.form-grid button,.depot-actions button,.counter button,.transfer-box button{border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:inherit;border-radius:8px;padding:8px 10px;cursor:pointer}.form-grid button:disabled,.transfer-box button:disabled{opacity:.35;cursor:not-allowed}.primary{background:rgba(80,210,220,.18)!important;border-color:rgba(80,210,220,.5)!important}.wide{grid-column:1/-1}.depot-list,.line-fleets{display:grid;gap:10px}.depot-main{width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:0;cursor:pointer}.depot-main i{width:12px;height:12px;border-radius:4px;flex:none}.depot-main span{display:grid;gap:2px;flex:1}.depot-main small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.58}.capacity-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;margin:10px 0}.capacity-bar i{display:block;height:100%;background:rgba(80,210,220,.72)}.depot-actions{flex-wrap:wrap}.danger{color:#ff9c9c!important}.fleet-card{display:grid;gap:12px}.line-badge{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#071014;font-weight:900;overflow:hidden;flex:none}.line-badge img{width:100%;height:100%;object-fit:contain;background:#fff}.fleet-card>header>div{display:grid;gap:2px;flex:1}.fleet-card>header small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.56}.fleet-count{display:grid;text-align:right}.fleet-count b{font-size:calc(18px * var(--clu-text-scale,1))}.fleet-count small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.model-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.model-stats>div{padding:8px;border-radius:8px;background:rgba(255,255,255,.035);display:grid;gap:2px}.model-stats b{font-size:calc(11px * var(--clu-text-scale,1));overflow-wrap:anywhere}.fleet-controls{display:grid;gap:6px}.counter{flex-wrap:wrap}.counter strong{min-width:34px;text-align:center}.depot-assignment{display:grid;gap:6px}.depot-assignment>button{border:1px solid rgba(80,210,220,.22);background:rgba(80,210,220,.08);color:inherit;border-radius:8px;padding:7px 9px;cursor:pointer}.depot-note{align-self:end;padding:8px;border-radius:8px;background:rgba(255,255,255,.035)}.depot-note.warning{color:#ffd28a;background:rgba(220,150,50,.08);opacity:.9}.transfer-box{flex-wrap:wrap;padding:10px;border-radius:9px;background:rgba(80,210,220,.045);border:1px solid rgba(80,210,220,.12)}.transfer-box strong{font-size:calc(10px * var(--clu-text-scale,1));width:100%}.transfer-box select{flex:1;min-width:130px}.transfer-box input{width:60px}.transfer-box small{width:100%}.empty{padding:14px;text-align:center;opacity:.6;font-size:calc(11px * var(--clu-text-scale,1))}
-@media(max-width:640px){.fleet-kpis,.form-grid,.model-stats{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}.form-grid.compact{grid-template-columns:1fr}.model-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-
-/* Lecture compacte : parc d'abord, détails ensuite. */
-.fleet-panel{gap:12px}.section-head h2{font-size:calc(18px * var(--clu-text-scale,1))}.section-head .eyebrow{font-size:calc(8px * var(--clu-text-scale,1))}.fleet-kpis{gap:5px}.fleet-kpis>div{padding:8px;border-radius:9px;background:rgba(255,255,255,.025)}.fleet-kpis strong{font-size:calc(13px * var(--clu-text-scale,1))}.depot-builder,.depot-card,.fleet-card{padding:10px;border-radius:10px;background:rgba(255,255,255,.018)}.depot-builder p{font-size:calc(9px * var(--clu-text-scale,1));margin:4px 0}.depot-list,.line-fleets{gap:6px}.fleet-card{gap:8px}.line-badge{width:34px;height:34px;border-radius:8px}.fleet-count b{font-size:calc(14px * var(--clu-text-scale,1))}.model-stats{gap:5px}.model-stats>div{padding:6px}.fleet-controls{gap:4px}.transfer-box{padding:8px}.form-grid{gap:6px}
-
-/* Dépôts et réglages techniques sont disponibles sans occuper l'écran en permanence. */
-.fleet-fold,.fleet-line-details{border-top:1px solid rgba(255,255,255,.065)}.fleet-fold>summary,.fleet-line-details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;padding:0 3px}.fleet-fold>summary::-webkit-details-marker,.fleet-line-details>summary::-webkit-details-marker{display:none}.fleet-fold>summary>span{display:grid;gap:1px}.fleet-fold>summary b{font-size:calc(10px * var(--clu-text-scale,1))}.fleet-fold>summary small{font-size:calc(7.5px * var(--clu-text-scale,1));opacity:.42}.fleet-fold>summary em{font-size:calc(8px * var(--clu-text-scale,1));font-style:normal;opacity:.48}.fleet-fold__content{display:grid;gap:7px;padding:3px 0 8px}.fleet-fold__content>.depot-builder{margin:0}.fleet-line-details>summary{min-height:30px;font-size:calc(8.5px * var(--clu-text-scale,1));opacity:.62}.fleet-line-details>summary::after{content:'+';font-size:14px}.fleet-line-details[open]>summary::after{content:'−'}.fleet-line-details>.model-stats{margin-top:4px}.fleet-line-details>.form-grid{margin-top:7px}.fleet-line-details>.transfer-box{margin-top:7px}.fleet-card>header{min-width:0}.fleet-card>header>div{min-width:0}.fleet-card>header>div>strong,.fleet-card>header>div>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-
-.permission-note{padding:9px 11px;border:1px solid rgba(255,193,86,.2);border-radius:9px;background:rgba(255,193,86,.07);color:#ffd28a;font-size:calc(10px * var(--clu-text-scale,1));line-height:1.35}.permission-disabled{opacity:.56}.fleet-panel :is(button,input,select):disabled{cursor:not-allowed;filter:saturate(.35)}
-
+.fleet-split{--cu-list-width:300px;height:100%}
+.fleet-warn-count{background:var(--cu-amber);color:#1b1300}
+.fleet-short{color:var(--cu-amber)}
+.fleet-counter{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.fleet-counter strong{min-width:48px;text-align:center;font-family:var(--cu-font-display);font-size:calc(28px * var(--cu-s))}
+.fleet-depot{display:grid;gap:10px;padding:14px 16px;border-radius:var(--cu-r-l);background:var(--cu-raised)}
+.fleet-depot__head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+.fleet-depot__copy{display:grid;gap:2px}
+.fleet-depot__copy small{color:var(--cu-text-2);font-size:calc(13px * var(--cu-s))}
+.fleet-bar{height:8px;border-radius:4px;background:var(--cu-raised-2);overflow:hidden}
+.fleet-bar i{display:block;height:100%;border-radius:inherit;background:var(--cu-accent)}
 </style>

@@ -38,7 +38,7 @@ import type {
   GameGeneratedTerritorySettings,
 } from './generatedTerritory'
 
-import type { GameChallengeRuntime } from './challenges'
+import type { GameCareerRuntime } from './career'
 import type { GameWorldTerritorySettings } from './worldTerritory'
 
 import type { GameOperationsState } from './operations'
@@ -53,9 +53,8 @@ export type GameStatus =
 
 export type GameMode =
   | 'FREE'
-  | 'CHALLENGE_DAILY'
-  // Compatibilité de lecture/import des anciennes sauvegardes uniquement.
-  | 'CHALLENGE_FRIEND'
+  /** Contrat du mode carrière, en cours ou terminé. */
+  | 'CAREER'
 
 export type GameTerritory =
   | 'WORLD'
@@ -130,8 +129,8 @@ export interface GameSaveData {
   generatedTerritory?: GameGeneratedTerritorySettings | null
   /** V54 : zone choisie dans la carte mondiale (ville + pays + coordonnées + rayon). */
   worldTerritory?: GameWorldTerritorySettings | null
-  /** Présent uniquement pour les modes Défi. Persisté pour conserver timer, règles et résultat. */
-  challenge?: GameChallengeRuntime | null
+  /** Mode carrière : le contrat joué dans cette partie. */
+  career?: GameCareerRuntime | null
   /** Préférences d'interface propres à cette sauvegarde. */
   uiState: GameUiState
 }

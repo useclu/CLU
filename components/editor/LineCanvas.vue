@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { v4 as uuidv4 } from 'uuid'
 import { useNow } from '@vueuse/core'
 import { useDateFormat } from '@vueuse/shared'
 import { storeToRefs } from 'pinia'
@@ -23,15 +24,18 @@ import terIcon from '~/assets/svg/services/ter.svg'
 import tgvIcon from '~/assets/svg/services/tgv.svg'
 import useVersion from '~/composables/useVersion'
 import type { PreviewMode } from '~/composables/useCluPreviewMode'
+import { getRegionalPreviewTheme } from '~/composables/cluRegionalPreview'
 import { useCustomLineIndices } from '~/stores/useCustomLineIndices'
 import { useProject } from '~/stores/useProject'
 import { getMapFontCssFamily } from '~/utils/mapFonts'
+import { annotationPositionInViewport, oneWayLoopMergeRow } from '~/utils/editorLayout'
 import {
   isBranch,
   isBuiltin,
   isCustom,
   isFork,
   isLoop,
+  isOneWayLoop,
   isParallelBranches,
   isStop,
   isVerticalSegment,
@@ -100,8 +104,48 @@ const isPreviewing =
 const isSncfSignage =
   computed(() => props.previewMode === 'SNCF')
 
-const isRatpPreview =
-  computed(() => props.previewMode === 'RATP')
+const regionalPreviewTheme = computed(() =>
+  getRegionalPreviewTheme(props.previewMode)
+)
+const isRatpPreview = computed(() =>
+  props.previewMode === 'RATP' || regionalPreviewTheme.value !== null
+)
+
+const isTclPreview = computed(() =>
+  props.previewMode === 'TCL',
+)
+
+const isRtmPreview = computed(() =>
+  props.previewMode === 'RTM',
+)
+
+const isIleviaPreview = computed(() =>
+  props.previewMode === 'ILEVIA',
+)
+
+const isStarPreview = computed(() =>
+  props.previewMode === 'STAR',
+)
+
+const isTbmPreview = computed(() =>
+  props.previewMode === 'TBM',
+)
+
+const isBibusPreview = computed(() =>
+  props.previewMode === 'BIBUS',
+)
+
+const isTisseoPreview = computed(() =>
+  props.previewMode === 'TISSEO',
+)
+
+const isAstucePreview = computed(() =>
+  props.previewMode === 'ASTUCE',
+)
+
+const isCluDesignPreview = computed(() =>
+  props.previewMode === 'CLU_DESIGN',
+)
 
 const RATP_BRAND_BLUE =
   '#2452a3'
@@ -246,6 +290,157 @@ const tramIdentityStyle =
     }
   })
 
+/*
+ * V6.7.12 — Ajustement de la LARGEUR VISIBLE de la feuille classique.
+ *
+ * Mesurer seulement les éléments du plan, jamais le bandeau Bus (qui
+ * remplit toute la feuille) ou le rail SVG (dont la surface peut inclure
+ * des marges structurelles). Aucun arrêt/embranchement ne bouge : on
+ * raccourcit le rectangle blanc APRÈS calcul du tracé.
+ *
+ * Le plan classique et son export utilisent ainsi la même largeur.
+ */
+const fittedContentWidthPx = ref<number | null>(null)
+let classicFitFrame: number | null = null
+let classicFitResizeObserver: ResizeObserver | null = null
+let classicFitMutationObserver: MutationObserver | null = null
+
+function measureClassicSheetFit() {
+  classicFitFrame = null
+  const sheet = content.value
+  if (!sheet || isPreviewing.value) {
+    fittedContentWidthPx.value = null
+    return
+  }
+
+  const topology = sheet.querySelector<HTMLElement>('.sections-group')
+  if (!topology) return
+
+  // Les coordonnées DOM sont visuelles. Le zoom de consultation est
+  // annulé ici : la largeur CSS native ne dépend jamais de 10/50/100 %.
+  const scale = editorViewZoom(sheet)
+  const sheetRect = sheet.getBoundingClientRect()
+  const css = getComputedStyle(sheet)
+  const fontPx = Number.parseFloat(css.fontSize) || 32
+  const paddingLeftPx = Number.parseFloat(css.paddingLeft) || 0
+  const paddingRightPx = Number.parseFloat(css.paddingRight) || 0
+  const marginPx = Math.max(64, Math.min(145, fontPx * 2.8))
+
+  // Un plan sans arrêt ou avec du contenu structurel encore vide ne
+  // doit pas être recadré : il lui faut sa zone de création normale.
+  const stops = topology.querySelectorAll('.stop-wrapper')
+  if (!stops.length) {
+    fittedContentWidthPx.value = null
+    return
+  }
+
+  const targets = sheet.querySelectorAll<HTMLElement>([
+    '.sections-group .stop-wrapper',
+    '.sections-group .stop-wrapper .names *',
+    '.sections-group .stop-wrapper .dot-connections *',
+    '.sections-group .fork',
+    '.sections-group .loop',
+    '.sections-group .vertical-segment-layout',
+    '.sections-group .vertical-segment-wrapper',
+    '.sections-group .area-separator-labels',
+    '.sections-group .bus-area-region',
+    '.sections-group .off-line-segment',
+    '.sections-group .bus-area-city-label',
+    '.sections-group .bus-area-zone-label',
+    '.sections-group .out-of-fare-zone-label',
+    '.sections-group .out-of-fare-zone-label-text',
+    '.free-annotation',
+  ].join(','))
+
+  let maxRight = -Infinity
+  for (const element of targets) {
+    // Les boutons d'édition et dialogues cachés ne font pas partie du plan.
+    if (element.closest('.export-hide') || element.closest('[role="dialog"]')) continue
+    const rect = element.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) continue
+    maxRight = Math.max(maxRight, (rect.right - sheetRect.left) / scale)
+  }
+  if (!Number.isFinite(maxRight)) {
+    fittedContentWidthPx.value = null
+    return
+  }
+
+  // La propriété width du flex blanc est en content-box ; soustraire
+  // ses paddings CSS pour que le bord soit vraiment au bon endroit.
+  // Les lignes restent dans leur propre SectionsGroup à largeur native.
+  const targetBox = Math.max(
+    1,
+    Math.ceil(maxRight + marginPx - paddingLeftPx - paddingRightPx),
+  )
+  // Les modifications de texte peuvent élargir la feuille à nouveau.
+  if (fittedContentWidthPx.value === null
+    || Math.abs(fittedContentWidthPx.value - targetBox) >= 2) {
+    fittedContentWidthPx.value = targetBox
+  }
+}
+
+function scheduleClassicSheetFit() {
+  if (typeof window === 'undefined' || classicFitFrame !== null) return
+  classicFitFrame = requestAnimationFrame(measureClassicSheetFit)
+}
+
+function watchClassicSheetContents() {
+  classicFitResizeObserver?.disconnect()
+  classicFitMutationObserver?.disconnect()
+  const sheet = content.value
+  const topology = sheet?.querySelector<HTMLElement>('.sections-group')
+  if (!sheet || !topology) return
+
+  // Le ResizeObserver ne surveille PAS le rectangle blanc rogné : cela
+  // empêcherait une boucle ResizeObserver -> width -> ResizeObserver.
+  if (typeof ResizeObserver !== 'undefined') {
+    classicFitResizeObserver = new ResizeObserver(scheduleClassicSheetFit)
+    classicFitResizeObserver.observe(topology)
+  }
+  classicFitMutationObserver = new MutationObserver(scheduleClassicSheetFit)
+  classicFitMutationObserver.observe(topology, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['class', 'style'],
+  })
+  const annotations = sheet.querySelector('.annotations-layer')
+  if (annotations) {
+    classicFitMutationObserver.observe(annotations, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'style'],
+    })
+  }
+  scheduleClassicSheetFit()
+}
+
+onMounted(async () => {
+  await nextTick()
+  watchClassicSheetContents()
+  await document.fonts.ready
+  scheduleClassicSheetFit()
+  window.addEventListener('resize', scheduleClassicSheetFit)
+})
+onUnmounted(() => {
+  window.removeEventListener('resize', scheduleClassicSheetFit)
+  classicFitResizeObserver?.disconnect()
+  classicFitMutationObserver?.disconnect()
+  if (classicFitFrame !== null) cancelAnimationFrame(classicFitFrame)
+})
+watch(() => line.value.topology, () => {
+  nextTick(() => {
+    watchClassicSheetContents()
+    scheduleClassicSheetFit()
+  })
+}, { deep: false })
+watch(() => line.value.mapSize, () => {
+  nextTick(scheduleClassicSheetFit)
+})
+
 const contentAdaptiveStyle =
   computed(() => {
     const basePadding =
@@ -254,8 +449,18 @@ const contentAdaptiveStyle =
         Number(line.value.mapSize) - 15,
       ) / 2}em`
 
+    const fittedStyle = fittedContentWidthPx.value === null
+      ? {}
+      : {
+          // Réduire le papier, jamais la topologie ni ses flex children.
+          width: `${fittedContentWidthPx.value}px`,
+          minWidth: '0',
+          flexShrink: '0',
+        }
+
     if (classicIdentityShiftPx.value <= 0) {
       return {
+        ...fittedStyle,
         minHeight:
           `${line.value.mapSize}em`,
         paddingLeft: basePadding,
@@ -264,6 +469,7 @@ const contentAdaptiveStyle =
     }
 
     return {
+      ...fittedStyle,
       minHeight:
         `${line.value.mapSize}em`,
 
@@ -434,6 +640,7 @@ function reconnectClassicIdentityObservers() {
 }
 
 onMounted(async () => {
+  window.addEventListener('clu-editor:add-annotation', createFreeAnnotation)
   await nextTick()
 
   reconnectClassicIdentityObservers()
@@ -450,6 +657,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('clu-editor:add-annotation', createFreeAnnotation)
   classicIdentityObserver?.disconnect()
   classicIdentityMutationObserver?.disconnect()
 
@@ -506,6 +714,56 @@ const annotations = computed(() =>
   line.value.annotations ?? [],
 )
 
+function createFreeAnnotation() {
+  if (props.previewMode !== null) return
+  const existing = line.value.annotations ?? (line.value.annotations = [])
+  const canvas = content.value
+  const viewport = canvas?.closest<HTMLElement>('.editor-content')
+  const canvasBounds = canvas?.getBoundingClientRect()
+  const viewportBounds = viewport?.getBoundingClientRect()
+  const zoom = editorViewZoom(canvas)
+  // Le rectangle est en pixels d'écran, mais les coordonnées enregistrées
+  // restent en em non zoomés, même à 30 %.
+  const position = canvasBounds && viewportBounds
+    ? annotationPositionInViewport(
+        { left: canvasBounds.left, top: canvasBounds.top, width: canvasBounds.width, height: canvasBounds.height },
+        { left: viewportBounds.left, top: viewportBounds.top, width: viewportBounds.width, height: viewportBounds.height },
+        getContentFontSize() * zoom,
+      )
+    : { x: 4, y: 5 }
+  const annotation = {
+    id: uuidv4(),
+    $annotation: {
+      text: 'Votre annotation',
+      color: '#234080',
+      fontSize: .85,
+      bold: false,
+      italic: false,
+      underline: false,
+      highlight: false,
+      highlightColor: '#fff3a0',
+      offsetX: position.x,
+      offsetY: position.y,
+    },
+  } as Annotation
+  existing.push(annotation)
+  nextTick(() => {
+    // L'encart est directement sélectionné : l'utilisateur sait où le déplacer.
+    openAnnotationProperties(annotation)
+    const created = [...(canvas?.querySelectorAll<HTMLElement>('.free-annotation') ?? [])]
+      .find(element => element.dataset.annotationId === annotation.id)
+    if (!created || !viewport) return
+    const item = created.getBoundingClientRect()
+    const bounds = viewport.getBoundingClientRect()
+    const dx = (item.left + item.width / 2) - (bounds.left + bounds.width / 2)
+    const dy = (item.top + item.height / 2) - (bounds.top + bounds.height / 2)
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      viewport.scrollTo({ left: viewport.scrollLeft + dx, top: viewport.scrollTop + dy, behavior: 'smooth' })
+    }
+  })
+}
+
+
 /*
  * =========================================================
  * PLAN BUS / BRT / NOCTILIEN / CABLE / VELO / BOAT
@@ -531,7 +789,7 @@ const isBusMode = computed(() =>
  * une présentation spécifique.
  */
 const isTramMode = computed(() =>
-  line.value.mode === 'TRAM',
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(line.value.mode)),
 )
 
 const isSncfRerMode = computed(() =>
@@ -1796,6 +2054,18 @@ type SncfNetworkFork = {
   toLane: number
   color: string
   kind: 'SPLIT' | 'MERGE'
+  /** La boucle ne doit pas reprendre les petits rayons des fourches ordinaires. */
+  loopId?: string
+}
+
+type SncfNetworkLoop = {
+  key: string
+  mainLane: number
+  detourLane: number
+  arrowRow: number
+  startRow: number
+  mergeRow: number
+  direction: 'LEFT' | 'RIGHT'
 }
 
 type SncfNetworkLane = {
@@ -2089,6 +2359,8 @@ const sncfNetwork = computed(() => {
   const handledParallelBranches =
     new Set<string>()
 
+  const loops: SncfNetworkLoop[] = []
+
   const openParallelLayouts =
     new Map<string, SncfOpenParallelLayout>()
 
@@ -2249,6 +2521,43 @@ const sncfNetwork = computed(() => {
     return rowIndex + 1
   }
 
+  /* One-way loops are branch elements, not line-section forks. Reconstruct
+   * their two tracks here so all RATP/SNCF previews display the detour too. */
+  function addOneWayLoop(
+    element: OneWayLoop,
+    lane: number,
+    color: string,
+    startRow: number,
+  ) {
+    const data = element.$oneWayLoop
+    const detourStops = data.stops ?? (data.stop ? [data.stop] : [])
+    const mainStops = data.mainStops ?? []
+    const toward = data.position === 'BOTTOM' ? 'RIGHT' : 'LEFT'
+    const detourLane = allocateLane(lane, toward)
+    hasBranches = true
+
+    addForkRow(lane, detourLane, color, `${element.id}-entry`, startRow, 'SPLIT', element.id)
+    let mainRow = startRow + 1
+    let detourRow = startRow + 1
+    for (const stop of mainStops) mainRow = addStop(stop, lane, color, mainRow)
+    for (const stop of detourStops) detourRow = addStop(stop, detourLane, color, detourRow)
+
+    const mergeRow = oneWayLoopMergeRow(startRow, mainRow - (startRow + 1), detourRow - (startRow + 1))
+    extendLaneTo(lane, mergeRow, color)
+    extendLaneTo(detourLane, mergeRow, color)
+    addForkRow(detourLane, lane, color, `${element.id}-exit`, mergeRow, 'MERGE', element.id)
+    loops.push({
+      key: element.id,
+      mainLane: lane,
+      detourLane,
+      arrowRow: mergeRow - 1,
+      startRow,
+      mergeRow,
+      direction: data.direction === 'LEFT' ? 'LEFT' : 'RIGHT',
+    })
+    return mergeRow + 1
+  }
+
   function allocateLane(
     fromLane: number,
     toward: 'LEFT' | 'RIGHT',
@@ -2286,6 +2595,7 @@ const sncfNetwork = computed(() => {
     key: string,
     rowIndex: number,
     kind: 'SPLIT' | 'MERGE',
+    loopId?: string,
   ) {
     ensureRow(rowIndex).forks.push({
       key,
@@ -2293,6 +2603,7 @@ const sncfNetwork = computed(() => {
       toLane,
       color,
       kind,
+      loopId,
     })
 
     if (kind === 'SPLIT') {
@@ -3019,6 +3330,9 @@ const sncfNetwork = computed(() => {
               row,
             )
           }
+          else if (isOneWayLoop(branchElement)) {
+            row = addOneWayLoop(branchElement, lane, branchColor, row)
+          }
         }
 
         continue
@@ -3380,12 +3694,37 @@ const sncfNetwork = computed(() => {
     rows,
     lanes:
       Array.from(lanes.values()),
+    loops,
     localRanges,
     laneColorEvents,
     minLane,
     maxLane,
     hasBranches,
   }
+})
+
+/** Une boucle simple doit rester compacte, contrairement aux grandes fourches
+ * qui ont besoin de colonnes entières pour leurs longues correspondances. */
+const sncfStandaloneOneWayLoop = computed(() => {
+  const network = sncfNetwork.value
+  return network.loops.length === 1
+    && network.lanes.length === 2
+    && network.rows.every(row => row.forks.every(fork => Boolean(fork.loopId)))
+})
+
+const sncfPreviewLaneGap = computed(() => {
+  if (!sncfStandaloneOneWayLoop.value) return SNCF_NETWORK_LANE_GAP
+  let longestLoopName = 0
+  const loop = sncfNetwork.value.loops[0]!
+  for (const [rowIndex, row] of sncfNetwork.value.rows.entries()) {
+    if (rowIndex <= loop.startRow || rowIndex >= loop.mergeRow) continue
+    for (const entry of row.stops) {
+      longestLoopName = Math.max(longestLoopName, entry.stop.$stop.name.trim().length)
+    }
+  }
+  // On ne rapproche les voies que lorsque les noms présents DANS la boucle
+  // ont la place nécessaire. Un long nom impose automatiquement plus d'écart.
+  return Math.max(18, Math.min(SNCF_NETWORK_LANE_GAP, longestLoopName * 1.3 + 9))
 })
 
 const sncfNetworkMaxLaneDistance =
@@ -3412,7 +3751,7 @@ const sncfNetworkLaneAreaWidth =
     return (
       SNCF_NETWORK_SIDE_RESERVE * 2
       + sncfNetworkMaxLaneDistance.value
-      * SNCF_NETWORK_LANE_GAP * 2
+      * sncfPreviewLaneGap.value * 2
     )
   })
 
@@ -3422,8 +3761,8 @@ function sncfNetworkLaneX(
   return (
     SNCF_NETWORK_LANE_START
     + sncfNetworkMaxLaneDistance.value
-    * SNCF_NETWORK_LANE_GAP
-    + lane * SNCF_NETWORK_LANE_GAP
+    * sncfPreviewLaneGap.value
+    + lane * sncfPreviewLaneGap.value
   )
 }
 
@@ -3632,8 +3971,8 @@ function sncfNetworkForkPath(
     Math.abs(toX - fromX)
 
   const radius = Math.min(
-    height * (isSncfHeavyRailMode.value ? .36 : .24),
-    horizontalSpace / (isSncfHeavyRailMode.value ? 2.35 : 3),
+    height * (fork.loopId ? .43 : isSncfHeavyRailMode.value ? .36 : .24),
+    horizontalSpace / (fork.loopId ? 2.25 : isSncfHeavyRailMode.value ? 2.35 : 3),
   )
 
   const bendY =
@@ -4589,6 +4928,15 @@ const ratpTopologyEndpointStops = computed(() => {
   return result
 })
 
+/*
+ * Aperçus TCL / RTM / Ilévia / STAR / TBM / CLU Design : extrémités réelles
+ * de la topologie (bouts de branches), affichées comme terminus même sans
+ * case « Terminus » cochée.
+ */
+const tclEndpointStopIds = computed(() =>
+  ratpTopologyEndpointStops.value.map(stop => stop.id),
+)
+
 const ratpHeaderTermini = computed(() => {
   const namedStops = ratpPlanNamedStops.value
 
@@ -4770,7 +5118,7 @@ const ratpIsMetro15 = computed(() => {
   const index = line.value.index
 
   return (
-    line.value.mode === 'METRO'
+    (['METRO','VAL'].includes(line.value.mode))
     && index !== null
     && isBuiltin(index)
     && index.$builtinLineIndex.index === '15'
@@ -5119,7 +5467,7 @@ function ratpPairKey(
 const ratpPairLaneGaps = computed(() => {
   const gaps = new Map<string, number>()
   const lanes = ratpVisibleLaneStats.value.lanes
-  const baseGap = ratpBaseParallelLaneGap.value
+  const baseGap = sncfStandaloneOneWayLoop.value ? 15.5 : ratpBaseParallelLaneGap.value
 
   for (let index = 0; index < lanes.length - 1; index++) {
     const leftLane = lanes[index]
@@ -5176,7 +5524,7 @@ const ratpPairLaneGaps = computed(() => {
 })
 
 const ratpShouldCenterBranchedTram = computed(() =>
-  line.value.mode === 'TRAM'
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(line.value.mode))
   && ratpUsesExpandedForkColumns.value,
 )
 
@@ -5525,8 +5873,8 @@ function ratpForkPath(
   const direction = Math.sign(toX - fromX) || 1
   const horizontalSpace = Math.abs(toX - fromX)
   const radius = Math.min(
-    height * .16,
-    horizontalSpace / 4,
+    height * (fork.loopId ? .43 : .16),
+    horizontalSpace / (fork.loopId ? 2.25 : 4),
   )
   const bendY = height * .5
   const firstHorizontalX =
@@ -5866,7 +6214,11 @@ function normalizeAnnotationColor(
 function annotationTextStyle(
   annotation: Annotation,
 ) {
+  const highlighter = annotation.$annotation as Annotation['$annotation'] & { highlight?: boolean; highlightColor?: string }
   return {
+    backgroundColor: highlighter.highlight === true ? (highlighter.highlightColor || '#fff3a0') : 'transparent',
+    boxDecorationBreak: 'clone' as const,
+    padding: highlighter.highlight === true ? '0 .1em' : '0',
     color:
       normalizeAnnotationColor(
         annotation
@@ -5904,6 +6256,13 @@ function annotationTextStyle(
   }
 }
 
+/** Zoom visuel du plan : ne participe jamais à la sauvegarde des annotations. */
+function editorViewZoom(element: Element | null): number {
+  const surface = element?.closest<HTMLElement>('.editor-zoom-transform')
+  const zoom = Number(surface?.dataset.viewZoom ?? 1)
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+}
+
 function getContentFontSize() {
   if (
     content.value === null
@@ -5930,6 +6289,7 @@ function getContentFontSize() {
 
   return fontSize
 }
+
 
 function onAnnotationPointerDown(
   event: PointerEvent,
@@ -6021,14 +6381,14 @@ function onAnnotationPointerMove(
     .offsetX =
       startOffsetX
       + deltaX
-      / fontSize
+      / (fontSize * editorViewZoom(event.currentTarget as Element))
 
   annotation
     .$annotation
     .offsetY =
       startOffsetY
       + deltaY
-      / fontSize
+      / (fontSize * editorViewZoom(event.currentTarget as Element))
 }
 
 function onAnnotationPointerCancel(
@@ -6150,8 +6510,116 @@ function deleteAnnotation(
 </script>
 
 <template>
+  <TclPlanPreview
+    v-if="isTclPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <TbmPlanPreview
+    v-else-if="isTbmPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <BibusPlanPreview
+    v-else-if="isBibusPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <TisseoPlanPreview
+    v-else-if="isTisseoPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <AstucePlanPreview
+    v-else-if="isAstucePreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <CluDesignPreview
+    v-else-if="isCluDesignPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <StarPlanPreview
+    v-else-if="isStarPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <IleviaPlanPreview
+    v-else-if="isIleviaPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
+  <RtmPlanPreview
+    v-else-if="isRtmPreview"
+    v-bind="$attrs"
+    :rows="ratpVisibleRows"
+    :all-rows="sncfNetwork.rows"
+    :lanes="sncfNetwork.lanes"
+    :local-ranges="sncfNetwork.localRanges"
+    :lane-color-events="sncfNetwork.laneColorEvents"
+    :endpoint-stop-ids="tclEndpointStopIds"
+    :termini="ratpHeaderTermini"
+  />
+
   <div
-    v-if="isRatpPreview"
+    v-else-if="isRatpPreview"
     v-bind="$attrs"
     class="ratp-preview"
     :class="{
@@ -6163,9 +6631,9 @@ function deleteAnnotation(
         '--ratp-line-color':
           line.color ?? '#ffcd00',
         '--ratp-brand-blue':
-          RATP_BRAND_BLUE,
+          regionalPreviewTheme?.accent ?? RATP_BRAND_BLUE,
         '--ratp-body-background':
-          RATP_BODY_BACKGROUND,
+          regionalPreviewTheme?.background ?? RATP_BODY_BACKGROUND,
         '--ratp-preview-width':
           `${ratpPreviewWidthEm}em`,
         '--ratp-network-width':
@@ -6182,7 +6650,7 @@ function deleteAnnotation(
   >
     <div class="ratp-preview-top-stripe" />
 
-    <div class="ratp-preview-header">
+    <div class="ratp-preview-header" :style="regionalPreviewTheme ? { background: regionalPreviewTheme.header } : undefined">
       <div class="ratp-preview-header-identity">
         <div
           v-for="group in ratpHeaderLineModeGroups"
@@ -6218,6 +6686,16 @@ function deleteAnnotation(
       </div>
 
       <div class="ratp-preview-header-text">
+        <div
+          v-if="regionalPreviewTheme"
+          :style="{
+            color: regionalPreviewTheme.ink,
+            fontSize: '1.8em',
+            fontWeight: 700
+          }"
+        >
+          {{ regionalPreviewTheme.network }} - {{ regionalPreviewTheme.city }}
+        </div>
         <div
           class="ratp-preview-header-direction"
           :class="{
@@ -6306,6 +6784,10 @@ function deleteAnnotation(
               class="ratp-network-lane-line"
               :style="ratpLaneStyle(lane, item.rowIndex)"
             />
+            <template v-for="loop in sncfNetwork.loops.filter(loop => loop.arrowRow === item.rowIndex)" :key="`ratp-one-way-${loop.key}`">
+              <span class="ratp-loop-direction" :style="{ left: `${ratpLaneX(loop.detourLane)}em` }" aria-label="Voie de boucle à sens unique">{{ loop.direction === 'RIGHT' ? '↓' : '↑' }}</span>
+              <span class="ratp-loop-direction" :style="{ left: `${ratpLaneX(loop.mainLane)}em` }" aria-label="Retour de boucle">{{ loop.direction === 'RIGHT' ? '↑' : '↓' }}</span>
+            </template>
 
             <div
               v-for="range in sncfNetworkLocalRangesAtRow(item.rowIndex)"
@@ -6597,6 +7079,10 @@ function deleteAnnotation(
               class="sncf-network-lane-line"
               :style="sncfNetworkLaneStyle(lane, rowIndex)"
             />
+            <template v-for="loop in sncfNetwork.loops.filter(loop => loop.arrowRow === rowIndex)" :key="`sncf-one-way-${loop.key}`">
+              <span class="sncf-loop-direction" :style="{ left: `${sncfNetworkLaneX(loop.detourLane)}em` }" aria-label="Voie de boucle à sens unique">{{ loop.direction === 'RIGHT' ? '↓' : '↑' }}</span>
+              <span class="sncf-loop-direction" :style="{ left: `${sncfNetworkLaneX(loop.mainLane)}em` }" aria-label="Retour de boucle">{{ loop.direction === 'RIGHT' ? '↑' : '↓' }}</span>
+            </template>
 
             <div
               v-for="range in sncfNetworkLocalRangesAtRow(rowIndex)"
@@ -7121,20 +7607,19 @@ function deleteAnnotation(
         IDENTITÉ DE LA LIGNE
         ====================================================
 
-        IMPORTANT :
-        on affiche UNIQUEMENT le LineIndex Tram natif.
+        Le panneau comporte deux éléments distincts :
+        1. le pictogramme de transport (symbole de tramway) ;
+        2. l'indice de ligne, T1/T2 pour Tramway ou TT4/TT12
+           pour Tram-train.
 
-        Le SVG tram_T*.svg contient déjà l'identité
-        graphique Tram + l'indice de la ligne.
-
-        On ne rajoute donc plus <Mode> à côté :
-        c'était lui qui provoquait le Tram en double.
-
-        L'indice reste totalement dynamique :
-        T1, T3a, T7, T14, etc.
+        Ne jamais afficher un second indice « TT » à la place
+        du pictogramme de transport.
       -->
         <div class="tram-identity-body">
           <div class="tram-mode-index">
+            <!-- Tram-train : comme le tramway, montrer le pictogramme
+                 de transport à gauche et TT4/TT11/TT12/TT13 à droite.
+                 Le pictogramme du mode est un tram, jamais un second "TT". -->
             <div class="tram-mode">
               <img
                 v-if="transportServiceIcon"
@@ -7347,7 +7832,9 @@ function deleteAnnotation(
         "
         :key="annotation.id"
         class="free-annotation"
+        :data-annotation-id="annotation.id"
         :class="{
+          'is-selected': annotationPropertiesVisible && selectedAnnotation?.id === annotation.id,
           dragging:
             draggingAnnotationId
             === annotation.id,
@@ -9708,6 +10195,13 @@ function deleteAnnotation(
  * =========================================================
  */
 
+/* Le recadrage ne comprime pas les stations, voies ou l'identité. */
+.content > .sections-group,
+.content > .line-identity-panel,
+.content > .tram-identity-panel {
+  flex-shrink: 0;
+}
+
 .content.bus-map {
   /*
    * Espace réservé au bandeau.
@@ -10165,6 +10659,14 @@ function deleteAnnotation(
   }
 }
 
+/* Une annotation créée reste repérable même lorsque le dialogue d'édition est ouvert. */
+.free-annotation.is-selected {
+  outline: 2px dashed rgb(36 132 220 / 80%);
+  outline-offset: .12em;
+  background: rgb(238 248 255 / 76%);
+  box-shadow: 0 0 0 .25em rgb(63 160 235 / 12%);
+}
+
 .annotation-text {
   display: block;
 
@@ -10357,10 +10859,8 @@ function deleteAnnotation(
  * IDENTITÉ DE LA LIGNE TRAM
  * =========================================================
  *
- * Le LineIndex Tram natif contient déjà le dessin complet
- * de l'identité de ligne.
- *
- * On ne fabrique donc plus un deuxième Tram autour.
+ * Le pictogramme de transport et l'indice de ligne sont
+ * juxtaposés comme sur la couverture Tramway de référence.
  */
 
 .tram-identity-body {
@@ -10617,5 +11117,24 @@ function deleteAnnotation(
 
 .legal-notice {
   writing-mode: vertical-rl;
+}
+
+/* Les sens de circulation sont intégrés AU tracé, et non plus dans
+ * des pastilles blanches flottantes au milieu de la boucle. */
+.ratp-loop-direction, .sncf-loop-direction {
+  position: absolute;
+  z-index: 12;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: .95em;
+  height: 1.3em;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  font: 900 1em/1 sans-serif;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+  pointer-events: none;
 }
 </style>

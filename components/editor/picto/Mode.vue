@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
+import funicularIcon from '~/assets/svg/services/funicular.svg'
+import valIcon from '~/assets/svg/modes/val.png'
+import tramTrainIcon from '~/assets/svg/modes/tram_train.png'
 import { useProject } from '~/stores/useProject'
 
 const {
@@ -11,9 +14,9 @@ const {
 
 const { line } = storeToRefs(useProject())
 
-const circle = computed(() => mode === 'METRO')
+const circle = computed(() => ['METRO', 'VAL'].includes(mode ?? ''))
 const roundRectangle = computed(() => ['RER', 'TER', 'TRAIN', 'TRAIN_RER'].includes(mode ?? ''))
-const square = computed(() => ['BOAT', 'BUS', 'BRT', 'CABLE', 'NOCTILIEN', 'TRAM', 'VELO'].includes(mode ?? ''))
+const square = computed(() => ['BOAT', 'BUS', 'BRT', 'CABLE', 'NOCTILIEN', 'TRAM', 'TRAM_TRAIN', 'FUNICULAR', 'VELO'].includes(mode ?? ''))
 
 const customPictogram = computed(() => {
   if (mode === null || mode === 'TRAIN_RER') {
@@ -48,6 +51,9 @@ const customPictogram = computed(() => {
       <MBus v-if="mode === 'BUS'" />
       <MCable v-if="mode === 'CABLE'" />
       <MMetro v-if="mode === 'METRO'" />
+      <img v-if="mode === 'VAL'" :src="valIcon" alt="" class="new-mode-icon official-mode-icon" />
+      <img v-if="mode === 'TRAM_TRAIN'" :src="tramTrainIcon" alt="" class="official-mode-icon" />
+      <img v-if="mode === 'FUNICULAR'" :src="funicularIcon" alt="" class="new-mode-icon" />
       <MNoctilien v-if="mode === 'NOCTILIEN'" />
       <MRER v-if="mode === 'RER'" />
       <MTram v-if="mode === 'TRAM'" />
@@ -94,6 +100,8 @@ const customPictogram = computed(() => {
   min-height: .875em;
 }
 
+.new-mode-icon { position: relative; z-index: 1; width: .85em; height: .85em; object-fit: contain; }
+.official-mode-icon { position: relative; z-index: 1; width: .95em; height: .95em; object-fit: contain; }
 .square {
   border-radius: .01em;
   background: white;

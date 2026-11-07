@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { editorLayoutRect } from '~/utils/editorViewportZoom'
 import type { DraggableEvent, SortableEvent } from 'vue-draggable-plus'
-import { useCssVar, useElementSize } from '@vueuse/core'
+import { useElementSize } from '@vueuse/core'
 import {
   computed,
   inject,
@@ -15,6 +16,7 @@ import { useI18n } from 'vue-i18n'
 import useElementGrabbing from '~/composables/useElementGrabbing'
 import { useProject } from '~/stores/useProject'
 import { LineContextKey } from '~/utils/symbols'
+import { stopMarkerBridgeEdge } from '~/utils/editorViewportZoom'
 
 const {
   fluid = false,
@@ -25,15 +27,11 @@ const {
 const el = ref<HTMLElement>()
 const line = ref()
 
-const baseSizeCss = useCssVar('--base-size', el)
-
-const sizeFactor = computed(() => {
-  const value = Number.parseFloat(baseSizeCss.value ?? '1')
-
-  return Number.isFinite(value) && value > 0
-    ? value
-    : 1
-})
+// Même échelle réactive que MapEditor, sans observer une variable CSS héritée.
+const sizeFactor = inject(
+  'editorMapBaseSize',
+  computed(() => 2),
+)
 
 const { width: branchLength } = useElementSize(line)
 
@@ -55,7 +53,7 @@ const tramStyle = computed<TramStyle>(() =>
 )
 
 const isTramHorizontal = computed(() =>
-  project.line.mode === 'TRAM'
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode))
   && tramStyle.value === 'HORIZONTAL',
 )
 
@@ -1171,10 +1169,10 @@ function updateMultiLineSpacing() {
   }
 
   const upperRailRect =
-    upperRail.getBoundingClientRect()
+    editorLayoutRect(upperRail)
 
   const lowerRailRect =
-    lowerRail.getBoundingClientRect()
+    editorLayoutRect(lowerRail)
 
   const upperCenterY =
     upperRailRect.top
@@ -1239,7 +1237,7 @@ function updateMultiLineSpacing() {
         }
 
         const rect =
-          candidate.getBoundingClientRect()
+          editorLayoutRect(candidate)
 
         return (
           rect.width > 0
@@ -1247,7 +1245,7 @@ function updateMultiLineSpacing() {
         )
       })
       .map(candidate =>
-        candidate.getBoundingClientRect(),
+        editorLayoutRect(candidate),
       )
   }
 
@@ -1558,10 +1556,9 @@ const lineIdentityChangeVisuals =
 
 
 /*
- * En style Horizontal, un terminus placé en première / dernière
- * position doit être la vraie extrémité du rail. La largeur du nom
- * peut agrandir son wrapper ; sans cette borne mesurée, le SVG allait
- * jusqu'au bord du wrapper et dépassait visuellement le point terminus.
+ * Bornes du rail pour les vraies extrémités libres.
+ * Le calcul ne change rien aux sections intermédiaires, aux fourches,
+ * aux boucles ni aux couloirs multi-lignes (notamment le RER C).
  */
 const horizontalTerminusStartX = ref<number | null>(null)
 const horizontalTerminusEndX = ref<number | null>(null)
@@ -2493,10 +2490,10 @@ function updateLineIdentityChangeVisuals() {
   }
 
   const wrapperRect =
-    el.value.getBoundingClientRect()
+    editorLayoutRect(el.value)
 
   const lineRect =
-    line.value.getBoundingClientRect()
+    editorLayoutRect(line.value)
 
   const corridorCenterY =
     lineRect.top
@@ -2889,7 +2886,7 @@ function forkStraightClearance(
     }
 
     const rect =
-      element.getBoundingClientRect()
+      editorLayoutRect(element)
 
     if (
       rect.width === 0
@@ -3297,14 +3294,15 @@ function stopAnchorX(
   stopElement: HTMLElement,
   wrapperRect: DOMRect,
 ) {
+  // Le premier `.dot` est parfois un conteneur 1em. Le marqueur
+  // visible, lui, est un cercle absolu 1.4em : il faut lire SON bord.
   const dot =
     stopElement.querySelector<HTMLElement>(
-      '.dot',
+      '.dot-wrapper > .dot.dynamic-part, .dot-wrapper > .vertical-stop.dynamic-part, .dot-wrapper > .shared-stop.dynamic-part',
     )
 
   const rect =
-    (dot ?? stopElement)
-      .getBoundingClientRect()
+    editorLayoutRect(dot ?? stopElement)
 
   return (
     rect.left
@@ -3314,12 +3312,93 @@ function stopAnchorX(
 }
 
 
+/*
+ * Une extrémité ne peut être raccourcie que si elle est réellement libre.
+ * Une section interne de fourche/branches parallèles, une section voisine
+ * ou un élément topologique suivant interdit tout raccourcissement.
+ * La même vérification protège les plans RER et Transilien complexes.
+ */
+/*
+ * Une branche interne de ParallelBranches ne peut être considérée
+ * libre à droite que si le ParallelBranches LUI-MÊME ne rejoint pas
+ * une fourche ou une autre section à droite.
+ *
+ * Le RER C (Massy–Palaiseau) termine sa dernière sortie parallèle
+ * au bord du réseau ; elle doit donc être raccourcie au dernier rond,
+ * même si l'option « Terminus » a été désactivée lors de l'édition.
+ */
+function isUnconnectedOuterBranchEnd(
+  side: 'start' | 'end',
+  explicitTerminalStop = false,
+) {
+  const sectionElement =
+    el.value?.closest<HTMLElement>('.section-element')
+  const section =
+    el.value?.closest<HTMLElement>('.section')
+
+  if (!sectionElement || !section) return false
+
+  const sibling = (element: Element) =>
+    side === 'start'
+      ? element.previousElementSibling
+      : element.nextElementSibling
+
+  const isContinuation = (element: Element | null) =>
+    !!element
+    && element.classList.contains('section-element')
+    && !element.classList.contains('fully-invisible-branch')
+    && element.getAttribute('data-section-element-kind') !== 'ANNOTATION'
+
+  // Un raccord directement placé après la branche est toujours prioritaire.
+  let neighbour = sibling(sectionElement)
+  while (neighbour) {
+    if (isContinuation(neighbour)) return false
+    neighbour = sibling(neighbour)
+  }
+
+  // Un terminus explicitement marqué au bout de SA section intérieure
+  // termine uniquement ce rail. Une fourche dans la section parente peut
+  // relier d'autres branches, sans prolonger celle-ci : c'est le cas de
+  // Montargis (Transilien R, sous-branche parallèle imbriquée).
+  // Vérifier d'abord les voisins dans cette même section (fait plus haut).
+  // Les arrêts non terminus conservent la protection de la topologie parente.
+  if (section.classList.contains('inner')) {
+    if (side === 'end' && explicitTerminalStop) return true
+
+    const parallel = section.closest<HTMLElement>('.parallel-branches')
+    const outerElement = parallel?.closest<HTMLElement>('.section-element')
+    if (!outerElement) return false
+
+    neighbour = sibling(outerElement)
+    while (neighbour) {
+      if (isContinuation(neighbour)) return false
+      neighbour = sibling(neighbour)
+    }
+
+    return true
+  }
+
+  neighbour = sibling(section)
+  while (neighbour) {
+    if (neighbour.classList.contains('section')
+      && !neighbour.classList.contains('empty')) return false
+    neighbour = sibling(neighbour)
+  }
+  return true
+}
+
 function updateHorizontalTerminusBounds() {
   horizontalTerminusStartX.value = null
   horizontalTerminusEndX.value = null
 
+  // Tous les modes sont concernés, mais UNIQUEMENT pour une branche
+  // mono-voie réellement extérieure au réseau. La présence d'une voie
+  // supplémentaire interdit l'inférence d'un terminus physique.
+  const trimIsolatedSingleRail =
+    branchLines.value.length === 1
+
   if (
-    !isTramHorizontal.value
+    (!isTramHorizontal.value && !trimIsolatedSingleRail)
     || !el.value
     || branchStops.value.length === 0
   ) {
@@ -3332,8 +3411,7 @@ function updateHorizontalTerminusBounds() {
     )
 
   const wrapperRect =
-    railSvg?.getBoundingClientRect()
-    ?? el.value.getBoundingClientRect()
+    railSvg ? editorLayoutRect(railSvg) : editorLayoutRect(el.value)
 
   const firstStop = branchStops.value[0]
   const lastStop =
@@ -3341,7 +3419,52 @@ function updateHorizontalTerminusBounds() {
       branchStops.value.length - 1
     ]
 
-  if (firstStop?.$stop.terminus) {
+  /*
+   * Nommer le dernier arrêt allonge parfois le conteneur flex sans
+   * déplacer le cercle. Un rail ne doit jamais suivre cette largeur
+   * artificielle au-delà d'une vraie extrémité libre (Câble C1,
+   * Métro, Bus, VAL, Tram-train, etc.).
+   *
+   * Les réseaux RER/Transilien à fourches et les autres topologies
+   * connectées ne sont pas tronqués : isUnconnectedOuterBranchEnd()
+   * et la vérification mono-voie bloquent ce cas.
+   */
+  const lastStopIndex =
+    elements.value.findIndex(
+      element => element.id === lastStop?.id,
+    )
+
+  const endsWithLastStop =
+    lastStopIndex >= 0
+    && !elements.value
+      .slice(lastStopIndex + 1)
+      .some(
+        element =>
+          '$loop' in element
+          || '$oneWayLoop' in element,
+      )
+
+  const freeEnd = isUnconnectedOuterBranchEnd(
+    'end',
+    lastStop?.$stop.terminus === true,
+  )
+
+  // Les bouts intérieurs d'un parallèle NE sont pas systématiquement des
+  // terminus : il faut que la topologie parente soit elle aussi ouverte.
+  // Massy–Palaiseau est le dernier arrêt d'une telle branche sans sortie.
+  const shouldTrimLastStop =
+    trimIsolatedSingleRail
+    && endsWithLastStop
+    && lastStop?.$stop.offLine !== true
+    && freeEnd
+
+  if (
+    firstStop?.$stop.terminus
+    && (
+      isTramHorizontal.value
+      || isUnconnectedOuterBranchEnd('start')
+    )
+  ) {
     const firstElement =
       findStopElement(firstStop.id)
 
@@ -3360,7 +3483,11 @@ function updateHorizontalTerminusBounds() {
     }
   }
 
-  if (lastStop?.$stop.terminus) {
+  if (
+    lastStop
+    && shouldTrimLastStop
+    && freeEnd
+  ) {
     const lastElement =
       findStopElement(lastStop.id)
 
@@ -3419,7 +3546,7 @@ function stopMarkerHorizontalEdges(
   }
 
   const rect =
-    marker.getBoundingClientRect()
+    editorLayoutRect(marker)
 
   const left =
     rect.left - wrapperRect.left
@@ -3472,7 +3599,7 @@ function updateLineToForkExtensions() {
   }
 
   const wrapperRect =
-    el.value.getBoundingClientRect()
+    editorLayoutRect(el.value)
 
   const extensions:
     LineToForkExtension[] = []
@@ -3578,10 +3705,10 @@ function updateLineToForkExtensions() {
     }
 
     const railRect =
-      rail.getBoundingClientRect()
+      editorLayoutRect(rail)
 
     const forkRect =
-      forkSvg.getBoundingClientRect()
+      editorLayoutRect(forkSvg)
 
     /*
      * Centre vertical réel des deux morceaux.
@@ -3801,7 +3928,7 @@ function stopNameBoundsX(
         }
 
         const rect =
-          element.getBoundingClientRect()
+          editorLayoutRect(element)
 
         return (
           rect.width > 0
@@ -3810,7 +3937,7 @@ function stopNameBoundsX(
       })
       .map((element) => {
         const rect =
-          element.getBoundingClientRect()
+          editorLayoutRect(element)
 
         return {
           element,
@@ -3894,7 +4021,7 @@ function updateOutOfFareZoneSegments() {
   }
 
   const wrapperRect =
-    el.value.getBoundingClientRect()
+    editorLayoutRect(el.value)
 
   const stops =
     branchStops.value
@@ -4217,8 +4344,7 @@ const nextStopElement =
             }
 
             const rect =
-              visualElement
-                .getBoundingClientRect()
+              editorLayoutRect(visualElement)
 
             if (
               rect.width === 0
@@ -4375,7 +4501,7 @@ function updateOffLineSegments() {
   }
 
   const wrapperRect =
-    el.value.getBoundingClientRect()
+    editorLayoutRect(el.value)
 
   const stops =
     branchStops.value
@@ -4504,16 +4630,14 @@ function stopAnchorY(
 ) {
   const dot =
     stopElement.querySelector<HTMLElement>(
-      '.dot',
+      '.dot-wrapper > .dot.dynamic-part, .dot-wrapper > .vertical-stop.dynamic-part, .dot-wrapper > .shared-stop.dynamic-part',
     )
 
   const rect =
-    (dot ?? stopElement)
-      .getBoundingClientRect()
+    editorLayoutRect(dot ?? stopElement)
 
-  return reverse
-    ? rect.top - wrapperRect.top
-    : rect.bottom - wrapperRect.top
+  // Mesure le bord du marqueur réellement dessiné (pas le conteneur).
+  return stopMarkerBridgeEdge(rect, wrapperRect.top, reverse)
 }
 
 /*
@@ -4537,7 +4661,7 @@ function updateConnectionBridges() {
   resetSharedConnectionGroups()
 
   const wrapperRect =
-    el.value.getBoundingClientRect()
+    editorLayoutRect(el.value)
 
   const stops =
     branchStops.value
@@ -4788,7 +4912,7 @@ function updateConnectionBridges() {
     const representativeRects =
       representativeGroups.map(
         group =>
-          group.getBoundingClientRect(),
+          editorLayoutRect(group),
       )
 
     const blockLeft =
@@ -4999,12 +5123,12 @@ function updateBusAreaVisuals() {
   if (areaSeparators.length === 0) {
     reset()
     busAreaWrapperHeight.value =
-      root.getBoundingClientRect().height
+      editorLayoutRect(root).height
     return
   }
 
   const wrapperRect =
-    root.getBoundingClientRect()
+    editorLayoutRect(root)
 
   busAreaWrapperHeight.value =
     wrapperRect.height
@@ -5107,7 +5231,7 @@ function updateBusAreaVisuals() {
       }
 
       const rect =
-        candidate.getBoundingClientRect()
+        editorLayoutRect(candidate)
 
       if (
         rect.width <= 0
@@ -5432,6 +5556,23 @@ watch(
 
 watch(
   isTramHorizontal,
+  () => {
+    scheduleConnectionBridgeUpdate()
+  },
+)
+// Après un changement de taille du cadre, refaire les calculs DOM
+// (ponts, rails multiples et attaches) à la nouvelle échelle.
+watch(
+  sizeFactor,
+  () => scheduleConnectionBridgeUpdate(),
+  { flush: 'post' },
+)
+
+
+// Changer de mode (par ex. METRO → CABLE) doit également recalculer
+// les extrémités, même sans modifier les arrêts de la branche.
+watch(
+  () => project.line.mode,
   () => {
     scheduleConnectionBridgeUpdate()
   },

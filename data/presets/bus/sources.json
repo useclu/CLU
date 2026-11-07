@@ -1,0 +1,236 @@
+{
+  "date": "2026-10-29",
+  "lines": [
+    {
+      "key": "tvm",
+      "label": "TVM",
+      "group": "service",
+      "color": "#006DB8",
+      "url": "https://transports.s33d.fr/ligne/ile-de-france-mobilites-idfm-horaires-au-format-gtfs/tvm",
+      "status": "complete",
+      "comment": "32 stations, relevé de la liste GTFS publiée en octobre 2026.",
+      "stops_count": 32,
+      "transfer_stops": 11
+    },
+    {
+      "key": "393",
+      "label": "Ligne 393",
+      "group": "service",
+      "color": "#87D3DF",
+      "url": "https://transports.s33d.fr/ligne/ile-de-france-mobilites-idfm-horaires-au-format-gtfs/393",
+      "status": "complete",
+      "comment": "20 arrêts, ordre inversé par rapport à la source publique pour Thiais → Sucy-Bonneuil.",
+      "stops_count": 20,
+      "transfer_stops": 9
+    },
+    {
+      "key": "tzen1",
+      "label": "T Zen 1",
+      "group": "service",
+      "color": "#CEC92A",
+      "url": "https://paris-mobilites.fr/bus/tzen1",
+      "status": "complete",
+      "comment": "14 arrêts, ordre issu des données IDFM reprises et des plans T Zen 1.",
+      "stops_count": 14,
+      "transfer_stops": 2
+    },
+    {
+      "key": "tzen4",
+      "label": "T Zen 4",
+      "group": "service",
+      "color": "#CEC92A",
+      "url": "https://transports.s33d.fr/ligne/ile-de-france-mobilites-idfm-horaires-au-format-gtfs/tzen4",
+      "status": "complete",
+      "comment": "30 arrêts en service dans les données IDFM 2026.",
+      "stops_count": 30,
+      "transfer_stops": 6
+    },
+    {
+      "key": "1620",
+      "label": "Ligne 1620",
+      "group": "service",
+      "color": "#3277AD",
+      "url": "https://transports.s33d.fr/ligne/ile-de-france-mobilites-idfm-horaires-au-format-gtfs/1620",
+      "status": "complete",
+      "comment": "7 stations, ancienne ligne 20.",
+      "stops_count": 7,
+      "transfer_stops": 3
+    },
+    {
+      "key": "3702",
+      "label": "Ligne 3702",
+      "group": "service",
+      "color": "#45895B",
+      "url": "https://transports.s33d.fr/ligne/ile-de-france-mobilites-idfm-horaires-au-format-gtfs/3702",
+      "status": "complete",
+      "comment": "15 arrêts principaux; certaines stations directionnelles / parcours varient selon le sens.",
+      "stops_count": 15,
+      "transfer_stops": 2
+    },
+    {
+      "key": "9111",
+      "label": "Express 9111 (ex-91.06)",
+      "group": "service",
+      "color": "#276CC3",
+      "url": "https://transports.s33d.fr/ligne/ile-de-france-mobilites-idfm-horaires-au-format-gtfs/9111",
+      "status": "complete",
+      "comment": "20 arrêts selon la numérotation actuelle 9111 (ancien Express 91.06).",
+      "stops_count": 20,
+      "transfer_stops": 2
+    },
+    {
+      "key": "orlybus",
+      "label": "Orlybus — historique",
+      "group": "historical",
+      "color": "#E94F35",
+      "url": "https://www.ratp.fr/orlybus",
+      "status": "selected",
+      "comment": "Service arrêté le 3 mars 2025. Schéma historique des deux terminus uniquement; ne pas présenter comme une ligne active.",
+      "stops_count": 2,
+      "transfer_stops": 2
+    },
+    {
+      "key": "9517",
+      "label": "Express 9517 (ex-Roissybus)",
+      "group": "service",
+      "color": "#276CC3",
+      "url": "https://presse.iledefrance-mobilites.fr/lancement-de-la-ligne-express-9517-entre-argenteuil-et-laeroport-paris-charles-de-gaulle-via-saint-denis-pleyel/?lang=fr",
+      "status": "selected",
+      "comment": "Roissybus supprimé le 1er mars 2026. Nouvelle ligne 9517 : seuls les principaux pôles documentés sont indiqués, pas l’intégralité des arrêts.",
+      "stops_count": 4,
+      "transfer_stops": 3
+    },
+    {
+      "key": "tzen2",
+      "label": "T Zen 2",
+      "group": "project",
+      "color": "#CEC92A",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/tzen2",
+      "status": "selected",
+      "comment": "Projet de 26 stations. Schéma des pôles/communes connus uniquement : les 21 stations intermédiaires non vérifiées ne sont pas inventées.",
+      "stops_count": 5,
+      "transfer_stops": 2
+    },
+    {
+      "key": "tzen3",
+      "label": "T Zen 3",
+      "group": "project",
+      "color": "#CEC92A",
+      "url": "https://www.ville-romainville.fr/1063-tzen-3.htm",
+      "status": "selected",
+      "comment": "Projet de 21 stations. Seuls les pôles d’échange confirmés sont dessinés, stations intermédiaires manquantes.",
+      "stops_count": 6,
+      "transfer_stops": 4
+    },
+    {
+      "key": "tzen5",
+      "label": "T Zen 5",
+      "group": "project",
+      "color": "#CEC92A",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/tzen5/questions/tzen5-faq-q12",
+      "status": "selected",
+      "comment": "Projet de 19 stations, noms officialisés en septembre 2026 mais liste intégrale non disponible ici. Ces cinq pôles sont des correspondances confirmées, pas le plan complet.",
+      "stops_count": 5,
+      "transfer_stops": 4
+    },
+    {
+      "key": "bords-de-marne",
+      "label": "Bus Bords de Marne",
+      "group": "project",
+      "color": "#54A6BC",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/bus-bordsdemarne/parcourirletrace-bbdm",
+      "status": "project-listed",
+      "comment": "17 stations officielles provisoires; tracé linéaire schématique, non géographique.",
+      "stops_count": 17,
+      "transfer_stops": 3
+    },
+    {
+      "key": "entre-seine",
+      "label": "Bus entre Seine",
+      "group": "project",
+      "color": "#3277AD",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/bus-entre-seine",
+      "status": "selected",
+      "comment": "Bus entre Seine = aménagements pour plusieurs lignes, et non une seule ligne commerciale. Tracé schématique tronçon Argenteuil–Bezons–Sartrouville; la branche vers Cormeilles reste à établir.",
+      "stops_count": 12,
+      "transfer_stops": 3
+    },
+    {
+      "key": "eve",
+      "label": "Bus EVE",
+      "group": "project",
+      "color": "#2B9CB4",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/bus-eve",
+      "status": "project-listed",
+      "comment": "12 noms provisoires IDFM publiés par secteur en 2026 ; non définitifs (projet en concertation).",
+      "stops_count": 12,
+      "transfer_stops": 3
+    },
+    {
+      "key": "altival",
+      "label": "Altival — voies bus",
+      "group": "project",
+      "color": "#87D3DF",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/bus-altival",
+      "status": "selected",
+      "comment": "Altival est une infrastructure d’aménagement de voies bus, pas une ligne commerciale unique. Ces pôles sont un schéma de couloir, pas les 9 stations officielles.",
+      "stops_count": 4,
+      "transfer_stops": 1
+    },
+    {
+      "key": "senia-orly",
+      "label": "Bus Sénia - Orly (393)",
+      "group": "project",
+      "color": "#87D3DF",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/bus-senia-orly/le-projet-senia-orly",
+      "status": "selected",
+      "comment": "Prolongement du bus 393 et aménagement Sénia-Orly; seuls les pôles annoncés sont représentés.",
+      "stops_count": 5,
+      "transfer_stops": 3
+    },
+    {
+      "key": "est-eclair",
+      "label": "Est-Éclair",
+      "group": "research",
+      "color": "#77859B",
+      "url": "",
+      "status": "unverified",
+      "comment": "Aucun schéma officiel fiable trouvé sous ce nom exact pour une ligne BHNS Marne-la-Vallée. Ne pas fabriquer un itinéraire.",
+      "stops_count": 0,
+      "transfer_stops": 0
+    },
+    {
+      "key": "bus-des-lacs",
+      "label": "Bus des Lacs",
+      "group": "research",
+      "color": "#77859B",
+      "url": "",
+      "status": "unverified",
+      "comment": "Aucun tracé officiel de ligne distincte vérifié sous ce nom exact dans les sources consultées.",
+      "stops_count": 0,
+      "transfer_stops": 0
+    },
+    {
+      "key": "mantois",
+      "label": "Bus en site propre du Mantois",
+      "group": "project",
+      "color": "#77859B",
+      "url": "https://www.iledefrance-mobilites.fr/le-reseau/projets/polegare-mantois",
+      "status": "selected",
+      "comment": "Projet documenté entre Rosny, le futur quartier fluvial, Mantes-la-Jolie et le Val-Fourré. Il ne s’agit pas de la liste officielle des arrêts.",
+      "stops_count": 4,
+      "transfer_stops": 1
+    },
+    {
+      "key": "massy-champarts",
+      "label": "TCSP Massy - Les Champarts",
+      "group": "research",
+      "color": "#77859B",
+      "url": "",
+      "status": "unverified",
+      "comment": "Dénomination non documentée de manière suffisante dans les sources officielles consultées; tracé non généré pour éviter de créer de fausses stations.",
+      "stops_count": 0,
+      "transfer_stops": 0
+    }
+  ]
+}

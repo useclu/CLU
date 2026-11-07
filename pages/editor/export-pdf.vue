@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { definePageMeta } from '#imports'
-import { useElementSize } from '@vueuse/core'
 import * as htmlToImage from 'html-to-image'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, provide, ref } from 'vue'
 import useCluPreviewMode from '~/composables/useCluPreviewMode'
 import { useProject } from '~/stores/useProject.js'
 import { LineContextKey } from '~/utils/symbols.js'
+import { classicSheetCropOptions, measureRightCropWidth } from '~/utils/exportAutoCrop'
 
 const PIXEL_DENSITY = 144
 const CHARSET_DECLARATION = encodeURIComponent('<?xml version="1.0" encoding="UTF-8" standalone="no"?>')
@@ -18,9 +18,6 @@ const {
   restorePreviewMode,
 } = useCluPreviewMode()
 
-const { width, height } = useElementSize(el)
-const pageWidth = computed(() => `${((width.value + 1) / PIXEL_DENSITY).toFixed(7)}in`)
-const pageHeight = computed(() => `${((height.value + 1) / PIXEL_DENSITY).toFixed(7)}in`)
 
 provide<LineContext>(LineContextKey, {
   color: computed(() => line.value.color ?? '#000000'),
@@ -36,37 +33,70 @@ definePageMeta({
 
 async function generateSvg() {
   const mapContainer = document.getElementById('canvas')!
-
   await document.fonts.ready
 
-  htmlToImage.toSvg(mapContainer, {
-    canvasWidth: mapContainer.clientWidth,
-    canvasHeight: mapContainer.clientHeight,
-  }).then((dataUrl) => {
-    const [header, svg] = dataUrl.split(',')
-    return `${header},${CHARSET_DECLARATION}${svg}`
-  }).then((svg) => {
-    const a = document.createElement('img')
-    a.src = svg
-    document.body.appendChild(a)
-  }).then(() => {
-    document.getElementById('canvas-holder')!.remove()
-  }).then(() => {
-    const styles = `
-      @media print {
+  const sourceWidth = mapContainer.clientWidth
+  const sourceHeight = mapContainer.clientHeight
+  const dataUrl = await htmlToImage.toSvg(mapContainer, {
+    canvasWidth: sourceWidth,
+    canvasHeight: sourceHeight,
+  })
+  const [header, svg] = dataUrl.split(',')
+  const svgUrl = `${header},${CHARSET_DECLARATION}${svg}`
+
+  const image = document.createElement('img')
+  image.src = svgUrl
+  // Même calcul de marge droite que pour le PNG, à partir du rendu final.
+  // Si la lecture du SVG est bloquée par le navigateur, l'export reste entier.
+  const cropOptions = classicSheetCropOptions(mapContainer, sourceWidth, sourceHeight)
+  let outputWidth = sourceWidth
+  if (cropOptions) {
+    try {
+      await image.decode()
+      outputWidth = measureRightCropWidth(
+        image,
+        sourceWidth,
+        sourceHeight,
+        cropOptions,
+      )
+    }
+    catch {
+      outputWidth = sourceWidth
+    }
+  }
+
+  const frame = document.createElement('div')
+  Object.assign(frame.style, {
+    width: `${outputWidth}px`,
+    height: `${sourceHeight}px`,
+    overflow: 'hidden',
+    position: 'relative',
+    background: '#fff',
+  })
+  Object.assign(image.style, {
+    display: 'block',
+    width: `${sourceWidth}px`,
+    height: `${sourceHeight}px`,
+    maxWidth: 'none',
+  })
+  frame.append(image)
+  document.body.append(frame)
+  document.getElementById('canvas-holder')!.remove()
+
+  const styles = `
+    @media print {
       @page {
-        size: ${pageWidth.value} ${pageHeight.value} !important;
+        size: ${((outputWidth + 1) / PIXEL_DENSITY).toFixed(7)}in ${((sourceHeight + 1) / PIXEL_DENSITY).toFixed(7)}in !important;
       }
     }`
-    const stylesheet = document.createElement('style')
-    stylesheet.textContent = styles
-    document.head.appendChild(stylesheet)
-  }).then(() => {
-    setTimeout(() => {
-      window.print()
-      setTimeout(() => window.close(), 100)
-    }, 1000)
-  })
+  const stylesheet = document.createElement('style')
+  stylesheet.textContent = styles
+  document.head.appendChild(stylesheet)
+
+  setTimeout(() => {
+    window.print()
+    setTimeout(() => window.close(), 100)
+  }, 1000)
 }
 
 onMounted(() => {

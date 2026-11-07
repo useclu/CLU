@@ -1,0 +1,258 @@
+{
+  "version": "1.0.0",
+  "line": {
+    "mode": "BUS",
+    "index": {
+      "mode": "BUS",
+      "$builtinLineIndex": {
+        "index": "9517"
+      }
+    },
+    "color": "#276CC3",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 18,
+    "topology": [
+      {
+        "id": "e6bf29f5-f2b6-595e-980e-de65622ab482",
+        "$lineSection": {
+          "elements": [
+            {
+              "id": "cf796470-bd53-550a-92b0-97656719411c",
+              "$branch": {
+                "elementSpacing": "2.5",
+                "marginLeft": 0,
+                "marginRight": 0,
+                "invertedElements": false,
+                "elements": [
+                  {
+                    "id": "26f2cdaf-05ff-542b-baae-75f7dca11fa8",
+                    "$stop": {
+                      "name": "Gare d’Argenteuil",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "88c73358-3dc6-5de3-8af0-37796869c953",
+                          "$modeConnection": {
+                            "mode": "TRAIN",
+                            "elements": [
+                              {
+                                "id": "f096facc-64e3-53a4-9c21-196df86d4b49",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAIN",
+                                    "$builtinLineIndex": {
+                                      "index": "J"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "eb3edcad-09a1-5551-a18b-151dac50c0c0",
+                    "$stop": {
+                      "name": "Saint-Denis - Pleyel",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "1590cfa9-1511-5d08-8434-2453fcfd2a0b",
+                          "$modeConnection": {
+                            "mode": "METRO",
+                            "elements": [
+                              {
+                                "id": "b1eddfa6-aed3-5228-a862-867dbf6eab73",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "METRO",
+                                    "$builtinLineIndex": {
+                                      "index": "14"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "7bbae295-cd02-579f-aa8a-98a2078c4a5a",
+                          "$modeConnection": {
+                            "mode": "METRO",
+                            "elements": [
+                              {
+                                "id": "5cf5243f-bef7-500f-9c6a-7068f4d10e6e",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "METRO",
+                                    "$builtinLineIndex": {
+                                      "index": "13"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "e31dd042-a61e-5bff-a213-72eab7a70b14",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "dc88f388-e4d7-5be0-865f-30440a715cc2",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "D"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "0f5bd4bc-0e7c-5813-9e97-967b141a3f02",
+                    "$stop": {
+                      "name": "Paris Nord 2 - Bois de la Pie",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "232c680e-f638-5bd6-a8f6-2ee00dcf34eb",
+                    "$stop": {
+                      "name": "Roissypôle - Aéroport CDG",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "b7903319-7ea9-51bf-a20b-c10fb19d48ab",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "937b06cf-b7e3-5072-8e30-69b660484a5e",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "B"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  }
+                ],
+                "primaryLineVisible": true,
+                "additionalLines": [],
+                "passthroughLineIds": []
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {},
+    "formatStyle": "RATP",
+    "tramStyle": "HORIZONTAL"
+  },
+  "presetBased": true,
+  "customIndices": []
+}

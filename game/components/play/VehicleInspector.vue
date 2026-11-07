@@ -8,6 +8,7 @@ import { findLineStation } from '../../engine/network/geometry'
 import { gameTimeLabel } from '../../engine/timetable'
 import { getTransportModeDefinition } from '../../config/transportModes'
 import { computed } from 'vue'
+import CuIcon from '../ui/CuIcon.vue'
 
 const props = defineProps<{ vehicle: GameVisualVehicle | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -46,30 +47,65 @@ function openLine() {
 </script>
 
 <template>
-  <aside v-if="props.vehicle" class="vehicle-inspector">
-    <button class="close" type="button" @click="emit('close')">×</button>
-    <span class="eyebrow">{{ props.vehicle.isSubstitution ? 'Service temporaire BUS' : 'Véhicule en circulation' }}</span>
-    <button class="vehicle-title" type="button" @click="openLine"><i :style="{ background: props.vehicle.color }" /><strong>{{ props.vehicle.shortCode }} · {{ props.vehicle.lineName }}</strong><span>Voir la ligne →</span></button>
-    <div class="direction">Direction <strong>{{ props.vehicle.terminusName }}</strong><template v-if="props.vehicle.missionCode"> · mission <strong>{{ props.vehicle.missionCode }}</strong></template><br><span class="motion-state">{{ motionLabel }}</span></div>
-    <div class="grid">
-      <div v-if="props.vehicle.missionCode"><span>Mission</span><strong>{{ props.vehicle.missionCode }}</strong></div>
-      <div v-if="props.vehicle.scheduledDepartureMinute !== undefined"><span>Départ prévu</span><strong>{{ gameTimeLabel(props.vehicle.scheduledDepartureMinute) }}</strong></div><div v-if="props.vehicle.effectiveDepartureMinute !== undefined && props.vehicle.effectiveDepartureMinute !== props.vehicle.scheduledDepartureMinute"><span>Départ réel PCC</span><strong>{{ gameTimeLabel(props.vehicle.effectiveDepartureMinute) }}</strong></div><div v-if="props.vehicle.isExtraService"><span>Service</span><strong>Circulation de renfort</strong></div><div v-if="props.vehicle.isSubstitution"><span>Service</span><strong>Bus de substitution</strong></div>
-      <div><span>Type</span><strong>{{ modeLabel }}</strong></div>
-      <div><span>Génération</span><strong>{{ props.vehicle.generation }}</strong></div>
-      <div><span>Régularité ligne</span><strong>{{ Math.round(props.vehicle.regularityScore) }}/100</strong></div>
-      <div><span>Circulation</span><strong>{{ props.vehicle.id.split('-').slice(-1)[0]?.toUpperCase() }}</strong></div>
-      <div><span>Voyageurs à bord</span><strong>{{ integer(props.vehicle.passengers) }}</strong></div>
-      <div><span>Capacité</span><strong>{{ integer(props.vehicle.capacity) }}</strong></div>
-      <div><span>Occupation</span><strong>{{ Math.round(props.vehicle.occupancyRate * 100) }} %</strong></div>
-      <div><span>Retard estimé</span><strong>+{{ Math.round(props.vehicle.delayMinutes) }} min</strong></div>
-      <button class="wide next-stop" type="button" @click="openNextStation"><span>Prochain arrêt</span><strong>{{ props.vehicle.nextStationName }} · ~{{ props.vehicle.etaNextMinutes }} min</strong><small>Ouvrir la station →</small></button>
-      <div class="wide"><span>Terminus</span><strong>{{ props.vehicle.terminusName }} · ~{{ props.vehicle.etaTerminusMinutes }} min</strong></div>
+  <aside v-if="props.vehicle" class="vehicle-inspector cu-shell" aria-label="Véhicule sélectionné">
+    <header class="vi-head">
+      <span class="cu-badge" :style="{ '--badge': props.vehicle.color }">{{ props.vehicle.shortCode }}</span>
+      <div class="vi-head__copy">
+        <h2 data-i18n-skip>{{ props.vehicle.terminusName }}</h2>
+        <p>{{ props.vehicle.isSubstitution ? 'Bus de substitution' : modeLabel }}<template v-if="props.vehicle.missionCode"> · mission {{ props.vehicle.missionCode }}</template> · <span data-i18n-skip>{{ props.vehicle.lineName }}</span></p>
+      </div>
+      <button class="cu-close" type="button" aria-label="Fermer" @click="emit('close')"><CuIcon name="close" :size="17" /></button>
+    </header>
+    <div class="vi-body">
+      <p class="vi-motion"><span class="vi-dot" :class="{ moving: props.vehicle.motionState !== 'STOPPED' }" />{{ motionLabel }}</p>
+      <button class="vi-next" type="button" @click="openNextStation">
+        <span class="vi-next__label">Prochain arrêt</span>
+        <strong data-i18n-skip>{{ props.vehicle.nextStationName }}</strong>
+        <b>{{ Math.max(1, Math.round(props.vehicle.etaNextMinutes)) }} min</b>
+      </button>
+      <div class="vi-load">
+        <div class="vi-load__head"><span>À bord</span><strong>{{ integer(props.vehicle.passengers) }} / {{ integer(props.vehicle.capacity) }}</strong></div>
+        <span class="vi-bar" :class="{ warn: props.vehicle.occupancyRate >= .85, bad: props.vehicle.occupancyRate >= 1 }"><i :style="{ width: `${Math.min(100, Math.round(props.vehicle.occupancyRate * 100))}%` }" /></span>
+      </div>
+      <div class="cu-facts">
+        <div class="cu-fact"><span>Terminus</span><strong>~{{ Math.max(1, Math.round(props.vehicle.etaTerminusMinutes)) }} min</strong></div>
+        <div class="cu-fact"><span>Retard estimé</span><strong>+{{ Math.round(props.vehicle.delayMinutes) }} min</strong></div>
+        <div v-if="props.vehicle.scheduledDepartureMinute !== undefined" class="cu-fact"><span>Départ prévu</span><strong>{{ gameTimeLabel(props.vehicle.scheduledDepartureMinute) }}</strong></div>
+        <div v-if="props.vehicle.effectiveDepartureMinute !== undefined && props.vehicle.effectiveDepartureMinute !== props.vehicle.scheduledDepartureMinute" class="cu-fact"><span>Départ réel (PCC)</span><strong>{{ gameTimeLabel(props.vehicle.effectiveDepartureMinute) }}</strong></div>
+        <div v-if="props.vehicle.isExtraService" class="cu-fact"><span>Service</span><strong>Renfort</strong></div>
+        <div class="cu-fact"><span>Régularité de la ligne</span><strong>{{ Math.round(props.vehicle.regularityScore) }}/100</strong></div>
+        <div class="cu-fact"><span>Génération</span><strong>{{ props.vehicle.generation }}</strong></div>
+        <div class="cu-fact"><span>Circulation</span><strong>{{ props.vehicle.id.split('-').slice(-1)[0]?.toUpperCase() }}</strong></div>
+      </div>
+      <button type="button" class="cu-btn cu-btn--sm" @click="openLine">Ouvrir la ligne</button>
     </div>
-    <p v-if="props.vehicle.missionCode">Cette circulation suit la grille horaire et les décisions du PCC en temps réel : retard, renfort ou terminus temporaire sont appliqués directement à sa position et à son parcours.</p>
-    <p v-else>La circulation visuelle, la fiche véhicule et les prochains passages des stations utilisent désormais la même source de simulation.</p>
   </aside>
 </template>
 
 <style scoped>
-.vehicle-inspector{position:absolute;right:18px;top:96px;z-index:24;width:min(340px,calc(100vw - 36px));max-height:calc(100vh - 116px);overflow:auto;padding:16px;border:1px solid rgba(255,255,255,.14);border-radius:17px;background:rgba(8,14,19,.93);backdrop-filter:blur(18px);box-shadow:0 20px 55px rgba(0,0,0,.42);color:#eef7f8}.close{position:absolute;right:10px;top:8px;border:0;background:transparent;color:inherit;font-size:calc(22px * var(--clu-text-scale,1));cursor:pointer}.eyebrow{font-size:calc(9px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.13em;opacity:.5}.vehicle-title{width:100%;border:0;background:transparent;color:inherit;display:grid;grid-template-columns:11px 1fr auto;align-items:center;gap:8px;margin:7px 0 4px;padding:0;text-align:left;cursor:pointer}.vehicle-title i{width:11px;height:11px;border-radius:50%}.vehicle-title span{font-size:calc(9px * var(--clu-text-scale,1));opacity:.5}.direction{font-size:calc(12px * var(--clu-text-scale,1));opacity:.72;margin-bottom:12px}.motion-state{font-size:calc(9px * var(--clu-text-scale,1));opacity:.72;color:#8ee5ea}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.grid>div,.grid>button{padding:9px;border-radius:9px;background:rgba(255,255,255,.045);display:grid;gap:3px;border:0;color:inherit;text-align:left}.grid .wide{grid-column:1/-1}.grid span{font-size:calc(9px * var(--clu-text-scale,1));opacity:.5}.grid strong{font-size:calc(13px * var(--clu-text-scale,1))}.next-stop{cursor:pointer;border:1px solid rgba(78,208,218,.16)!important}.next-stop small{font-size:calc(9px * var(--clu-text-scale,1));color:#83dfe5;margin-top:3px}.vehicle-inspector p{font-size:calc(10px * var(--clu-text-scale,1));line-height:1.5;opacity:.5;margin:12px 0 0}
+.vehicle-inspector{position:absolute;right:16px;top:96px;z-index:24;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 116px);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;animation:vi-in .2s var(--cu-ease) both}
+.vi-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:16px 14px 12px 16px;border-bottom:1px solid var(--cu-line)}
+.vi-head .cu-badge{min-width:42px;height:42px;font-size:calc(17px * var(--cu-s))}
+.vi-head__copy{display:grid;gap:2px;min-width:0}
+.vi-head__copy h2{margin:0;font-family:var(--cu-font-display);font-size:calc(21px * var(--cu-s));font-weight:700;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vi-head__copy p{margin:0;color:var(--cu-text-2);font-size:calc(13px * var(--cu-s));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vi-head .cu-close{width:34px;height:34px}
+.vi-body{min-height:0;overflow:auto;display:grid;align-content:start;grid-auto-rows:max-content;gap:14px;padding:14px 16px 18px;scrollbar-width:thin}
+.vi-motion{display:flex;align-items:center;gap:8px;margin:0;color:var(--cu-text-2);font-size:calc(13px * var(--cu-s))}
+.vi-dot{width:8px;height:8px;border-radius:50%;background:var(--cu-amber)}
+.vi-dot.moving{background:var(--cu-green)}
+.vi-next{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'label time' 'name time';align-items:center;gap:1px 12px;padding:12px 14px;border:1px solid var(--cu-accent-line);border-radius:var(--cu-r-m);background:var(--cu-accent-soft);color:var(--cu-text);font:inherit;text-align:left;cursor:pointer}
+.vi-next__label{grid-area:label;color:var(--cu-text-2);font-size:calc(12px * var(--cu-s))}
+.vi-next strong{grid-area:name;font-size:calc(15px * var(--cu-s));font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vi-next b{grid-area:time;font-family:var(--cu-font-display);font-size:calc(22px * var(--cu-s));font-weight:700;color:var(--cu-accent)}
+.vi-load{display:grid;gap:6px}
+.vi-load__head{display:flex;justify-content:space-between;color:var(--cu-text-2);font-size:calc(13px * var(--cu-s))}
+.vi-load__head strong{font-family:var(--cu-font-display);color:var(--cu-text);font-size:calc(15px * var(--cu-s));font-variant-numeric:tabular-nums}
+.vi-bar{display:block;height:8px;border-radius:99px;background:var(--cu-raised-2,var(--cu-raised));overflow:hidden}
+.vi-bar i{display:block;height:100%;border-radius:inherit;background:var(--cu-green)}
+.vi-bar.warn i{background:var(--cu-amber)}
+.vi-bar.bad i{background:var(--cu-rose)}
+.vehicle-inspector .cu-btn{justify-self:start}
+@keyframes vi-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.vehicle-inspector{animation:none}}
 </style>

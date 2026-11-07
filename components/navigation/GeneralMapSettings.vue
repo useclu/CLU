@@ -1354,19 +1354,23 @@ function setTramStyle(
 .settings-section {
   overflow: hidden;
 
+  /* Groupe façon Réglages iOS, posé sur le verre du menu. */
   border:
     1px
     solid
-    var(--p-content-border-color);
+    var(--clu-glass-edge, var(--p-content-border-color));
 
-  border-radius: .9rem;
+  border-radius: .95rem;
 
   background:
-    color-mix(
-      in srgb,
-      var(--p-content-background)
-      94%,
-      transparent
+    var(
+      --clu-group,
+      color-mix(
+        in srgb,
+        var(--p-content-background)
+        94%,
+        transparent
+      )
     );
 }
 
@@ -1384,19 +1388,25 @@ function setTramStyle(
   border-bottom:
     1px
     solid
-    color-mix(
-      in srgb,
-      var(--p-content-border-color)
-      70%,
-      transparent
+    var(
+      --clu-separator,
+      color-mix(
+        in srgb,
+        var(--p-content-border-color)
+        70%,
+        transparent
+      )
     );
 
   background:
-    color-mix(
-      in srgb,
-      var(--p-content-hover-background)
-      55%,
-      transparent
+    var(
+      --clu-group-head,
+      color-mix(
+        in srgb,
+        var(--p-content-hover-background)
+        55%,
+        transparent
+      )
     );
 }
 
@@ -1413,7 +1423,10 @@ function setTramStyle(
   border-radius: .65rem;
 
   background:
-    var(--p-content-hover-background);
+    var(--clu-fill-track, var(--p-content-hover-background));
+
+  box-shadow:
+    inset 0 1px 0 var(--clu-glass-rim-soft, transparent);
 
   color:
     var(--p-text-muted-color);
@@ -1423,7 +1436,8 @@ function setTramStyle(
 
 .section-title {
   font-size: .9rem;
-  font-weight: 700;
+  font-weight: 650;
+  letter-spacing: -.01em;
 }
 
 .section-description {

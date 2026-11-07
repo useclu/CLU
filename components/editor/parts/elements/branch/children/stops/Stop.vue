@@ -3,6 +3,7 @@ import { useElementHover, useElementSize } from '@vueuse/core'
 import { computed, inject, provide, reactive, ref } from 'vue'
 import { useProject } from '~/stores/useProject'
 import { STOP_PADDING } from '~/utils/dimensions'
+import { angledLabelWidthEm, stopGapEm } from '~/utils/editorLayout'
 import { LineContextKey, StopContextKey } from '~/utils/symbols'
 
 type TramStyle =
@@ -125,8 +126,12 @@ const namesMargin = computed(() => {
     )`
   }
 
+  // Le métro gagne un peu d'air au-dessus de la voie. Les modes
+  // RER / Transilien / train conservent exactement leur alignement.
+  const metroLift = (['METRO','VAL'].includes(project.line.mode)) ? .17 : 0
   return `calc(
-    -.125em
+    .06em
+    - ${metroLift}em
     - ${textThicknessSpacing.value}em
   )`
 })
@@ -156,15 +161,38 @@ const connectionsMargin = computed(() => {
      */
     return `calc(
       calc(var(--shared-line-span, 0px) / 2)
-      + .45em
+      + .34em
       + ${textThicknessSpacing.value * 0.12}em
     )`
   }
 
+  // Le tram rapproche ses pictogrammes de la voie ; le métro laisse
+  // plus de respiration avec son nom. Aucun changement pour RER et trains.
+  const modeAdjustment = (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode))
+    ? -.16
+    : (['METRO','VAL'].includes(project.line.mode)) ? .18 : 0
   return `calc(
-    .125em
-    + ${textThicknessSpacing.value}em
+    -.02em
+    + ${modeAdjustment}em
+    + ${textThicknessSpacing.value * .7}em
   )`
+})
+
+/* The stop-name angle has a real horizontal footprint. Reserve its width
+ * in flex layout, otherwise neighbouring diagonal labels collide. */
+const angledLabelMinWidth = computed(() =>
+  `${angledLabelWidthEm(stop.value.$stop.name ?? '', isTramMode.value)}em`,
+)
+
+/* `spacingAfter` existed in the dialog but was never consumed by the canvas.
+ * Convert plan centimetres to scale-independent layout em units. Negative
+ * values pull stops together, positive values separate them. */
+const afterStopSpacing = computed(() => {
+  const raw = Number(stop.value.$stop.spacingAfter ?? 0)
+  const next = branch?.$branch.elements ?? []
+  const index = next.findIndex(element => element.id === stop.value.id)
+  const hasFollowingStop = index >= 0 && next.slice(index + 1).some(element => '$stop' in element || '$oneWayLoop' in element)
+  return `${stopGapEm(raw, hasFollowingStop)}em`
 })
 
 const connectionsInverted = computed(() =>
@@ -557,8 +585,15 @@ const tramStyle = computed<TramStyle>(() =>
   ?? 'ANGLED',
 )
 
+// Le calcul de largeur du libellé et les classes du rendu s'appuient
+// sur ce ref. Il doit être déclaré dans Stop.vue (et pas seulement
+// dans les composants enfants StopRegularLabel / StopTerminusLabel).
+const isTramMode = computed(() =>
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode)),
+)
+
 const isTramHorizontal = computed(() =>
-  project.line.mode === 'TRAM'
+  isTramMode.value
   && tramStyle.value === 'HORIZONTAL',
 )
 
@@ -635,6 +670,9 @@ provide<StopContext>(
       vertical: isVertical,
       'off-line': isOffLine,
       'tram-horizontal': isTramHorizontal,
+      'tram-angled': isTramMode && !isTramHorizontal,
+      'angled-label': !isTramHorizontal,
+      'bus-angle': ['BUS', 'BRT', 'NOCTILIEN', 'CABLE', 'VELO', 'BOAT'].includes(project.line.mode ?? ''),
       'multi-line-stop': branchLines.length > 1,
       'shared-line-stop': isSharedStop,
       'urban-bubble': isUrbanBubble,
@@ -643,6 +681,7 @@ provide<StopContext>(
       'urban-bubble-end':
         isUrbanBubble && !urbanBubbleNeighbors.next,
     }"
+    :style="{ marginRight: afterStopSpacing }"
     :data-line-ids="stopLineIdsAttribute"
     :data-shared-lines="
       isSharedStop
@@ -673,7 +712,7 @@ provide<StopContext>(
           :reverse="inverted"
           :future="isFuture"
           :name-style="nameStyle"
-          :terminus-arrow="stopData.terminusArrow === true"
+          :terminus-arrow="false"
           :terminus-arrow-text="stopData.terminusArrowText ?? null"
           :branch-start="isFirstStopInBranch"
           @click="(e: Event) => {
@@ -702,6 +741,15 @@ provide<StopContext>(
             :shared="isSharedStop"
             @click="(e: Event) => e.stopPropagation()"
           />
+          <div
+            v-if="stopData.terminusArrow === true && stopData.terminusArrowText?.trim() && isTramHorizontal"
+            class="stop-direction-indicator"
+            :class="{ 'at-branch-start': isFirstStopInBranch }"
+            aria-label="Direction"
+          >
+            <span aria-hidden="true">{{ isFirstStopInBranch ? '←' : '→' }}</span>
+            <span>{{ stopData.terminusArrowText.trim() }}</span>
+          </div>
         </div>
 
         <div
@@ -738,6 +786,17 @@ provide<StopContext>(
               </div>
             </Transition>
           </div>
+        </div>
+        <!-- Les directions inclinées occupent une vraie rangée après les
+             correspondances, au lieu de recouvrir les pictogrammes. -->
+        <div
+          v-if="stopData.terminusArrow === true && stopData.terminusArrowText?.trim() && !isTramHorizontal"
+          class="stop-direction-indicator stop-direction-indicator--after-connections"
+          :class="{ 'at-branch-start': isFirstStopInBranch }"
+          aria-label="Direction"
+        >
+          <span aria-hidden="true">{{ isFirstStopInBranch ? '←' : '→' }}</span>
+          <span>{{ stopData.terminusArrowText.trim() }}</span>
         </div>
       </div>
     </div>
@@ -794,6 +853,9 @@ provide<StopContext>(
    */
   &.tram-horizontal {
     min-width: v-bind(tramHorizontalMinWidth);
+  }
+  &.angled-label {
+    min-width: v-bind(angledLabelMinWidth);
   }
 
   .branch-elements > &:first-child,
@@ -984,7 +1046,84 @@ provide<StopContext>(
   }
 }
 
+/* Direction aligned with the dot rather than the text, which can be
+ * 45° rotated, multiline or inside a terminus frame. */
+.stop-direction-indicator {
+  position: absolute;
+  z-index: 22;
+  left: 2.6em;
+  top: -.15em;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .28em;
+  width: max-content;
+  max-width: 19em;
+  padding: .11em .3em;
+  border-radius: .15em;
+  background: rgba(255, 255, 255, .94);
+  color: #111;
+  font-size: .58em;
+  font-weight: 700;
+  line-height: 1.18;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: left center;
+}
+.stop-direction-indicator > span:last-child {
+  display: block;
+  overflow: hidden;
+  max-width: 18em;
+  text-overflow: ellipsis;
+}
+.stop-direction-indicator.at-branch-start {
+  left: auto;
+  right: 2.6em;
+  flex-direction: row-reverse;
+}
+/* Le cartouche incliné occupe la diagonale AU-DESSUS du rail.
+ * L'indicateur de direction reste horizontal SOUS le rail, indépendant
+ * de la longueur et de la rotation du nom : aucun recouvrement possible. */
+.stop-wrapper.tram-angled .stop-direction-indicator:not(.at-branch-start),
+.stop-wrapper.bus-angle .stop-direction-indicator:not(.at-branch-start),
+.stop-wrapper.angled-label:not(.tram-horizontal):not(.tram-angled):not(.bus-angle) .stop-direction-indicator:not(.at-branch-start) {
+  left: 3.0em;
+  top: 1.55em;
+  transform: none;
+}
+.stop-wrapper.tram-angled .stop-direction-indicator.at-branch-start,
+.stop-wrapper.bus-angle .stop-direction-indicator.at-branch-start,
+.stop-wrapper.angled-label:not(.tram-horizontal):not(.tram-angled):not(.bus-angle) .stop-direction-indicator.at-branch-start {
+  right: 3.0em;
+  top: 1.55em;
+  transform: none;
+}
+.stop-wrapper.tram-angled .stop-direction-indicator,
+.stop-wrapper.bus-angle .stop-direction-indicator,
+.stop-wrapper.angled-label:not(.tram-horizontal) .stop-direction-indicator {
+  font-size: .53em;
+  padding: .18em .4em;
+  max-width: 18em;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 10%);
+}
+.stop-wrapper.tram-horizontal .stop-direction-indicator { top: -.35em; }
+/* Les modes inclinés plaçaient l'indication sous le rail mais au même
+ * niveau que les correspondances : c'est ce qui recouvrait la pastille M13.
+ * Désormais l'indication suit la liste de correspondances dans le flux. */
+.stop-wrapper .dot-connections > .stop-direction-indicator--after-connections {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  margin-top: .45em;
+  margin-left: 1.05em;
+  transform: none;
+  max-width: 20em;
+}
+
 .dot {
+  position: relative;
   .debug & {
     outline: 1px solid magenta;
   }

@@ -131,7 +131,7 @@ const spacingAfter = computed({
       Number(stop.value.$stop.spacingAfter ?? 0)
 
     return Number.isFinite(value)
-      ? Math.max(-12, Math.min(30, value))
+      ? Math.max(-100, Math.min(100, value))
       : 0
   },
 
@@ -140,7 +140,7 @@ const spacingAfter = computed({
 
     stop.value.$stop.spacingAfter =
       Number.isFinite(parsed)
-        ? Math.max(-12, Math.min(30, parsed))
+        ? Math.max(-100, Math.min(100, parsed))
         : 0
   },
 })
@@ -3675,7 +3675,7 @@ function openConnectionsEditor() {
                 @update:model-value="onSpacingAfterInput"
               />
 
-              <span class="stop-spacing-unit">cm</span>
+              <span class="stop-spacing-unit" title="Unités d’écartement du plan">u.</span>
 
               <Button
                 icon="i-tabler-plus"

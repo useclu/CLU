@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "line": {
+    "mode": "BUS",
+    "index": {
+      "mode": "BUS",
+      "$builtinLineIndex": {
+        "index": "bus-des-lacs"
+      }
+    },
+    "color": "#77859B",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 15,
+    "topology": [
+      {
+        "id": "9c31a50c-5860-4c24-a752-502bc6a5581e",
+        "$lineSection": {
+          "elements": []
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {}
+  },
+  "presetBased": false,
+  "customIndices": []
+}

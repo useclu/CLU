@@ -99,5 +99,12 @@ export interface GameEconomyState {
   totalDebtPenalties: number
   creditScore: number
   insolvencyStatus: 'OK' | 'WARNING' | 'BANKRUPT'
+  /** Jours de suite terminés avec une trésorerie négative (découvert). */
+  negativeBalanceDays?: number
+  /**
+   * Plafond absolu d'endettement (contrat de carrière : une part du budget
+   * confié). `null` : seul le calcul habituel de capacité s'applique.
+   */
+  creditCap?: number | null
   transactions: GameEconomyTransaction[]
 }

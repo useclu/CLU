@@ -28,6 +28,7 @@ import {
 } from '../serviceQuality'
 
 import { calculateTimetableStats } from '../timetable'
+import { lineTrackReport } from '../infrastructure/trackLoad'
 import { calculateOperationsDayImpact } from '../operations'
 
 import {
@@ -124,6 +125,9 @@ import type {
   GameMunicipality,
   GameNetworkTerritorySummary,
 } from '../../types/territory'
+
+/** « 1 perturbation », « 3 perturbations » : le nombre et le mot accordé. */
+const frCount = (value: number, one: string, many: string) => `${value} ${value > 1 ? many : one}`
 
 export function createEmptySimulation(): GameSimulationState {
   return {
@@ -497,6 +501,18 @@ export function simulateLineDay(
     ? Math.max(0, timetableStats.equivalentDeparturesPerHour)
     : Math.max(0, definition.departuresPerHour * profileDeparturesMultiplier * frequencyEventServiceMultiplier)
 
+  /**
+   * Lot 3 — voies et quais : un tronçon ou un terminus saturé limite les trains
+   * qui peuvent rouler, et les retards se propagent quand on frôle la capacité.
+   */
+  const peakDeparturesMultiplier = line.serviceProfileMode === 'ADVANCED'
+    ? profilePeak.departuresMultiplier
+    : service.departuresMultiplier
+  const trackReport = lineTrackReport(line, {
+    frequencyPeakTph: definition.departuresPerHour * peakDeparturesMultiplier * frequencyEventServiceMultiplier,
+  })
+  const trackServiceFactor = trackReport?.serviceFactor ?? 1
+
   const vehicleCount = Math.max(
     0,
     Math.floor(line.vehicleCount ?? 0),
@@ -556,12 +572,12 @@ export function simulateLineDay(
       : 0
 
   const serviceFulfillmentRate = Math.max(0, Math.min(1,
-    fleetFulfillmentRate * (usesTimetable ? Math.min(1, operationsImpact.serviceMultiplier) : operationsImpact.serviceMultiplier),
+    fleetFulfillmentRate * trackServiceFactor * (usesTimetable ? Math.min(1, operationsImpact.serviceMultiplier) : operationsImpact.serviceMultiplier),
   ))
 
-  const departuresPerHour = usesTimetable
+  const departuresPerHour = (usesTimetable
     ? targetDeparturesPerHour * operationsImpact.serviceMultiplier * fleetFulfillmentRate
-    : Math.min(regulationTargetDepartures, fleetSupportedDeparturesPerHour) * operationsImpact.serviceMultiplier
+    : Math.min(regulationTargetDepartures, fleetSupportedDeparturesPerHour) * operationsImpact.serviceMultiplier) * trackServiceFactor
 
   const reserveVehicleCount = Math.max(
     0,
@@ -577,6 +593,7 @@ export function simulateLineDay(
       activeBoostVehicles: activeBoostVehicleCount,
     })
     - operationsImpact.regularityPenalty
+    - (trackReport?.regularityPenalty ?? 0)
     + Math.max(0, infrastructureProfile.reliabilityScore - 76) * 0.22
     - depotAccess.regularityPenalty,
   ))
@@ -594,7 +611,9 @@ export function simulateLineDay(
       (usesTimetable
         ? effectiveCapacityPerVehicle * operationsImpact.effectiveTrips * fleetFulfillmentRate * operationsImpact.capacityMultiplier
         : effectiveCapacityPerVehicle * departuresPerHour * definition.serviceHoursPerDay * 2 * operationsImpact.capacityMultiplier)
-      * infrastructureProfile.capacityMultiplier,
+      * infrastructureProfile.capacityMultiplier
+      // En fréquence, les départs tiennent déjà compte des voies.
+      * (usesTimetable ? trackServiceFactor : 1),
     ),
   )
 
@@ -1003,7 +1022,8 @@ export function simulateLineDay(
   const stationDelay = Math.min(10, (stationExperience.congestedStationCount ?? 0) * 0.65)
   // Moral très faible : davantage de friction en station, jamais une panne mécanique magique.
   const passengerFrictionDelay = Math.max(0, 55 - moraleScoreBefore) / 55 * Math.min(6, Math.max(2, headwayMinutes * 0.4))
-  const estimatedDelayMinutes = Math.min(120, reliabilityDelay + regularityDelay + crowdingDelay + stationDelay + passengerFrictionDelay + operationsImpact.extraDelayMinutes)
+  const trackDelay = trackReport?.delayMinutes ?? 0
+  const estimatedDelayMinutes = Math.min(120, reliabilityDelay + regularityDelay + crowdingDelay + stationDelay + passengerFrictionDelay + operationsImpact.extraDelayMinutes + trackDelay)
   const effectiveTravelTimeMinutes = baseTravelTimeMinutes + estimatedDelayMinutes
 
   const targetMorale = Math.min(
@@ -1095,7 +1115,7 @@ export function simulateLineDay(
     pushDiagnostic({
       code: 'STATIONS',
       label: 'Stations sous pression',
-      description: `${stationExperience.congestedStationCount} station(s) dépassent leur niveau de confort ; ${stationExperience.busiestStationName ?? 'le point principal'} concentre la pression maximale.`,
+      description: `${stationExperience.congestedStationCount > 1 ? `${stationExperience.congestedStationCount} stations dépassent leur` : '1 station dépasse son'} niveau de confort ; ${stationExperience.busiestStationName ?? 'le point principal'} concentre la pression maximale.`,
       recommendation: 'Améliorez les stations les plus chargées ou les principaux pôles de correspondance.',
       severity: stationExperience.score < 48 ? 'CRITICAL' : 'WARNING',
     })
@@ -1136,8 +1156,8 @@ export function simulateLineDay(
       code: 'OPERATIONS',
       label: 'Exploitation perturbée',
       description: usesTimetable
-        ? `${operationsImpact.disruptionCount} perturbation(s), ${operationsImpact.cancelledTrips} course(s) supprimée(s) et ${operationsImpact.extraTrips} renfort(s) sur la journée.`
-        : `${operationsImpact.disruptionCount} perturbation(s) réduisent le service prévu aujourd’hui.`,
+        ? `${frCount(operationsImpact.disruptionCount, 'perturbation', 'perturbations')}, ${frCount(operationsImpact.cancelledTrips, 'course supprimée', 'courses supprimées')} et ${frCount(operationsImpact.extraTrips, 'renfort', 'renforts')} sur la journée.`
+        : `${operationsImpact.disruptionCount > 1 ? `${operationsImpact.disruptionCount} perturbations réduisent` : '1 perturbation réduit'} le service prévu aujourd’hui.`,
       recommendation: 'Ouvrez le PCC pour adapter les missions, injecter un renfort ou terminer une perturbation.',
       severity: operationsImpact.serviceMultiplier < 0.65 ? 'CRITICAL' : 'WARNING',
     })
@@ -1159,6 +1179,19 @@ export function simulateLineDay(
       description: 'La ligne est sous pression alors que son infrastructure reste proche du niveau de référence sur la majorité des tronçons.',
       recommendation: 'Modernisez en priorité le tronçon réellement chargé avant d’ajouter de la capacité partout.',
       severity: queuePressureRate >= 1.15 ? 'WARNING' : 'INFO',
+    })
+  }
+
+  if (trackReport && trackReport.worstRatio > 0.85 && trackReport.bottleneck) {
+    const saturated = trackReport.worstRatio > 1
+    pushDiagnostic({
+      code: 'TRACKS',
+      label: saturated ? 'Voies saturées' : 'Voies proches de la saturation',
+      description: `${trackReport.bottleneck.label} : ${Math.round(trackReport.worstRatio * 100)} % de la capacité en pointe${saturated ? ` ; ${Math.round((1 - trackReport.serviceFactor) * 100)} % des trains prévus ne peuvent pas passer` : ''}${trackDelay >= 1 ? `, +${Math.round(trackDelay)} min de retard en cascade` : ''}.`,
+      recommendation: trackReport.bottleneck.kind === 'TERMINUS'
+        ? 'Ajoutez des quais au terminus (onglet Voies) ou faites terminer une partie des trains ailleurs.'
+        : 'Passez ce tronçon à quatre voies, ajoutez une gare d’évitement à trois quais, ou retirez des trains en pointe.',
+      severity: saturated ? 'CRITICAL' : 'WARNING',
     })
   }
 
@@ -1223,6 +1256,13 @@ export function simulateLineDay(
     estimatedTravelTimeMinutes,
     estimatedDelayMinutes,
     effectiveTravelTimeMinutes,
+    ...(trackReport ? {
+      trackPeakTph: trackReport.peakTph,
+      trackLoadRatio: trackReport.worstRatio,
+      trackBottleneckName: trackReport.bottleneck?.label ?? null,
+      trackDelayMinutes: trackDelay,
+      trackServiceFactor,
+    } : {}),
     serviceLevel: service.value,
     scheduleMode: usesTimetable ? 'TIMETABLE' : 'FREQUENCY',
     scheduledTrips: usesTimetable ? timetableStats.totalDepartures : undefined,

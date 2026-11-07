@@ -4,6 +4,8 @@ import type { GameSave } from '../../types/game'
 import type { GameMunicipality, GameNetworkTerritorySummary } from '../../types/territory'
 import type { GameWorldPulseItem, GameWorldPulseTone } from '../../types/worldPulse'
 import { disruptionTouchesDay } from '../operations'
+import { getLineAllStations } from '../network/geometry'
+import { findMunicipalityForStation } from '../territory'
 
 
 function localizedUrbanProjectTitle(kind: string, municipalityName: string) {
@@ -101,6 +103,15 @@ function buildTerritoryOpportunity(
   if (save.data.network.lines.filter(line => line.status === 'OPERATIONAL').length === 0) return null
 
   const coveredCodes = new Set(summary.municipalities.map(item => item.code))
+  // Une ligne en chantier (ou en cours de tracé) dessert déjà le secteur :
+  // il n'est pas « à l'écart », même si elle n'ouvre que dans quelques jours.
+  for (const line of save.data.network.lines) {
+    if (line.status === 'OPERATIONAL') continue
+    for (const station of getLineAllStations(line)) {
+      const municipality = findMunicipalityForStation(municipalities, station)
+      if (municipality) coveredCodes.add(municipality.code)
+    }
+  }
   const candidate = municipalities
     .filter(municipality => municipality.population >= 12_000 && !coveredCodes.has(municipality.code))
     .sort((a, b) => b.population - a.population)[0]
@@ -112,7 +123,7 @@ function buildTerritoryOpportunity(
     tone: 'OPPORTUNITY',
     priority: candidate.population >= 100_000 ? 74 : candidate.population >= 40_000 ? 66 : 58,
     title: `${candidate.name} reste à l'écart du réseau`,
-    summary: 'Une zone importante du territoire ne possède encore aucune station de votre réseau.',
+    summary: `Environ ${compactNumber(candidate.population)} habitants vivent ici sans aucun arrêt de votre réseau. « Carte » montre le secteur ; « Desservir » ouvre la création d’une ligne qui s’y arrête.`,
     metric: `${compactNumber(candidate.population)} hab.`,
     municipalityCode: candidate.code,
     panel: 'NETWORK',

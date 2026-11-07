@@ -42,9 +42,6 @@ export function useGameStations() {
   function upgradeKey(lineId: string, stationId: string) { return `${lineId}:${stationId}` }
   function isUpgradePending(lineId: string, stationId: string) { return Boolean(upgradeLocks.value[upgradeKey(lineId, stationId)]) }
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
   const network = useGameNetwork()
 
   const stationCount = computed(
@@ -135,7 +132,6 @@ export function useGameStations() {
     lineId: string,
     stationId: string,
   ) {
-    assertWritable()
     const key = upgradeKey(lineId, stationId)
     if (upgradeLocks.value[key]) return false
     upgradeLocks.value = { ...upgradeLocks.value, [key]: true }

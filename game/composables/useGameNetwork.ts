@@ -1,4 +1,5 @@
 import { currentGameLocaleTag } from '../config/i18n'
+import { syncMissionGroupsWithLine } from '../engine/missions'
 import { computed } from 'vue'
 import { useState } from '#app'
 
@@ -41,7 +42,7 @@ import type {
   GameWalkingTransfer,
 } from '../types/network'
 import { useMetropoleGame } from './useMetropoleGame'
-import { canUseModeInSave } from '../utils/challengeState'
+import { canUseModeInSave } from '../utils/careerState'
 import { registerLineDeleted, registerLineLaunched, registerLineModification } from '../engine/statistics'
 import { stationDistanceMeters } from '../engine/transitRuntime'
 import { getRouteSegment, getSegmentCoordinates, pruneOrphanRouteSegments, removeRouteSegmentsTouching, setRouteSegment, type GamePathCoordinate } from '../engine/network/pathGeometry'
@@ -60,6 +61,9 @@ export type GameNetworkMapAction =
 interface GameNetworkDraftHistorySnapshot {
   line: GameLine
   selectedStationId: string | null
+  /** Points guides en cours au moment du cliché : « Avant » les retire un par un. */
+  guidePoints?: GamePathCoordinate[]
+  guideModes?: GameLineRoutingMode[]
 }
 
 function cloneLine(line: GameLine): GameLine {
@@ -394,9 +398,6 @@ function applyPreviewAction(line: GameLine, action: GameNetworkMapAction, longit
 function createGameNetwork() {
   const game = useMetropoleGame()
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
   const activeLineId = useState<string | null>('clu-metropole-active-line-id', () => null)
   const editingLineId = useState<string | null>('clu-metropole-editing-line-id', () => null)
   const editDraft = useState<GameLine | null>('clu-metropole-edit-draft', () => null)
@@ -413,6 +414,8 @@ function createGameNetwork() {
     resumeSelectedStationId?: string | null
   } | null>('clu-metropole-pending-station-naming', () => null)
   const draftGuidePoints = useState<GamePathCoordinate[]>('clu-metropole-route-guide-points', () => [])
+  /** Le mode de tracé de chaque tronçon menant à un point guide : on peut changer d'outil en route. */
+  const draftGuideModes = useState<GameLineRoutingMode[]>('clu-metropole-route-guide-modes', () => [])
   const routeGuideMode = useState<boolean>('clu-metropole-route-guide-mode', () => false)
 
   // V28 : historique temporaire du brouillon. Il disparaît dès validation/annulation.
@@ -438,13 +441,19 @@ function createGameNetwork() {
     draftUndoStack.value = []
     draftRedoStack.value = []
     draftGuidePoints.value = []
+    draftGuideModes.value = []
     routeGuideMode.value = false
   }
 
   function currentDraftSnapshot(): GameNetworkDraftHistorySnapshot | null {
     const line = activeLine.value ?? editDraft.value
     if (!line) return null
-    return { line: cloneLine(line), selectedStationId: editSelectedStationId.value }
+    return {
+      line: cloneLine(line),
+      selectedStationId: editSelectedStationId.value,
+      guidePoints: draftGuidePoints.value.map(point => [point[0], point[1]] as GamePathCoordinate),
+      guideModes: [...draftGuideModes.value],
+    }
   }
 
   function pushDraftHistory() {
@@ -456,10 +465,10 @@ function createGameNetwork() {
   }
 
   async function restoreDraftSnapshot(snapshot: GameNetworkDraftHistorySnapshot) {
-    assertWritable()
     pendingStationNaming.value = null
     mapAction.value = { kind: 'NONE' }
-    draftGuidePoints.value = []
+    draftGuidePoints.value = (snapshot.guidePoints ?? []).map(point => [point[0], point[1]] as GamePathCoordinate)
+    draftGuideModes.value = [...(snapshot.guideModes ?? [])]
     routeGuideMode.value = false
     editSelectedStationId.value = snapshot.selectedStationId && findLineStation(snapshot.line, snapshot.selectedStationId)
       ? snapshot.selectedStationId
@@ -482,7 +491,6 @@ function createGameNetwork() {
   }
 
   async function undoDraft() {
-    assertWritable()
     if (!canUndoDraft.value) return false
     const previous = draftUndoStack.value.at(-1)
     const current = currentDraftSnapshot()
@@ -493,7 +501,6 @@ function createGameNetwork() {
   }
 
   async function redoDraft() {
-    assertWritable()
     if (!canRedoDraft.value) return false
     const next = draftRedoStack.value.at(-1)
     const current = currentDraftSnapshot()
@@ -504,45 +511,46 @@ function createGameNetwork() {
   }
 
   async function setDraftRoutingMode(mode: GameLineRoutingMode) {
-    assertWritable()
     const line = activeLine.value ?? editDraft.value
     if (!line || (mode !== 'ASSISTED' && mode !== 'LIGHT' && mode !== 'FREE')) return false
     if (line.mode === 'FERRY' && mode !== 'FREE') return false
     if ((line.routingMode ?? 'ASSISTED') === mode) return true
     pushDraftHistory()
     line.routingMode = mode
-    draftGuidePoints.value = []
-    routeGuideMode.value = false
+    // Les points guides déjà posés gardent le mode avec lequel ils ont été
+    // tracés : seul le tronçon suivant prend le nouveau mode.
     line.updatedAt = new Date().toISOString()
     if (activeLine.value) await game.persistCurrentGame()
     return true
   }
 
   function toggleRouteGuideMode() {
-    if (game.isReadOnly.value) return
     if (!(activeLine.value || editDraft.value)) return false
     routeGuideMode.value = !routeGuideMode.value
     return true
   }
 
   function addDraftGuidePoint(longitude: number, latitude: number) {
-    if (game.isReadOnly.value) return
     if (!(activeLine.value || editDraft.value)) return false
+    const line = activeLine.value ?? editDraft.value
+    // Chaque point guide est un pas d'historique : « Avant » retire le dernier seulement.
+    pushDraftHistory()
     draftGuidePoints.value = [...draftGuidePoints.value, [longitude, latitude]]
+    draftGuideModes.value = [...draftGuideModes.value.slice(0, draftGuidePoints.value.length - 1), line?.routingMode ?? 'ASSISTED']
     routeGuideMode.value = false
     return true
   }
 
   function removeLastDraftGuidePoint() {
-    if (game.isReadOnly.value) return
     if (!draftGuidePoints.value.length) return false
     draftGuidePoints.value = draftGuidePoints.value.slice(0, -1)
+    draftGuideModes.value = draftGuideModes.value.slice(0, draftGuidePoints.value.length)
     return true
   }
 
   function clearDraftGuidePoints() {
-    if (game.isReadOnly.value) return
     draftGuidePoints.value = []
+    draftGuideModes.value = []
     routeGuideMode.value = false
   }
 
@@ -612,8 +620,7 @@ function createGameNetwork() {
   })
 
   async function startLine(mode: GameTransportMode, name?: string) {
-    assertWritable()
-    if (!canUseModeInSave(game.state.value.save, mode)) throw new Error('Ce mode de transport est interdit par les règles de ce défi.')
+    if (!canUseModeInSave(game.state.value.save, mode)) throw new Error('Ce mode de transport ne fait pas partie de votre contrat.')
     const save = game.state.value.save
     if (!save || activeLine.value || editDraft.value) return activeLine.value
     const line = createGameLine(save.data.network.lines.length, mode, name)
@@ -628,7 +635,6 @@ function createGameNetwork() {
   }
 
   async function addStation(longitude: number, latitude: number, suggestedName = '', outsideLoadedTerritory = false, routeCoordinates?: GamePathCoordinate[]) {
-    assertWritable()
     const line = activeLine.value
     if (!line || pendingStationNaming.value) return null
     pushDraftHistory()
@@ -686,7 +692,6 @@ function createGameNetwork() {
   }
 
   async function finalizePendingStationName(name: string) {
-    assertWritable()
     const pending = pendingStationNaming.value
     if (!pending) return false
     const line = editDraft.value?.id === pending.lineId
@@ -703,7 +708,6 @@ function createGameNetwork() {
   }
 
   async function cancelPendingStationName() {
-    assertWritable()
     const pending = pendingStationNaming.value
     if (!pending) return false
     const draft = editDraft.value?.id === pending.lineId ? editDraft.value : null
@@ -755,7 +759,6 @@ function createGameNetwork() {
   }
 
   async function useExistingStation(sourceLineId: string, stationId: string, routeCoordinates?: GamePathCoordinate[]) {
-    assertWritable()
     const target = activeLine.value ?? editDraft.value
     const sourceLine = displayLines.value.find(item => item.id === sourceLineId)
     const source = sourceLine ? findLineStation(sourceLine, stationId) : null
@@ -828,6 +831,66 @@ function createGameNetwork() {
     return true
   }
 
+  /** L'arrêt d'une autre ligne le plus proche d'un point, dans un rayon donné. */
+  function nearestOtherLineStation(draft: GameLine, longitude: number, latitude: number, maxDistanceMeters: number) {
+    const ownShared = new Set(getLineAllStations(draft).map(item => item.sharedStationId || item.id))
+    const xScale = Math.cos((latitude * Math.PI) / 180)
+    let best: { lineId: string; station: GameStation; distance: number } | null = null
+    for (const line of displayLines.value) {
+      if (line.id === draft.id) continue
+      for (const station of getLineAllStations(line)) {
+        if (ownShared.has(station.sharedStationId || station.id)) continue
+        const distance = Math.hypot((station.longitude - longitude) * xScale, station.latitude - latitude) * 111_320
+        if (distance <= maxDistanceMeters && (!best || distance < best.distance)) best = { lineId: line.id, station, distance }
+      }
+    }
+    return best
+  }
+
+  /**
+   * En modification : l'arrêt d'une autre ligne posé sur le tracé devient aussi
+   * un arrêt de la ligne modifiée, à sa place dans l'ordre de passage. C'est la
+   * même station (sharedStationId), donc une vraie correspondance, sans arrêt
+   * fantôme décalé de quelques mètres.
+   */
+  async function insertExistingStationOnTrace(sourceLineId: string, stationId: string, maxDistanceMeters: number): Promise<'INSERTED' | 'TOO_FAR' | 'ALREADY' | 'INVALID'> {
+    const draft = editDraft.value
+    if (!draft || draft.id === sourceLineId) return 'INVALID'
+    const sourceLine = displayLines.value.find(item => item.id === sourceLineId)
+    const source = sourceLine ? findLineStation(sourceLine, stationId) : null
+    if (!source) return 'INVALID'
+    const sharedId = source.sharedStationId || source.id
+    if (getLineAllStations(draft).some(item => (item.sharedStationId || item.id) === sharedId)) return 'ALREADY'
+    const target = insertionTargetOnTrace(draft, source.longitude, source.latitude)
+    if (!target) return 'INVALID'
+    const distanceMeters = Math.hypot(
+      (source.longitude - target.point[0]) * Math.cos((source.latitude * Math.PI) / 180),
+      source.latitude - target.point[1],
+    ) * 111_320
+    if (distanceMeters > maxDistanceMeters) return 'TOO_FAR'
+
+    pushDraftHistory()
+    source.sharedStationId = sharedId
+    const copy: GameStation = { ...source, id: createRouteOccurrenceId(draft.id, sharedId), sharedStationId: sharedId }
+    if (target.branchId) {
+      const branch = getLineBranches(draft).find(item => item.id === target.branchId)
+      if (!branch) return 'INVALID'
+      // La séquence de branche inclut la bifurcation en index 0.
+      branch.stations.splice(Math.max(0, target.insertIndex - 1), 0, copy)
+    }
+    else draft.stations.splice(target.insertIndex, 0, copy)
+    // Le tracé passe exactement par l'arrêt existant.
+    const stationPoint: GamePathCoordinate = [source.longitude, source.latitude]
+    setRouteSegment(draft, target.from, copy, [...target.firstPart.slice(0, -1), stationPoint], target.source)
+    setRouteSegment(draft, copy, target.to, [stationPoint, ...target.secondPart.slice(1)], target.source)
+    pruneOrphanRouteSegments(draft)
+    clearDraftGuidePoints()
+    editSelectedStationId.value = copy.id
+    mapAction.value = { kind: 'NONE' }
+    draft.updatedAt = new Date().toISOString()
+    return 'INSERTED'
+  }
+
   /**
    * Raccorde le point de reprise courant à une gare qui existe déjà, y compris
    * lorsqu'elle appartient déjà à la même ligne. On crée alors une occurrence
@@ -835,7 +898,6 @@ function createGameNetwork() {
    * donc rejoindre le même grand pôle sans faux arrêt décalé de quelques mètres.
    */
   function connectExistingStation(sourceLineId: string, stationId: string, routeCoordinates?: GamePathCoordinate[]) {
-    if (game.isReadOnly.value) return false
     const draft = editDraft.value
     const action = mapAction.value
     if (!draft || action.kind !== 'CONNECT_EXISTING') return false
@@ -890,7 +952,6 @@ function createGameNetwork() {
   }
 
   async function finishLine() {
-    assertWritable()
     const save = game.state.value.save
     const line = activeLine.value
     if (!save || !line || line.stations.length < 2) return false
@@ -908,7 +969,6 @@ function createGameNetwork() {
   }
 
   async function finishLineDetailed(): Promise<GameProjectActionResult> {
-    assertWritable()
     const validation = activeProjectValidation.value
     if (!validation.ok) return validation
     const ok = await finishLine()
@@ -916,7 +976,6 @@ function createGameNetwork() {
   }
 
   async function cancelActiveLine() {
-    assertWritable()
     const save = game.state.value.save
     const line = activeLine.value
     if (!save || !line) {
@@ -931,7 +990,6 @@ function createGameNetwork() {
   }
 
   async function renameLine(lineId: string, name: string) {
-    assertWritable()
     const line = lines.value.find(item => item.id === lineId)
     const normalized = name.trim().slice(0, 60)
     if (!line || !normalized) return false
@@ -945,7 +1003,6 @@ function createGameNetwork() {
     lineId: string,
     values: Partial<Pick<GameLine, 'shortCode' | 'color' | 'badgeStyle' | 'emblem'>>,
   ) {
-    assertWritable()
     const line = lines.value.find(item => item.id === lineId)
     if (!line) return false
     if (typeof values.shortCode === 'string') line.shortCode = values.shortCode.trim().slice(0, 4) || line.shortCode
@@ -958,7 +1015,6 @@ function createGameNetwork() {
   }
 
   async function setLineCustomLogo(lineId: string, dataUrl?: string) {
-    assertWritable()
     const line = lines.value.find(item => item.id === lineId)
     if (!line) return false
     if (dataUrl && (!/^data:image\/(?:png|jpeg|webp);base64,/i.test(dataUrl) || dataUrl.length > 350_000)) return false
@@ -969,7 +1025,6 @@ function createGameNetwork() {
   }
 
   async function renameStation(lineId: string, stationId: string, name: string) {
-    assertWritable()
     const line = lines.value.find(item => item.id === lineId)
     const station = line ? findLineStation(line, stationId) : null
     const normalized = name.trim().slice(0, 60)
@@ -981,7 +1036,6 @@ function createGameNetwork() {
   }
 
   async function setInfrastructureType(lineId: string, value: GameInfrastructureType) {
-    assertWritable()
     const line = lines.value.find(item => item.id === lineId)
     if (!line) return false
     if (line.mode === 'CABLE' && value !== 'AUTO' && value !== 'CABLE') return false
@@ -994,7 +1048,6 @@ function createGameNetwork() {
   }
 
   async function setLineServiceLevel(id: string, level: GameServiceLevel) {
-    assertWritable()
     const line = lines.value.find(item => item.id === id)
     if (!line) return false
     line.serviceLevel = level
@@ -1005,7 +1058,6 @@ function createGameNetwork() {
   }
 
   async function setServiceProfileMode(lineId: string, mode: 'SIMPLE' | 'ADVANCED') {
-    assertWritable()
     const line = lines.value.find(item => item.id === lineId)
     if (!line) return false
     line.serviceProfileMode = mode
@@ -1019,7 +1071,6 @@ function createGameNetwork() {
     period: 'offPeak' | 'normal' | 'peak',
     level: GameServiceLevel,
   ) {
-    assertWritable()
     const line = lines.value.find(item => item.id === lineId)
     if (!line) return false
     line.serviceProfile[period] = level
@@ -1030,7 +1081,6 @@ function createGameNetwork() {
   }
 
   function beginEditLine(lineId: string) {
-    if (game.isReadOnly.value) return
     const line = lines.value.find(item => item.id === lineId)
     if (!line || activeLine.value) return false
     editingLineId.value = lineId
@@ -1042,7 +1092,6 @@ function createGameNetwork() {
   }
 
   function cancelLineEdit() {
-    if (game.isReadOnly.value) return
     editingLineId.value = null
     editDraft.value = null
     editSelectedStationId.value = null
@@ -1051,7 +1100,6 @@ function createGameNetwork() {
   }
 
   function requestAppendStation() {
-    if (game.isReadOnly.value) return
     if (!editDraft.value) return false
     editSelectedStationId.value = editDraft.value.stations.at(-1)?.id ?? null
     mapAction.value = { kind: 'APPEND' }
@@ -1059,7 +1107,6 @@ function createGameNetwork() {
   }
 
   function requestPrependStation() {
-    if (game.isReadOnly.value) return
     if (!editDraft.value) return false
     editSelectedStationId.value = editDraft.value.stations[0]?.id ?? null
     mapAction.value = { kind: 'PREPEND' }
@@ -1067,7 +1114,6 @@ function createGameNetwork() {
   }
 
   function requestInsertOnTrace() {
-    if (game.isReadOnly.value) return false
     if (!editDraft.value) return false
     editSelectedStationId.value = null
     mapAction.value = { kind: 'INSERT_ON_TRACE' }
@@ -1075,7 +1121,6 @@ function createGameNetwork() {
   }
 
   function requestInsertAfter(stationId: string) {
-    if (game.isReadOnly.value) return
     if (!editDraft.value || !editDraft.value.stations.some(station => station.id === stationId)) return false
     editSelectedStationId.value = stationId
     mapAction.value = { kind: 'INSERT_AFTER', stationId }
@@ -1090,7 +1135,6 @@ function createGameNetwork() {
    * - Le terminus d'une branche prolonge cette branche.
    */
   function requestContinueFromStation(stationId: string) {
-    if (game.isReadOnly.value) return
     const draft = editDraft.value
     if (!draft) return false
     const location = findLineStationLocation(draft, stationId)
@@ -1115,7 +1159,6 @@ function createGameNetwork() {
   }
 
   function requestMoveStation(stationId: string) {
-    if (game.isReadOnly.value) return
     if (!editDraft.value || !findLineStation(editDraft.value, stationId)) return false
     editSelectedStationId.value = stationId
     mapAction.value = { kind: 'MOVE', stationId }
@@ -1123,7 +1166,6 @@ function createGameNetwork() {
   }
 
   function requestConnectExistingStation(stationId: string) {
-    if (game.isReadOnly.value) return false
     if (!editDraft.value || !findLineStation(editDraft.value, stationId)) return false
     editSelectedStationId.value = stationId
     mapAction.value = { kind: 'CONNECT_EXISTING', stationId }
@@ -1131,7 +1173,6 @@ function createGameNetwork() {
   }
 
   function clearEditMapAction() {
-    if (game.isReadOnly.value) return
     if (!editDraft.value) return false
     mapAction.value = { kind: 'NONE' }
     return true
@@ -1146,7 +1187,6 @@ function createGameNetwork() {
   }
 
   function removeDraftStation(stationId: string) {
-    if (game.isReadOnly.value) return
     if (!editDraft.value || !canRemoveDraftStation(stationId)) return false
     const draft = editDraft.value
     // Une gare intermediaire peut avoir servi de point de guidage pour dessiner
@@ -1200,7 +1240,6 @@ function createGameNetwork() {
   }
 
   async function handleMapClick(longitude: number, latitude: number, suggestedName = '', outsideLoadedTerritory = false, routeCoordinates?: GamePathCoordinate[]) {
-    assertWritable()
     if (pendingStationNaming.value) return null
     if (activeLine.value) return await addStation(longitude, latitude, suggestedName, outsideLoadedTerritory, routeCoordinates)
     const draft = editDraft.value
@@ -1211,6 +1250,16 @@ function createGameNetwork() {
     if (action.kind === 'APPEND_BRANCH' && !getLineBranches(draft).some(item => item.id === action.branchId)) return null
     if (action.kind === 'MOVE' && !findLineStation(draft, action.stationId)) return null
     if (action.kind === 'CONNECT_EXISTING') return null
+
+    // Un clic sur le tracé tout près de l'arrêt d'une autre ligne : on réutilise
+    // cet arrêt (vraie correspondance) au lieu de poser un doublon à côté.
+    if (action.kind === 'INSERT_ON_TRACE') {
+      const nearby = nearestOtherLineStation(draft, longitude, latitude, 45)
+      if (nearby) {
+        const result = await insertExistingStationOnTrace(nearby.lineId, nearby.station.id, 180)
+        if (result === 'INSERTED') return findLineStation(draft, editSelectedStationId.value ?? '') ?? null
+      }
+    }
     pushDraftHistory()
 
     if (action.kind === 'INSERT_ON_TRACE') {
@@ -1371,7 +1420,6 @@ function createGameNetwork() {
   }
 
   async function commitLineEdit() {
-    assertWritable()
     const save = game.state.value.save
     const original = editingLine.value
     const draft = editDraft.value
@@ -1433,6 +1481,9 @@ function createGameNetwork() {
       save.data.passengers.lastReport = null
     }
 
+    // Lot 3 — les missions simples suivent le nouveau tracé (gares ajoutées ou retirées).
+    if ((addedStations || removedStations) && original.schedule?.missions?.length) syncMissionGroupsWithLine(original)
+
     if (proximityStationIds.size) {
       ensureNearbyWalkingTransfers(save.data.network, original, proximityStationIds)
       save.data.passengers.lastReport = null
@@ -1452,7 +1503,6 @@ function createGameNetwork() {
   }
 
   async function commitLineEditDetailed(): Promise<GameProjectActionResult> {
-    assertWritable()
     const validation = editProjectValidation.value
     if (!validation.ok) return validation
     const ok = await commitLineEdit()
@@ -1460,7 +1510,6 @@ function createGameNetwork() {
   }
 
   async function deleteLine(id: string) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return
     const removedLine = save.data.network.lines.find(line => line.id === id)
@@ -1500,6 +1549,7 @@ function createGameNetwork() {
     mapAction,
     pendingStationNaming,
     draftGuidePoints,
+    draftGuideModes,
     routeGuideMode,
     isBuilding,
     isEditing,
@@ -1519,6 +1569,7 @@ function createGameNetwork() {
     finalizePendingStationName,
     cancelPendingStationName,
     useExistingStation,
+    insertExistingStationOnTrace,
     handleMapClick,
     finishLine,
     finishLineDetailed,

@@ -35,7 +35,6 @@ const gameName = ref('Ma métropole')
 const isStarting = ref(false)
 const startError = ref<string | null>(null)
 const worldTerritory = ref<GameWorldTerritorySettings | null>(null)
-const worldRadiusSteps = Array.from({ length: ((WORLD_MAX_RADIUS_KM - WORLD_MIN_RADIUS_KM) / 10) + 1 }, (_, index) => WORLD_MIN_RADIUS_KM + index * 10)
 
 function setWorldRadiusKm(value: number) {
   if (!worldTerritory.value) return
@@ -74,6 +73,64 @@ const eventOptions: Array<{ id: GameEventFrequency; title: string; subtitle: str
   { id: 'FREQUENT', title: 'Fréquente', subtitle: 'Davantage d’opportunités et d’informations contextuelles.' },
 ]
 
+/*
+ * V2 — création en deux étapes, de gauche à droite.
+ * Étape 1 : la ville et son périmètre. Étape 2 : les réglages de la partie.
+ */
+type SetupSection = 'ONLINE' | 'CAPITAL' | 'RHYTHM' | 'DEPTH' | 'NAME'
+const step = ref<1 | 2>(1)
+const section = ref<SetupSection>(props.onlineMode ? 'ONLINE' : 'CAPITAL')
+
+function goToSettings() {
+  if (!worldTerritory.value) return
+  audio.playUi('CLICK')
+  step.value = 2
+}
+
+function backToCity() {
+  audio.playUi('CLICK')
+  step.value = 1
+}
+
+function selectSection(value: SetupSection) {
+  audio.playUi('CLICK')
+  section.value = value
+}
+
+const perimeterAreaKm2 = computed(() => {
+  const radius = worldTerritory.value?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM
+  return Math.round(Math.PI * radius * radius)
+})
+const perimeterProgress = computed(() => {
+  const radius = worldTerritory.value?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM
+  return `${((radius - WORLD_MIN_RADIUS_KM) / (WORLD_MAX_RADIUS_KM - WORLD_MIN_RADIUS_KM)) * 100}%`
+})
+/** Disque du périmètre, à l'échelle du maximum autorisé (100 km). */
+const perimeterDiscRadius = computed(() => 18 + ((worldTerritory.value?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM) / WORLD_MAX_RADIUS_KM) * 92)
+const perimeterHint = computed(() => {
+  const radius = worldTerritory.value?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM
+  if (radius <= 20) return 'Une ville et sa proche banlieue : idéal pour un métro et quelques trams.'
+  if (radius <= 40) return 'L’agglomération et ses communes voisines : la place pour un vrai réseau RER.'
+  if (radius <= 70) return 'Toute une aire urbaine : grands axes ferroviaires, villes moyennes à relier.'
+  return 'Une région entière : préparation plus longue, réseau très ambitieux.'
+})
+
+function number(value: number) {
+  return new Intl.NumberFormat(currentGameLocaleTag()).format(value)
+}
+
+const rhythmLabel = computed(() => `${economyLabel.value} · ${eventOptions.find(item => item.id === settings.eventFrequency)?.title ?? 'Standard'}`)
+const depthLabel = computed(() => {
+  const manual = [settings.fareGuidance, settings.inspectionGuidance, settings.regulationGuidance].filter(value => value === 'MANUAL').length
+  return manual === 0 ? 'Guidée' : manual === 3 ? 'Experte' : 'Mixte'
+})
+const onlineAccessOptions: Array<{ id: CluOnlineVisibility; title: string; text: string }> = [
+  { id: 'privee', title: 'Privée', text: 'Sur invitation uniquement.' },
+  { id: 'publique_code', title: 'Par code', text: 'Toute personne qui a le code.' },
+  { id: 'ouverte', title: 'Ouverte', text: 'Visible dans l’annuaire des parties.' },
+]
+const onlineAccessLabel = computed(() => ({ privee: 'Privée', publique_code: 'Par code', ouverte: 'Ouverte' } as const)[onlineVisibility.value])
+
 const trimmedGameName = computed(() => gameName.value.trim())
 const canStart = computed(() => trimmedGameName.value.length > 0 && !isStarting.value && Boolean(worldTerritory.value))
 const capitalLabel = computed(() => settings.cheatUnlimitedMoney
@@ -81,12 +138,6 @@ const capitalLabel = computed(() => settings.cheatUnlimitedMoney
   : money(settings.startingCapital))
 const economyLabel = computed(() => economyOptions.find(item => item.id === settings.economyProfile)?.title ?? 'Standard')
 const selectedTerritoryLabel = computed(() => worldTerritory.value?.cityName || i18n.t('Choisissez une ville'))
-const selectedTerritoryDescription = computed(() => {
-  const world = worldTerritory.value
-  return world
-    ? `${world.countryName}${world.adminName ? ` · ${world.adminName}` : ''} · ${world.radiusKm} km`
-    : i18n.t('Recherchez une ville partout dans le monde puis choisissez votre périmètre de jeu.')
-})
 
 const CUSTOM_CAPITAL_UI_MAX = 500_000_000_000
 const CUSTOM_CAPITAL_SLIDER_MAX = 1000
@@ -114,8 +165,6 @@ const customCapitalSlider = computed({
 })
 const customCapitalProgress = computed(() => `${customCapitalSlider.value / 10}%`)
 
-const DEFAULT_CITY_PREVIEW_URL = new URL('../../arriereplan.png', import.meta.url).href
-const territoryCityPreviewStyle = { backgroundImage: `url("${DEFAULT_CITY_PREVIEW_URL}")` }
 
 watch(() => settings.capitalPreset, preset => {
   if (preset !== 'CUSTOM') {
@@ -224,7 +273,7 @@ function cancelSetup() {
 </script>
 
 <template>
-  <main class="setup setup--premium">
+  <main class="setup setup--v2">
     <div class="setup__background" aria-hidden="true" />
     <div class="setup__shade" aria-hidden="true" />
 
@@ -244,195 +293,285 @@ function cancelSetup() {
           <circle cx="56" cy="78" r="8" fill="#FF5F8E" /><circle cx="113" cy="54" r="8" fill="#FF5F8E" />
         </svg>
       </div>
-      <div class="setup-heading">
-        <span>{{ onlineMode ? i18n.t('Partie en ligne') : i18n.t('Nouvelle partie') }}</span>
-        <strong>{{ onlineMode ? 'Configurez puis jouez immédiatement' : 'Construisez votre métropole' }}</strong>
-      </div>
+      <span aria-hidden="true" />
     </header>
 
-    <section class="setup-stage">
-      <aside class="map-rail" aria-label="Choix de la carte">
-        <header class="map-rail__header">
-          <div><span>01</span><div><strong>{{ i18n.t('Carte du monde') }}</strong><small>{{ i18n.t('Choisissez votre ville de départ') }}</small></div></div>
-          <span class="map-rail__globe" aria-hidden="true">◎</span>
-        </header>
+    <section class="setup-window cu-shell" :aria-label="onlineMode ? i18n.t('Partie en ligne') : i18n.t('Nouvelle partie')">
+      <header class="cu-head">
+        <div class="cu-head__copy">
+          <h1 class="cu-head__title">{{ onlineMode ? i18n.t('Partie en ligne') : i18n.t('Nouvelle partie') }}</h1>
+          <p class="cu-head__sub">{{ step === 1 ? i18n.t('Choisissez la ville où naîtra votre réseau.') : i18n.t('Réglez votre partie, puis lancez-la.') }}</p>
+        </div>
+        <ol class="cu-steps" :aria-label="i18n.t('Étapes')">
+          <li :class="step === 1 ? 'is-current' : 'is-done'" :aria-current="step === 1 ? 'step' : undefined">{{ i18n.t('Ville') }}</li>
+          <li :class="step === 2 ? 'is-current' : ''" :aria-current="step === 2 ? 'step' : undefined">{{ i18n.t('Réglages') }}</li>
+        </ol>
+      </header>
 
-        <div class="map-rail__scroll map-rail__scroll--world">
+      <!-- Étape 1 : ville et périmètre -->
+      <div v-if="step === 1" class="cu-split setup-split">
+        <aside class="cu-list setup-list">
           <WorldCityPicker v-model="worldTerritory" />
-        </div>
+        </aside>
 
-        <div class="map-rail__world-foot" :class="{ 'map-rail__world-foot--disabled': !worldTerritory }">
-          <div class="world-radius-head">
-            <strong>{{ i18n.t('Périmètre autour de la ville') }}</strong>
-            <b>{{ worldTerritory?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM }} km</b>
+        <section class="cu-detail setup-detail">
+          <div v-if="!worldTerritory" class="setup-empty">
+            <svg class="setup-empty__map" viewBox="0 0 220 140" aria-hidden="true">
+              <path d="M14 112H70L96 78H150L178 40H206" fill="none" stroke="var(--cu-accent)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".9" />
+              <path d="M14 96H58L90 60H128L168 92H206" fill="none" stroke="var(--cu-amber)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".85" />
+              <circle cx="96" cy="78" r="9" fill="var(--cu-panel-solid)" stroke="var(--cu-accent)" stroke-width="5" />
+              <circle cx="90" cy="60" r="9" fill="var(--cu-panel-solid)" stroke="var(--cu-amber)" stroke-width="5" />
+              <circle cx="178" cy="40" r="9" fill="var(--cu-panel-solid)" stroke="var(--cu-accent)" stroke-width="5" />
+            </svg>
+            <h2 class="cu-hero__title">{{ i18n.t('Choisissez une ville') }}</h2>
+            <p class="cu-hero__text">{{ i18n.t('Cherchez une ville à gauche, partout dans le monde. CLU prépare ensuite la carte, les communes et le réseau ferré réel du territoire.') }}</p>
           </div>
-          <input
-            :value="worldTerritory?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM"
-            type="range"
-            :min="WORLD_MIN_RADIUS_KM"
-            :max="WORLD_MAX_RADIUS_KM"
-            step="10"
-            :disabled="!worldTerritory"
-            @input="onWorldRadiusInput"
-          >
-          <div class="world-radius-ticks" aria-hidden="true">
-            <button
-              v-for="value in worldRadiusSteps"
-              :key="value"
-              type="button"
-              :class="{ active: (worldTerritory?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM) === value }"
-              :disabled="!worldTerritory"
-              @click="setWorldRadiusKm(value)"
-            ><span /></button>
-          </div>
-          <div class="world-radius-labels"><span>10</span><span>50</span><span>100 km</span></div>
-        </div>
-      </aside>
 
-      <section class="setup-workspace">
-        <div class="setup-workspace__scroll">
-          <section v-if="onlineMode" class="config-panel online-config-panel">
-            <div class="config-panel__title"><span>LIVE</span><div><strong>{{ i18n.t('Partie en ligne') }}</strong><small>{{ i18n.t('Les réglages multijoueur sont ajoutés au-dessus de la configuration solo habituelle.') }}</small></div></div>
-            <div class="online-config-grid">
-              <label class="premium-field online-name"><span>{{ i18n.t('Nom de la partie') }}</span><input v-model="gameName" type="text" maxlength="50" :placeholder="i18n.t('Ma métropole')" autocomplete="off"></label>
-              <label class="premium-field"><span>{{ i18n.t('Accès') }}</span><select v-model="onlineVisibility"><option value="privee">{{ i18n.t('Privée') }}</option><option value="publique_code">{{ i18n.t('Publique par code') }}</option><option value="ouverte">{{ i18n.t('Ouverte à tous') }}</option></select></label>
-              <label class="premium-field"><span>{{ i18n.t('Budget') }}</span><select v-model="onlineBudgetMode"><option value="global">{{ i18n.t('Budget global') }}</option><option value="divise">{{ i18n.t('Budget divisé') }}</option></select></label>
-              <label class="switch-row online-edit-default"><input v-model="onlineEditionByDefault" type="checkbox"><span><strong>{{ i18n.t('Autoriser l’édition dès l’arrivée') }}</strong><small>{{ i18n.t('Sinon les nouveaux joueurs arrivent en lecture seule.') }}</small></span></label>
-            </div>
-          </section>
-
-          <article class="territory-hero">
-            <div class="territory-hero__visual">
-              <div class="territory-hero__photo" :style="territoryCityPreviewStyle" aria-hidden="true" />
-              <div class="territory-hero__vignette" aria-hidden="true" />
-            </div>
-            <div class="territory-hero__copy">
-              <span class="setup-kicker">Territoire sélectionné</span>
-              <h1>{{ selectedTerritoryLabel }}</h1>
-              <p>{{ selectedTerritoryDescription }}</p>
-              <div v-if="worldTerritory" class="territory-world-meta">
-                <CountryFlag :code="worldTerritory.countryCode" />
-                <span>{{ worldTerritory.countryCode }} · {{ worldTerritory.radiusKm }} km</span>
+          <template v-else>
+            <div class="cu-hero">
+              <span class="setup-flag"><CountryFlag :code="worldTerritory.countryCode" /></span>
+              <div class="cu-hero__copy">
+                <h2 class="cu-hero__title setup-city">{{ worldTerritory.cityName }}</h2>
+                <p class="cu-hero__text">{{ [worldTerritory.adminName, worldTerritory.countryName].filter(Boolean).join(', ') }}</p>
               </div>
             </div>
-          </article>
 
+            <section class="cu-section setup-perimeter">
+              <div class="setup-perimeter__visual" aria-hidden="true">
+                <svg viewBox="0 0 240 240">
+                  <circle v-for="ring in [28, 46, 64, 82, 100]" :key="ring" cx="120" cy="120" :r="18 + ring * .92" fill="none" stroke="var(--cu-line)" stroke-width="1" />
+                  <circle cx="120" cy="120" :r="perimeterDiscRadius" fill="var(--cu-accent-soft)" stroke="var(--cu-accent)" stroke-width="2" />
+                  <path d="M60 150L104 128L140 132L188 92" fill="none" stroke="var(--cu-amber)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".7" />
+                  <path d="M70 84L112 116L162 160" fill="none" stroke="var(--cu-rose)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".6" />
+                  <circle cx="120" cy="120" r="7" fill="var(--cu-text)" />
+                </svg>
+              </div>
+              <div class="setup-perimeter__controls">
+                <div class="setup-perimeter__value">
+                  <span class="cu-label">{{ i18n.t('Périmètre de jeu') }}</span>
+                  <strong>{{ worldTerritory.radiusKm }} km</strong>
+                </div>
+                <input
+                  class="cu-range"
+                  :value="worldTerritory.radiusKm"
+                  type="range"
+                  :min="WORLD_MIN_RADIUS_KM"
+                  :max="WORLD_MAX_RADIUS_KM"
+                  step="10"
+                  :style="{ '--cu-range': perimeterProgress }"
+                  :aria-label="i18n.t('Périmètre autour de la ville')"
+                  @input="onWorldRadiusInput"
+                >
+                <div class="setup-perimeter__scale" aria-hidden="true"><span>10 km</span><span>50 km</span><span>100 km</span></div>
+                <p class="cu-text">{{ i18n.t(perimeterHint) }}</p>
+              </div>
+            </section>
 
-          <section v-if="!onlineMode" class="config-panel config-panel--identity">
-            <div class="config-panel__title"><span>02</span><div><strong>Identité de la partie</strong><small>Le nom apparaîtra dans vos sauvegardes et sur l’accueil.</small></div></div>
-            <label class="premium-field"><span>Nom de la partie</span><input v-model="gameName" type="text" maxlength="50" placeholder="Ma métropole" autocomplete="off"></label>
-          </section>
+            <div class="cu-stats">
+              <div class="cu-stat"><span class="cu-stat__value">{{ worldTerritory.estimatedPopulation ? number(worldTerritory.estimatedPopulation) : '—' }}</span><span class="cu-stat__label">{{ i18n.t('Habitants de la ville') }}</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ number(perimeterAreaKm2) }} km²</span><span class="cu-stat__label">{{ i18n.t('Surface du territoire') }}</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ worldTerritory.countryCode }}</span><span class="cu-stat__label">{{ i18n.t('Pays') }}</span></div>
+            </div>
+          </template>
+        </section>
+      </div>
 
-          <div class="config-columns">
-            <section class="config-panel">
-              <div class="config-panel__title"><span>03</span><div><strong>Capital de départ</strong><small>Choisissez votre marge de construction.</small></div></div>
-              <div class="capital-options">
-                <button v-for="option in capitalOptions" :key="option.id" type="button" :class="{ active: settings.capitalPreset === option.id }" @click="selectCapital(option.id)">
-                  <span><strong>{{ option.title }}</strong><small>{{ option.subtitle }}</small></span><em v-if="option.amount">{{ money(option.amount) }}</em><b v-if="settings.capitalPreset === option.id">✓</b>
+      <!-- Étape 2 : réglages -->
+      <div v-else class="cu-split setup-split">
+        <nav class="cu-list setup-list" :aria-label="i18n.t('Réglages de la partie')">
+          <button v-if="onlineMode" type="button" class="cu-row" :aria-current="section === 'ONLINE'" @click="selectSection('ONLINE')">
+            <span class="cu-tile">●</span>
+            <span class="cu-row__copy"><span class="cu-row__title">{{ i18n.t('Partie en ligne') }}</span><span class="cu-row__sub">{{ i18n.t(onlineAccessLabel) }} · {{ onlineBudgetMode === 'global' ? i18n.t('Budget global') : i18n.t('Budget divisé') }}</span></span>
+          </button>
+          <button type="button" class="cu-row" :aria-current="section === 'CAPITAL'" @click="selectSection('CAPITAL')">
+            <span class="cu-tile">€</span>
+            <span class="cu-row__copy"><span class="cu-row__title">{{ i18n.t('Capital de départ') }}</span><span class="cu-row__sub">{{ capitalLabel }}</span></span>
+          </button>
+          <button type="button" class="cu-row" :aria-current="section === 'RHYTHM'" @click="selectSection('RHYTHM')">
+            <span class="cu-tile">≈</span>
+            <span class="cu-row__copy"><span class="cu-row__title">{{ i18n.t('Rythme de la partie') }}</span><span class="cu-row__sub">{{ rhythmLabel }}</span></span>
+          </button>
+          <button type="button" class="cu-row" :aria-current="section === 'DEPTH'" @click="selectSection('DEPTH')">
+            <span class="cu-tile">⚙</span>
+            <span class="cu-row__copy"><span class="cu-row__title">{{ i18n.t('Profondeur de gestion') }}</span><span class="cu-row__sub">{{ i18n.t(depthLabel) }}{{ settings.objectivesEnabled ? ` · ${i18n.t('objectifs')}` : '' }}</span></span>
+          </button>
+          <button type="button" class="cu-row" :aria-current="section === 'NAME'" @click="selectSection('NAME')">
+            <span class="cu-tile">Aa</span>
+            <span class="cu-row__copy"><span class="cu-row__title">{{ i18n.t('Nom de la partie') }}</span><span class="cu-row__sub" data-i18n-skip>{{ trimmedGameName || i18n.t('À choisir') }}</span></span>
+          </button>
+        </nav>
+
+        <section class="cu-detail setup-detail">
+          <template v-if="section === 'ONLINE'">
+            <div class="cu-section">
+              <h2 class="cu-section__title">{{ i18n.t('Qui peut rejoindre la partie ?') }}</h2>
+              <div class="cu-options">
+                <button v-for="option in onlineAccessOptions" :key="option.id" type="button" class="cu-option" :aria-pressed="onlineVisibility === option.id" @click="onlineVisibility = option.id">
+                  <span class="cu-option__title">{{ i18n.t(option.title) }}</span>
+                  <span class="cu-option__text">{{ i18n.t(option.text) }}</span>
                 </button>
               </div>
-              <div v-if="settings.capitalPreset === 'CUSTOM'" class="custom-capital">
-                <div class="capital-slider-card" :class="{ disabled: settings.cheatUnlimitedMoney }">
-                  <div class="capital-slider-card__head"><span>Capital personnalisé</span><strong>{{ money(settings.startingCapital) }}</strong></div>
-                  <input
-                    v-model.number="customCapitalSlider"
-                    class="capital-slider"
-                    type="range"
-                    min="0"
-                    :max="CUSTOM_CAPITAL_SLIDER_MAX"
-                    step="1"
-                    :disabled="settings.cheatUnlimitedMoney"
-                    :style="{ '--capital-progress': customCapitalProgress }"
-                    aria-label="Capital personnalisé"
-                  >
-                  <div class="capital-slider-scale"><span>25 M€</span><span>1 Md€</span><span>10 Md€</span><span>100 Md€</span><span>500 Md€</span></div>
-                  <small>La progression est accélérée : plus vous allez vers la droite, plus les montants augmentent vite.</small>
-                </div>
-                <label class="switch-row switch-row--unlimited"><input v-model="settings.cheatUnlimitedMoney" type="checkbox"><span><strong>Argent illimité</strong><small>Les coûts restent visibles mais ne bloquent pas les investissements.</small></span></label>
-              </div>
-            </section>
-
-            <section class="config-panel">
-              <div class="config-panel__title"><span>04</span><div><strong>Rythme de la partie</strong><small>Économie et fréquence du monde vivant.</small></div></div>
-              <p class="config-label">Économie</p>
-              <div class="premium-segments">
-                <button v-for="option in economyOptions" :key="option.id" type="button" :class="{ active: settings.economyProfile === option.id }" @click="settings.economyProfile = option.id"><strong>{{ option.title }}</strong><small>{{ option.subtitle }}</small></button>
-              </div>
-              <p class="config-label">Événements & infos</p>
-              <div class="premium-segments">
-                <button v-for="option in eventOptions" :key="option.id" type="button" :class="{ active: settings.eventFrequency === option.id }" @click="settings.eventFrequency = option.id"><strong>{{ option.title }}</strong><small>{{ option.subtitle }}</small></button>
-              </div>
-            </section>
-          </div>
-
-          <section class="config-panel">
-            <div class="config-panel__title"><span>05</span><div><strong>Profondeur de gestion</strong><small>Simple par défaut, profond à la demande.</small></div></div>
-            <div class="management-grid">
-              <div><span><strong>Tarification</strong><small>Guidée ou réglages détaillés.</small></span><div><button type="button" :class="{ active: settings.fareGuidance === 'GUIDED' }" @click="settings.fareGuidance = 'GUIDED'">Guidée</button><button type="button" :class="{ active: settings.fareGuidance === 'MANUAL' }" @click="settings.fareGuidance = 'MANUAL'">Libre</button></div></div>
-              <div><span><strong>Contrôle & fraude</strong><small>Automatique ou personnalisé.</small></span><div><button type="button" :class="{ active: settings.inspectionGuidance === 'GUIDED' }" @click="settings.inspectionGuidance = 'GUIDED'">Auto</button><button type="button" :class="{ active: settings.inspectionGuidance === 'MANUAL' }" @click="settings.inspectionGuidance = 'MANUAL'">Manuel</button></div></div>
-              <div><span><strong>Régulation</strong><small>Réserves automatiques ou contrôle manuel.</small></span><div><button type="button" :class="{ active: settings.regulationGuidance === 'GUIDED' }" @click="settings.regulationGuidance = 'GUIDED'">Auto</button><button type="button" :class="{ active: settings.regulationGuidance === 'MANUAL' }" @click="settings.regulationGuidance = 'MANUAL'">Manuel</button></div></div>
-              <label class="management-objectives"><input v-model="settings.objectivesEnabled" type="checkbox"><span><strong>Objectifs dynamiques</strong><small>CLU adapte les objectifs à votre réseau.</small></span></label>
             </div>
-          </section>
+            <div class="cu-section">
+              <h2 class="cu-section__title">{{ i18n.t('Budget') }}</h2>
+              <div class="cu-segment" role="group">
+                <button type="button" :aria-pressed="onlineBudgetMode === 'global'" @click="onlineBudgetMode = 'global'">{{ i18n.t('Budget global') }}</button>
+                <button type="button" :aria-pressed="onlineBudgetMode === 'divise'" @click="onlineBudgetMode = 'divise'">{{ i18n.t('Budget divisé') }}</button>
+              </div>
+              <label class="cu-switch"><input v-model="onlineEditionByDefault" type="checkbox"><span class="cu-switch__copy"><strong>{{ i18n.t('Autoriser l’édition dès l’arrivée') }}</strong><small>{{ i18n.t('Sinon les nouveaux joueurs arrivent en lecture seule.') }}</small></span></label>
+            </div>
+          </template>
 
-          <p v-if="startError" class="setup-error">{{ startError }}</p>
-        </div>
+          <template v-else-if="section === 'CAPITAL'">
+            <div class="cu-section">
+              <h2 class="cu-section__title">{{ i18n.t('Capital de départ') }}</h2>
+              <p class="cu-section__hint">{{ i18n.t('C’est l’argent disponible pour vos premiers chantiers. Vous pourrez emprunter ensuite.') }}</p>
+              <div class="cu-options">
+                <button v-for="option in capitalOptions" :key="option.id" type="button" class="cu-option" :aria-pressed="settings.capitalPreset === option.id" @click="selectCapital(option.id)">
+                  <span class="cu-option__title">{{ i18n.t(option.title) }}</span>
+                  <span v-if="option.amount" class="cu-option__value">{{ money(option.amount) }}</span>
+                  <span class="cu-option__text">{{ i18n.t(option.subtitle) }}</span>
+                </button>
+              </div>
+            </div>
+            <div v-if="settings.capitalPreset === 'CUSTOM'" class="cu-section">
+              <div class="setup-custom-head">
+                <span class="cu-label">{{ i18n.t('Capital personnalisé') }}</span>
+                <strong>{{ settings.cheatUnlimitedMoney ? i18n.t('Illimité') : money(settings.startingCapital) }}</strong>
+              </div>
+              <input
+                v-model.number="customCapitalSlider"
+                class="cu-range"
+                type="range"
+                min="0"
+                :max="CUSTOM_CAPITAL_SLIDER_MAX"
+                step="1"
+                :disabled="settings.cheatUnlimitedMoney"
+                :style="{ '--cu-range': customCapitalProgress }"
+                :aria-label="i18n.t('Capital personnalisé')"
+              >
+              <div class="setup-perimeter__scale" aria-hidden="true"><span>25 M€</span><span>1 Md€</span><span>10 Md€</span><span>100 Md€</span><span>500 Md€</span></div>
+              <label class="cu-switch"><input v-model="settings.cheatUnlimitedMoney" type="checkbox"><span class="cu-switch__copy"><strong>{{ i18n.t('Argent illimité') }}</strong><small>{{ i18n.t('Les coûts restent visibles mais ne bloquent pas les investissements.') }}</small></span></label>
+            </div>
+          </template>
 
-        <footer class="launch-dock">
-          <div class="launch-dock__summary">
-            <div><small>Prêt à jouer</small><strong>{{ trimmedGameName || 'Ma métropole' }}</strong><span>{{ selectedTerritoryLabel }} · {{ capitalLabel }} · {{ economyLabel }}</span></div>
-          </div>
-          <div class="launch-dock__actions">
-            <button class="launch-cancel" type="button" :disabled="isStarting" @click="cancelSetup">Annuler</button>
-            <button class="launch-start" type="button" :disabled="!canStart" :aria-busy="isStarting" @click="startGame"><span>{{ isStarting ? i18n.t('Création…') : onlineMode ? i18n.t('Lancer la partie en ligne') : i18n.t('Lancer la partie') }}</span><b aria-hidden="true">→</b></button>
-          </div>
-        </footer>
-      </section>
+          <template v-else-if="section === 'RHYTHM'">
+            <div class="cu-section">
+              <h2 class="cu-section__title">{{ i18n.t('Économie') }}</h2>
+              <p class="cu-section__hint">{{ i18n.t('Recettes, coûts d’exploitation et conditions de financement.') }}</p>
+              <div class="cu-options">
+                <button v-for="option in economyOptions" :key="option.id" type="button" class="cu-option" :aria-pressed="settings.economyProfile === option.id" @click="settings.economyProfile = option.id">
+                  <span class="cu-option__title">{{ i18n.t(option.title) }}</span>
+                  <span class="cu-option__text">{{ i18n.t(option.subtitle) }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="cu-section">
+              <h2 class="cu-section__title">{{ i18n.t('Événements et informations') }}</h2>
+              <p class="cu-section__hint">{{ i18n.t('Fréquence des événements locaux, des demandes des élus et des opportunités.') }}</p>
+              <div class="cu-options">
+                <button v-for="option in eventOptions" :key="option.id" type="button" class="cu-option" :aria-pressed="settings.eventFrequency === option.id" @click="settings.eventFrequency = option.id">
+                  <span class="cu-option__title">{{ i18n.t(option.title) }}</span>
+                  <span class="cu-option__text">{{ i18n.t(option.subtitle) }}</span>
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <template v-else-if="section === 'DEPTH'">
+            <div class="cu-section">
+              <h2 class="cu-section__title">{{ i18n.t('Profondeur de gestion') }}</h2>
+              <p class="cu-section__hint">{{ i18n.t('En mode guidé, CLU s’occupe du détail. Passez en manuel ce que vous voulez piloter vous-même.') }}</p>
+              <div class="setup-depth">
+                <div class="setup-depth__row">
+                  <span><strong>{{ i18n.t('Tarification') }}</strong><small>{{ i18n.t('Prix des titres de transport.') }}</small></span>
+                  <div class="cu-segment" role="group"><button type="button" :aria-pressed="settings.fareGuidance === 'GUIDED'" @click="settings.fareGuidance = 'GUIDED'">{{ i18n.t('Guidée') }}</button><button type="button" :aria-pressed="settings.fareGuidance === 'MANUAL'" @click="settings.fareGuidance = 'MANUAL'">{{ i18n.t('Libre') }}</button></div>
+                </div>
+                <div class="setup-depth__row">
+                  <span><strong>{{ i18n.t('Contrôle et fraude') }}</strong><small>{{ i18n.t('Nombre de contrôleurs par ligne.') }}</small></span>
+                  <div class="cu-segment" role="group"><button type="button" :aria-pressed="settings.inspectionGuidance === 'GUIDED'" @click="settings.inspectionGuidance = 'GUIDED'">{{ i18n.t('Auto') }}</button><button type="button" :aria-pressed="settings.inspectionGuidance === 'MANUAL'" @click="settings.inspectionGuidance = 'MANUAL'">{{ i18n.t('Manuel') }}</button></div>
+                </div>
+                <div class="setup-depth__row">
+                  <span><strong>{{ i18n.t('Régulation') }}</strong><small>{{ i18n.t('Renforts injectés quand l’attente monte.') }}</small></span>
+                  <div class="cu-segment" role="group"><button type="button" :aria-pressed="settings.regulationGuidance === 'GUIDED'" @click="settings.regulationGuidance = 'GUIDED'">{{ i18n.t('Auto') }}</button><button type="button" :aria-pressed="settings.regulationGuidance === 'MANUAL'" @click="settings.regulationGuidance = 'MANUAL'">{{ i18n.t('Manuel') }}</button></div>
+                </div>
+              </div>
+              <label class="cu-switch"><input v-model="settings.objectivesEnabled" type="checkbox"><span class="cu-switch__copy"><strong>{{ i18n.t('Objectifs dynamiques') }}</strong><small>{{ i18n.t('CLU propose des objectifs adaptés à votre réseau.') }}</small></span></label>
+            </div>
+          </template>
+
+          <template v-else>
+            <div class="cu-section">
+              <h2 class="cu-section__title">{{ i18n.t('Nom de la partie') }}</h2>
+              <p class="cu-section__hint">{{ i18n.t('Il apparaît dans vos sauvegardes et sur l’accueil.') }}</p>
+              <label class="cu-field"><span>{{ i18n.t('Nom') }}</span><input v-model="gameName" type="text" maxlength="50" :placeholder="i18n.t('Ma métropole')" autocomplete="off"></label>
+              <div class="setup-save-preview">
+                <span class="cu-badge cu-badge--lg" style="--badge: var(--cu-accent); --badge-ink: var(--cu-accent-ink)">{{ (trimmedGameName || 'M').slice(0, 1).toUpperCase() }}</span>
+                <span><strong data-i18n-skip>{{ trimmedGameName || i18n.t('Ma métropole') }}</strong><small>{{ selectedTerritoryLabel }} · {{ worldTerritory?.radiusKm ?? WORLD_DEFAULT_RADIUS_KM }} km · {{ capitalLabel }}</small></span>
+              </div>
+            </div>
+          </template>
+
+          <p v-if="startError" class="cu-note cu-note--danger">{{ startError }}</p>
+        </section>
+      </div>
+
+      <footer class="cu-foot">
+        <template v-if="step === 1">
+          <button class="cu-btn cu-btn--quiet" type="button" :disabled="isStarting" @click="cancelSetup">{{ i18n.t('Annuler') }}</button>
+          <span class="cu-foot__summary">{{ worldTerritory ? `${worldTerritory.cityName} · ${worldTerritory.radiusKm} km` : i18n.t('Aucune ville choisie') }}</span>
+          <div class="cu-foot__actions"><button class="cu-btn cu-btn--primary cu-btn--lg" type="button" :disabled="!worldTerritory" @click="goToSettings">{{ i18n.t('Suivant') }}</button></div>
+        </template>
+        <template v-else>
+          <button class="cu-btn cu-btn--quiet" type="button" :disabled="isStarting" @click="backToCity">{{ i18n.t('Retour') }}</button>
+          <span class="cu-foot__summary"><strong data-i18n-skip>{{ trimmedGameName || i18n.t('Ma métropole') }}</strong> · {{ selectedTerritoryLabel }} · {{ capitalLabel }} · {{ economyLabel }}</span>
+          <div class="cu-foot__actions"><button class="cu-btn cu-btn--primary cu-btn--lg" type="button" :disabled="!canStart" :aria-busy="isStarting" @click="startGame">{{ isStarting ? i18n.t('Création…') : onlineMode ? i18n.t('Lancer la partie en ligne') : i18n.t('Lancer la partie') }}</button></div>
+        </template>
+      </footer>
     </section>
   </main>
 </template>
 
 <style scoped>
-.setup{position:fixed;inset:0;width:100%;height:100dvh;overflow:hidden;background:#050b14;color:#f6fbff;font-family:"Avenir Next",Montserrat,"Segoe UI",Inter,ui-sans-serif,system-ui,sans-serif;isolation:isolate}.setup__background{position:absolute;inset:0;background:radial-gradient(circle at 78% 22%,rgba(81,210,255,.13),transparent 24%),linear-gradient(90deg,rgba(3,10,18,.22),rgba(3,10,18,.08)),url("../../arriereplan.png") center/cover no-repeat;filter:saturate(1.04) brightness(.74)}.setup__shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(2,8,15,.93) 0%,rgba(2,8,15,.75) 29%,rgba(2,8,15,.52) 64%,rgba(2,8,15,.72) 100%),linear-gradient(180deg,rgba(2,8,15,.62),rgba(2,8,15,.18) 30%,rgba(2,8,15,.74) 100%);backdrop-filter:blur(3px) saturate(1.06)}
-.setup-topbar{position:absolute;z-index:5;left:28px;right:28px;top:18px;height:68px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:24px}.setup-back{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid rgba(150,210,255,.16);border-radius:15px;background:rgba(5,21,35,.66);color:#edf8ff;backdrop-filter:blur(18px);cursor:pointer}.setup-back:disabled{opacity:.5;cursor:wait}.setup-back span{font-size:20px}.setup-back strong{font-size:12px}.setup-brand{justify-self:center;display:flex;align-items:flex-end;gap:9px}.setup-brand>div{display:grid;line-height:.85}.setup-brand b{font-size:38px;letter-spacing:-.08em}.setup-brand span{font-size:15px;font-weight:800;letter-spacing:-.05em;color:#dbe9f2}.setup-brand svg{width:72px;height:auto;margin-bottom:2px}.setup-heading{text-align:right;display:grid;gap:2px}.setup-heading span{font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.14em;color:#77eafa}.setup-heading strong{font-size:14px}
-.setup-stage{position:absolute;z-index:3;left:28px;right:28px;top:98px;bottom:24px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;min-height:0}.map-rail,.setup-workspace{border:1px solid rgba(139,205,245,.14);background:linear-gradient(180deg,rgba(5,21,36,.84),rgba(3,15,27,.76));backdrop-filter:blur(22px) saturate(1.12);box-shadow:0 26px 70px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.055)}.map-rail{min-height:0;border-radius:26px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;transform:perspective(1600px) rotateY(2.4deg);transform-origin:left center}.map-rail__header{padding:17px 16px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(255,255,255,.065)}.map-rail__header>div{display:flex;align-items:center;gap:10px}.map-rail__header>div>span{width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:rgba(67,220,235,.1);color:#8aedf4;font-size:10px;font-weight:900}.map-rail__header>div>div{display:grid;gap:2px}.map-rail__header strong{font-size:15px}.map-rail__header small{font-size:9px;color:rgba(225,239,248,.46)}.map-rail__header>button{width:34px;height:34px;border-radius:11px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.04);color:#d9f8ff;cursor:pointer}.map-rail__scroll{min-height:0;overflow:auto;padding:10px;scrollbar-width:thin;scrollbar-color:rgba(96,215,229,.28) transparent}
-.setup-workspace{min-height:0;border-radius:28px;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;transform:perspective(1800px) rotateY(-1.2deg);transform-origin:right center}.setup-workspace__scroll{min-height:0;overflow:auto;padding:18px 20px 22px;scrollbar-width:thin;scrollbar-color:rgba(96,215,229,.28) transparent;display:grid;align-content:start;gap:14px}.territory-hero{display:grid;grid-template-columns:minmax(250px,.72fr) minmax(300px,1fr);gap:18px;align-items:stretch}.territory-hero__visual{position:relative;min-height:170px;border-radius:22px;overflow:hidden;border:1px solid rgba(141,213,247,.15);background:linear-gradient(145deg,#153448,#173d4c);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}.territory-hero__visual::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 24% 22%,rgba(117,231,246,.2),transparent 22%),linear-gradient(115deg,transparent 10%,rgba(255,255,255,.04) 11% 12%,transparent 13% 48%,rgba(255,255,255,.05) 49% 50%,transparent 51%);opacity:.85}.territory-hero__copy{align-self:center}.setup-kicker{font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.15em;color:#7debf4}.territory-hero__copy h1{margin:6px 0 7px;font-size:clamp(28px,3vw,46px);line-height:.95;letter-spacing:-.055em}.territory-hero__copy p{margin:0;max-width:620px;font-size:11px;line-height:1.5;color:rgba(228,240,248,.58)}
-.config-panel{padding:15px;border:1px solid rgba(151,207,242,.1);border-radius:19px;background:linear-gradient(180deg,rgba(8,27,43,.58),rgba(5,18,30,.5));box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}.config-panel__title{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}.config-panel__title>span{width:28px;height:28px;display:grid;place-items:center;border-radius:9px;background:rgba(69,215,231,.1);color:#85edf4;font-size:9px;font-weight:900}.config-panel__title>div{display:grid;gap:2px}.config-panel__title strong{font-size:13px}.config-panel__title small{font-size:9px;color:rgba(226,240,248,.46)}.premium-field{display:grid;gap:6px}.premium-field>span,.config-label{font-size:8px;font-weight:900;text-transform:uppercase;letter-spacing:.1em;color:rgba(220,237,247,.45)}.premium-field input{width:100%;min-width:0;box-sizing:border-box;min-height:42px;padding:0 12px;border:1px solid rgba(162,214,245,.12);border-radius:12px;background:#071726;color:#f5fbff;outline:none}.premium-field input:focus{border-color:rgba(79,226,242,.5);box-shadow:0 0 0 3px rgba(72,219,233,.08)}.config-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px}.capital-options{display:grid;grid-template-columns:1fr 1fr;gap:7px}.capital-options button{position:relative;min-height:68px;padding:9px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.07);border-radius:13px;background:rgba(255,255,255,.025);color:inherit;text-align:left;cursor:pointer}.capital-options button.active{border-color:rgba(74,226,240,.38);background:rgba(54,183,198,.1)}.capital-options button>span{display:grid;gap:2px}.capital-options strong{font-size:10px}.capital-options small{font-size:8px;color:rgba(226,238,246,.43);line-height:1.3}.capital-options em{font-style:normal;font-size:10px;color:#a7f1f5}.capital-options button>b{position:absolute;right:7px;top:6px;font-size:9px;color:#70e4ee}.custom-capital{display:grid;gap:9px;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.06)}.switch-row{display:flex;align-items:flex-start;gap:8px}.switch-row span{display:grid;gap:2px}.switch-row strong{font-size:10px}.switch-row small{font-size:8px;color:rgba(226,238,246,.43)}.premium-segments{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.config-label{margin:8px 0 6px}.premium-segments button{min-height:61px;padding:8px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.025);color:inherit;text-align:left;cursor:pointer;display:grid;align-content:center;gap:2px}.premium-segments button.active{border-color:rgba(74,226,240,.38);background:rgba(54,183,198,.1)}.premium-segments strong{font-size:9px}.premium-segments small{font-size:7.5px;color:rgba(226,238,246,.42);line-height:1.25}.management-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.management-grid>div,.management-objectives{padding:10px;border:1px solid rgba(255,255,255,.07);border-radius:13px;background:rgba(255,255,255,.025)}.management-grid>div{display:grid;gap:9px}.management-grid>div>span,.management-objectives>span{display:grid;gap:2px}.management-grid strong,.management-objectives strong{font-size:10px}.management-grid small,.management-objectives small{font-size:8px;line-height:1.25;color:rgba(226,238,246,.42)}.management-grid>div>div{display:grid;grid-template-columns:1fr 1fr;gap:4px}.management-grid button{min-height:28px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:rgba(255,255,255,.025);color:inherit;font-size:8px;cursor:pointer}.management-grid button.active{border-color:rgba(70,223,237,.34);background:rgba(50,180,194,.12);color:#c5fbff}.management-objectives{display:flex;align-items:flex-start;gap:8px}.management-objectives input{margin-top:2px}.setup-error{margin:0;padding:9px 11px;border-radius:11px;font-size:9px}.setup-error{background:rgba(225,73,73,.1);border:1px solid rgba(255,119,119,.15);color:#ffb1b1}
-.launch-dock{padding:12px 16px;border-top:1px solid rgba(255,255,255,.07);background:linear-gradient(180deg,rgba(4,17,30,.75),rgba(4,16,28,.96));display:flex;align-items:center;justify-content:space-between;gap:16px}.launch-dock__summary{display:flex;align-items:center;gap:10px;min-width:0}.launch-dock__summary>div{display:grid;gap:1px;min-width:0}.launch-dock__summary small{font-size:7px;text-transform:uppercase;letter-spacing:.12em;color:#6ee6f1}.launch-dock__summary strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.launch-dock__summary span{font-size:8px;color:rgba(227,240,248,.46);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.launch-dock__actions{display:flex;gap:8px}.launch-cancel,.launch-start{min-height:44px;border-radius:13px;padding:0 15px;cursor:pointer}.launch-cancel{border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03);color:#dcecf6}.launch-cancel:disabled{opacity:.45;cursor:wait}.launch-start{min-width:190px;display:flex;align-items:center;justify-content:space-between;gap:18px;border:0;background:linear-gradient(90deg,#59eef8,#49d4ec);color:#04131f;font-weight:900}.launch-start:disabled{opacity:.42;cursor:not-allowed}
-
-.map-rail__globe{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.04);color:#89eef5;font-size:17px;font-weight:900}.map-rail__scroll--world{padding:10px 11px 12px}.map-rail__world-foot{padding:10px 14px 11px;border-top:1px solid rgba(255,255,255,.06);display:grid;gap:6px}.map-rail__world-foot--disabled{opacity:.45}.world-radius-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.map-rail__world-foot strong{font-size:8px;color:rgba(230,245,250,.7)}.world-radius-head b{font-size:9px;color:#92f3fa}.map-rail__world-foot>input[type=range]{width:100%;margin:0;accent-color:#49dfea}.world-radius-ticks{display:grid;grid-template-columns:repeat(10,1fr);align-items:center;margin-top:-3px}.world-radius-ticks button{appearance:none;border:0;background:transparent;padding:2px 0;display:grid;place-items:center;cursor:pointer}.world-radius-ticks button:disabled{cursor:default}.world-radius-ticks span{width:4px;height:4px;border-radius:50%;background:rgba(225,239,248,.26)}.world-radius-ticks button.active span{width:6px;height:6px;background:#79edf5;box-shadow:0 0 0 3px rgba(73,223,234,.12)}.world-radius-labels{display:flex;justify-content:space-between;font-size:7px;color:rgba(225,239,248,.35)}.territory-world-meta{display:flex;align-items:center;gap:7px;margin-top:11px;color:#bff8fc;font-size:9px;font-weight:800}.territory-world-meta :deep(.country-flag){width:26px;height:18px}
-@media(max-width:1050px){.setup-stage{grid-template-columns:250px minmax(0,1fr)}.territory-hero{grid-template-columns:1fr}.territory-hero__visual{min-height:130px}.config-columns{grid-template-columns:1fr}.management-grid{grid-template-columns:1fr 1fr}}
-@media(max-width:760px){.setup{height:100dvh}.setup-topbar{left:12px;right:12px;top:10px;height:56px;grid-template-columns:auto 1fr}.setup-brand{justify-self:end}.setup-heading{display:none}.setup-brand>div{display:none}.setup-brand svg{width:68px}.setup-back strong{display:none}.setup-stage{left:10px;right:10px;top:74px;bottom:10px;grid-template-columns:1fr;grid-template-rows:132px minmax(0,1fr);gap:8px}.map-rail{border-radius:18px;display:grid;grid-template-rows:auto 1fr;transform:none}.map-rail__header{padding:8px 10px}.map-rail__scroll{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:6px}.setup-workspace{border-radius:18px;transform:none}.setup-workspace__scroll{padding:10px;gap:9px}.territory-hero{grid-template-columns:1fr;gap:9px}.territory-hero__visual{min-height:110px}.territory-hero__copy h1{font-size:26px}.territory-hero__copy p{font-size:9px}.config-panel{padding:11px;border-radius:15px}.capital-options{grid-template-columns:1fr}.premium-segments{grid-template-columns:1fr}.management-grid{grid-template-columns:1fr}.launch-dock{padding:8px 10px}.launch-dock__summary span{display:none}.launch-start{min-width:145px}.launch-cancel{display:none}}
-
-/* Finition Nouvelle partie : visuel ville + capital progressif */
-.territory-hero__visual{min-height:178px;background:#081724;isolation:isolate}
-.territory-hero__photo{position:absolute;inset:-10px;background-position:center;background-size:cover;background-repeat:no-repeat;filter:blur(2.8px) saturate(.88) brightness(.72);transform:scale(1.075);z-index:0}
-
-.territory-hero__vignette{position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(4,16,27,.12),rgba(4,16,27,.02) 45%,rgba(4,16,27,.18)),linear-gradient(180deg,rgba(5,16,27,.05),rgba(4,15,25,.38));box-shadow:inset 0 0 54px rgba(2,10,17,.24)}
-
-
-.launch-dock__summary{gap:0}
-.capital-slider-card{display:grid;gap:10px;padding:12px;border:1px solid rgba(89,225,239,.14);border-radius:14px;background:linear-gradient(180deg,rgba(10,35,51,.50),rgba(5,20,33,.42));transition:opacity .15s ease}
-.capital-slider-card.disabled{opacity:.42}
-.capital-slider-card__head{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
-.capital-slider-card__head span{font-size:8px;font-weight:900;text-transform:uppercase;letter-spacing:.1em;color:rgba(220,237,247,.5)}
-.capital-slider-card__head strong{font-size:18px;color:#bffaff;letter-spacing:-.035em}
-.capital-slider{--capital-progress:0%;width:100%;height:7px;margin:3px 0;appearance:none;-webkit-appearance:none;border-radius:999px;background:linear-gradient(90deg,#43e7f3 0 var(--capital-progress),rgba(255,255,255,.11) var(--capital-progress) 100%);outline:none;cursor:pointer}
-.capital-slider:disabled{cursor:not-allowed}
-.capital-slider::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;border:3px solid #d9fdff;background:#36dbea;box-shadow:0 0 0 4px rgba(54,219,234,.13),0 3px 12px rgba(0,0,0,.34)}
-.capital-slider::-moz-range-thumb{width:15px;height:15px;border-radius:50%;border:3px solid #d9fdff;background:#36dbea;box-shadow:0 0 0 4px rgba(54,219,234,.13),0 3px 12px rgba(0,0,0,.34)}
-.capital-slider-scale{display:flex;justify-content:space-between;gap:6px;color:rgba(219,235,244,.40);font-size:7px;font-variant-numeric:tabular-nums}
-.capital-slider-card>small{font-size:8px;line-height:1.35;color:rgba(226,238,246,.43)}
-.switch-row--unlimited{padding:10px 11px;border:1px solid rgba(255,255,255,.065);border-radius:12px;background:rgba(255,255,255,.022)}
-@media(max-width:760px){.territory-hero__visual{min-height:118px}.capital-slider-card__head strong{font-size:15px}.capital-slider-scale{font-size:6.5px}}
-
-
-.online-config-panel{border-color:rgba(77,214,224,.22);background:linear-gradient(135deg,rgba(34,133,145,.12),rgba(7,25,38,.48))}
-.online-config-panel .config-panel__title>span{min-width:34px;color:#77e6ed}
-.online-config-grid{display:grid;grid-template-columns:minmax(220px,1.35fr) minmax(150px,.8fr) minmax(150px,.8fr) minmax(220px,1.15fr);gap:9px;align-items:end}
-.online-config-grid select{width:100%;min-height:38px;border:1px solid rgba(255,255,255,.09);border-radius:10px;background:#0a1822;color:inherit;padding:0 9px}
-.online-edit-default{min-height:38px;align-items:center;padding:7px 9px;border:1px solid rgba(255,255,255,.07);border-radius:10px;background:rgba(255,255,255,.025)}
-@media(max-width:1050px){.online-config-grid{grid-template-columns:1fr 1fr}.online-name{grid-column:1/-1}}
-@media(max-width:760px){.online-config-grid{grid-template-columns:1fr}.online-name{grid-column:auto}}
-
+.setup{position:fixed;inset:0;width:100%;height:100dvh;overflow:hidden;background:#050b14;color:var(--cu-text);font-family:var(--cu-font-body);isolation:isolate}
+.setup__background{position:absolute;inset:0;background:radial-gradient(circle at 78% 22%,rgba(81,210,255,.13),transparent 24%),url("../../arriereplan.png") center/cover no-repeat;filter:saturate(1.02) brightness(.7)}
+.setup__shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,8,15,.72),rgba(2,8,15,.42) 34%,rgba(2,8,15,.8) 100%);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.setup-topbar{position:absolute;z-index:5;left:28px;right:28px;top:18px;height:64px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px}
+.setup-back{justify-self:start;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;border:1px solid var(--cu-line-strong);border-radius:var(--cu-r-m);background:var(--cu-panel);color:var(--cu-text);font:inherit;font-size:14px;cursor:pointer;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.setup-back:disabled{opacity:.5;cursor:wait}
+.setup-back span{font-size:18px}
+.setup-back strong{font-weight:600}
+.setup-brand{display:flex;align-items:flex-end;gap:9px;color:#f6fbff}
+.setup-brand>div{display:grid;line-height:.85}
+.setup-brand b{font-family:var(--cu-font-display);font-size:38px;letter-spacing:-.04em}
+.setup-brand span{font-family:var(--cu-font-display);font-size:15px;font-weight:700;color:#dbe9f2}
+.setup-brand svg{width:72px;height:auto;margin-bottom:2px}
+.setup-window{position:absolute;z-index:3;left:50%;top:96px;bottom:26px;width:min(1180px,calc(100vw - 56px));transform:translateX(-50%)}
+.setup-split{--cu-list-width:380px}
+.setup-list{padding:16px 14px}
+.setup-detail{padding:28px 34px 32px}
+.setup-empty{display:grid;justify-items:start;gap:14px;max-width:560px;padding-top:4vh}
+.setup-empty__map{width:220px;height:auto}
+.setup-flag{flex:none;width:64px;height:46px;display:grid;place-items:center;border-radius:12px;background:var(--cu-raised);border:1px solid var(--cu-line)}
+.setup-flag :deep(.country-flag){width:42px;height:29px}
+.setup-city{font-size:calc(44px * var(--cu-s))!important}
+.setup-perimeter{grid-template-columns:minmax(180px,240px) minmax(0,1fr);align-items:center;gap:28px!important}
+.setup-perimeter__visual svg{width:100%;height:auto;display:block}
+.setup-perimeter__controls{display:grid;gap:6px;min-width:0}
+.setup-perimeter__value{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.setup-perimeter__value strong{font-family:var(--cu-font-display);font-size:calc(34px * var(--cu-s));font-weight:700;color:var(--cu-accent);font-variant-numeric:tabular-nums}
+.setup-perimeter__scale{display:flex;justify-content:space-between;color:var(--cu-text-3);font-size:12px;font-variant-numeric:tabular-nums}
+.setup-custom-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.setup-custom-head strong{font-family:var(--cu-font-display);font-size:calc(26px * var(--cu-s));color:var(--cu-accent)}
+.setup-depth{display:grid;border-top:1px solid var(--cu-line)}
+.setup-depth__row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 2px;border-bottom:1px solid var(--cu-line)}
+.setup-depth__row>span{display:grid;gap:2px;min-width:0}
+.setup-depth__row strong{font-size:calc(15px * var(--cu-s));font-weight:600}
+.setup-depth__row small{color:var(--cu-text-2);font-size:calc(13px * var(--cu-s))}
+.setup-save-preview{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--cu-r-l);background:var(--cu-raised)}
+.setup-save-preview>span:last-child{display:grid;gap:2px;min-width:0}
+.setup-save-preview strong{font-family:var(--cu-font-display);font-size:calc(19px * var(--cu-s))}
+.setup-save-preview small{color:var(--cu-text-2);font-size:calc(13px * var(--cu-s))}
+@media(max-width:1050px){.setup-split{--cu-list-width:320px}.setup-perimeter{grid-template-columns:1fr}.setup-perimeter__visual{max-width:200px}}
+@media(max-width:760px){.setup-topbar{left:12px;right:12px;top:10px;height:52px;grid-template-columns:auto 1fr}.setup-brand{justify-self:end}.setup-brand>div{display:none}.setup-topbar>span{display:none}.setup-back strong{display:none}.setup-window{top:70px;bottom:10px;width:calc(100vw - 20px)}.setup-detail{padding:18px 16px}.setup-city{font-size:30px!important}.setup-depth__row{flex-direction:column;align-items:flex-start}}
 </style>

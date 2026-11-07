@@ -35,7 +35,8 @@ export function assertGameSaveShape(value: unknown): asserts value is GameSave {
   if (typeof value.id !== 'string' || !value.id.trim()) throw new Error('Identifiant de sauvegarde manquant.')
   if (typeof value.name !== 'string' || !value.name.trim()) throw new Error('Nom de sauvegarde manquant.')
   if (typeof value.version !== 'number' || !Number.isFinite(value.version) || value.version < 1) throw new Error('Version de sauvegarde invalide.')
-  if (!['FREE', 'CHALLENGE_DAILY', 'CHALLENGE_FRIEND'].includes(String(value.mode))) throw new Error('Mode de partie non reconnu.')
+  if (value.mode === 'CHALLENGE_DAILY' || value.mode === 'CHALLENGE_FRIEND') throw new Error('Le mode Défi n’existe plus : cette sauvegarde de Défi ne peut pas être importée.')
+  if (!['FREE', 'CAREER'].includes(String(value.mode))) throw new Error('Mode de partie non reconnu.')
   if (!isGameTerritory(value.territory)) throw new Error('Territoire de sauvegarde non reconnu par cette version de CLU Métropole.')
   if (!isRecord(value.data)) throw new Error('Données de partie manquantes.')
   if (value.territory === 'GENERATED') {

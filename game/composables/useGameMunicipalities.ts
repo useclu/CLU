@@ -11,7 +11,11 @@ import {
   refuseMunicipalityRequest,
   resolveMunicipalityRequestsForDay,
   syncMunicipalityRequests,
+  type MunicipalityRequestContext,
 } from '../engine/municipalities'
+import { isOperationalLine } from '../engine/network'
+import { getLineAllStations } from '../engine/network/geometry'
+import { findMunicipalityForStation } from '../engine/territory'
 import type { GameLocalEventServiceKind } from '../types/municipalities'
 
 import {
@@ -26,10 +30,6 @@ import { useCluOnline } from './useCluOnline'
 function createGameMunicipalities() {
   const game = useMetropoleGame()
   const online = useCluOnline()
-
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
 
   function assertOnlinePermission(permission: 'gerer_urbanisme' | 'gerer_exploitation') {
     if (!online.sessionActive.value || online.moi.value?.statut !== 'accepte' || online.estAdmin.value) return
@@ -99,13 +99,37 @@ function createGameMunicipalities() {
     )?.score ?? 50
   }
 
+  /**
+   * Ce que les communes savent du réseau : les lignes en chantier qui les
+   * desservent déjà, et la charge réelle de chaque ligne la veille.
+   */
+  function requestContext(): MunicipalityRequestContext {
+    const save = game.state.value.save
+    const pendingLineCounts = new Map<string, number>()
+    const lineLoads = new Map<string, number>()
+    if (!save) return { pendingLineCounts, lineLoads }
+    const municipalities = territory.municipalities.value
+    for (const line of save.data.network.lines) {
+      if (isOperationalLine(line)) continue
+      const codes = new Set<string>()
+      for (const station of getLineAllStations(line)) {
+        const municipality = findMunicipalityForStation(municipalities, station)
+        if (municipality) codes.add(municipality.code)
+      }
+      for (const code of codes) pendingLineCounts.set(code, (pendingLineCounts.get(code) ?? 0) + 1)
+    }
+    for (const report of save.data.simulation.history.at(-1)?.lines ?? []) {
+      lineLoads.set(report.lineId, Math.max(0, Number(report.networkLoadRate ?? report.occupancyRate ?? 0)))
+    }
+    return { pendingLineCounts, lineLoads }
+  }
+
   async function syncRequests(
     persist = false,
   ) {
     // La génération des demandes est déterministe mais elle modifie l'état.
     // En Online seul l'admin l'exécute ; les participants reçoivent le résultat.
     if (online.sessionActive.value && online.moi.value?.statut === 'accepte' && !online.estAdmin.value) return false
-    assertWritable()
     const save = game.state.value.save
 
     if (!save) {
@@ -119,6 +143,7 @@ function createGameMunicipalities() {
       territory.summary.value,
       save.data.network,
       save.data.simulationDay,
+      requestContext(),
     )
 
     if (changed && persist) {
@@ -131,7 +156,6 @@ function createGameMunicipalities() {
   async function acceptRequest(
     requestId: string,
   ) {
-    assertWritable()
     assertOnlinePermission('gerer_urbanisme')
     const save = game.state.value.save
 
@@ -154,7 +178,6 @@ function createGameMunicipalities() {
 
 
   async function negotiateRequest(requestId: string, amount: number) {
-    assertWritable()
     assertOnlinePermission('gerer_urbanisme')
     const save = game.state.value.save
     if (!save) return { status: 'INVALID' as const }
@@ -166,7 +189,6 @@ function createGameMunicipalities() {
   async function refuseRequest(
     requestId: string,
   ) {
-    assertWritable()
     assertOnlinePermission('gerer_urbanisme')
     const save = game.state.value.save
 
@@ -210,7 +232,6 @@ function createGameMunicipalities() {
     serviceKind: GameLocalEventServiceKind,
     level: 'LIGHT' | 'STRONG',
   ) {
-    assertWritable()
     assertOnlinePermission('gerer_exploitation')
     const save = game.state.value.save
     if (!save) return { ok: false as const, reason: 'NO_SAVE' as const, extraTrips: 0 }
@@ -267,6 +288,7 @@ function createGameMunicipalities() {
       territory.summary.value,
       save.data.network,
       day,
+      requestContext(),
     )
 
     return {

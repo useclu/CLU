@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { v4 as uuidv4 } from 'uuid'
 import { ref } from 'vue'
 import { modeToShape } from '~/data/modes'
+import previousAutomaticBusIndices from '~/BUS_INDICES_PERSONNALISES.json'
+import { referencedCustomIndexIds, removeUntouchedAutomaticBusIndices } from '~/utils/busPresetIndexMigration'
 
 function cloneProjectIndex(index: CustomLineIndexDescription): CustomLineIndexDescription {
   return {
@@ -55,6 +57,25 @@ export const useCustomLineIndices = defineStore('customLineIndices', () => {
       ?? null
   }
 
+  /**
+   * Migration V6.7.16 : les anciennes versions créaient 21 indices BUS à
+   * chaque ouverture du sélecteur. Les préréglages Bus sont des BUILTIN :
+   * ils fonctionnent sans entrées dans la bibliothèque personnelle.
+   *
+   * Nettoyer seulement les entrées automatiques STRICTEMENT inchangées,
+   * et jamais celles référencées par le plan ouvert. Les indices réellement
+   * créés/modifiés par l'utilisateur sont conservés.
+   */
+  function cleanLegacyAutomaticBusIndices(currentLine: unknown = null): number {
+    const before = indices.value.length
+    indices.value = removeUntouchedAutomaticBusIndices(
+      indices.value,
+      previousAutomaticBusIndices,
+      referencedCustomIndexIds(currentLine),
+    )
+    return before - indices.value.length
+  }
+
   function deleteById(id: string): void {
     /* Supprime uniquement la bibliothèque personnelle, jamais le snapshot du projet. */
     const index = indices.value.find(item => item.id === id)
@@ -88,6 +109,7 @@ export const useCustomLineIndices = defineStore('customLineIndices', () => {
     createNewIndex,
     setProjectIndices,
     clearProjectIndices,
+    cleanLegacyAutomaticBusIndices,
   }
 }, {
   persist: {

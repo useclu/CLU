@@ -20,7 +20,7 @@ export function buildGameInfoItems(save: GameSave): GameInfoItem[] {
         severity: 'INFO',
         category: 'NETWORK',
         title: `${line.name} est en travaux`,
-        description: `${line.constructionDaysRemaining} jour(s) avant mise en service estimée.`,
+        description: `${line.constructionDaysRemaining} jour${line.constructionDaysRemaining > 1 ? 's' : ''} avant mise en service estimée.`,
         lineId: line.id,
       })
     }
@@ -121,6 +121,19 @@ export function buildGameInfoItems(save: GameSave): GameInfoItem[] {
         })
       }
 
+      // Lot 3 — voies saturées : trop de trains pour les voies ou les quais.
+      if ((line.trackLoadRatio ?? 0) > 1) {
+        items.push({
+          id: `tracks:${line.lineId}`,
+          day,
+          severity: (line.trackLoadRatio ?? 0) > 1.25 ? 'CRITICAL' : 'WARNING',
+          category: 'NETWORK',
+          title: `Voies saturées sur ${line.lineName}`,
+          description: `${line.trackBottleneckName ?? 'Un tronçon'} : ${Math.round((line.trackLoadRatio ?? 0) * 100)} % de la capacité en pointe. Des trains ne passent pas et les retards se propagent.`,
+          lineId: line.lineId,
+        })
+      }
+
       if ((line.demandSatisfactionRate ?? 1) < 0.74 && line.boardingDemandPassengers >= 300) {
         items.push({
           id: `unserved:${line.lineId}`,
@@ -178,7 +191,7 @@ export function buildGameInfoItems(save: GameSave): GameInfoItem[] {
           severity: (line.regularityScore ?? 100) < 50 ? 'CRITICAL' : 'WARNING',
           category: 'NETWORK',
           title: `Régularité faible sur ${line.lineName}`,
-          description: `Régularité ${Math.round(line.regularityScore ?? 0)}/100 · réserve ${line.reserveVehicleCount ?? 0} véhicule(s) · renfort ${line.activeBoostVehicleCount ?? 0}. ${line.regulationMode === 'AUTO' ? 'La régulation automatique essaie de lisser les intervalles.' : 'Un renfort manuel ou le mode Auto peut améliorer les intervalles.'}`,
+          description: `Régularité ${Math.round(line.regularityScore ?? 0)}/100 · réserve ${line.reserveVehicleCount ?? 0} véhicule${(line.reserveVehicleCount ?? 0) > 1 ? 's' : ''} · renfort ${line.activeBoostVehicleCount ?? 0}. ${line.regulationMode === 'AUTO' ? 'La régulation automatique essaie de lisser les intervalles.' : 'Un renfort manuel ou le mode Auto peut améliorer les intervalles.'}`,
           lineId: line.lineId,
         })
       }
@@ -202,8 +215,8 @@ export function buildGameInfoItems(save: GameSave): GameInfoItem[] {
           day,
           severity: (busiestStation?.utilizationRate ?? 0) >= 1.25 ? 'CRITICAL' : 'WARNING',
           category: 'STATION',
-          title: `Station(s) saturée(s) sur ${line.lineName}`,
-          description: `${line.congestedStationCount} station(s) dépassent leur capacité de confort. Point le plus chargé : ${line.busiestStationName ?? 'inconnu'}${busiestStation ? ` (${Math.round(busiestStation.utilizationRate * 100)} %)` : ''}.`,
+          title: `${(line.congestedStationCount ?? 0) > 1 ? 'Stations saturées' : 'Station saturée'} sur ${line.lineName}`,
+          description: `${(line.congestedStationCount ?? 0) > 1 ? `${line.congestedStationCount} stations dépassent leur` : '1 station dépasse sa'} capacité de confort. Point le plus chargé : ${line.busiestStationName ?? 'inconnu'}${busiestStation ? ` (${Math.round(busiestStation.utilizationRate * 100)} %)` : ''}.`,
           lineId: line.lineId,
           stationId: busiestStation?.stationId,
         })
@@ -289,10 +302,10 @@ export function buildGameInfoItems(save: GameSave): GameInfoItem[] {
   for (const request of save.data.municipalities.requests) {
     if (request.status === 'PENDING') {
       const requestCopy = request.kind === 'ADD_LINE'
-        ? 'une nouvelle desserte'
+        ? 'une ligne de plus chez elle'
         : request.kind === 'BOOST_SERVICE'
-          ? `un renforcement de ${request.targetLineName ?? 'service'}`
-          : 'une station supplémentaire'
+          ? `renforcer ${request.targetLineName ?? 'une ligne'}, très chargée`
+          : 'un premier arrêt chez elle'
       items.push({
         id: `municipality:${request.id}`,
         day,
@@ -314,7 +327,7 @@ export function buildGameInfoItems(save: GameSave): GameInfoItem[] {
           severity: remaining <= 1 ? 'CRITICAL' : 'WARNING',
           category: 'MUNICIPALITY',
           title: `Engagement à tenir avec ${request.municipalityName}`,
-          description: `${Math.max(0, remaining)} jour(s) avant l’échéance. L’aide prévue est de ${Math.round(request.subsidyAmount / 1_000_000)} M€ environ.`,
+          description: `${Math.max(0, remaining)} jour${remaining > 1 ? 's' : ''} avant l’échéance. L’aide prévue est de ${Math.round(request.subsidyAmount / 1_000_000)} M€ environ.`,
           municipalityCode: request.municipalityCode,
         })
       }
@@ -341,9 +354,12 @@ export function buildGameInfoItems(save: GameSave): GameInfoItem[] {
       severity: 'CRITICAL',
       category: 'FINANCE',
       title: 'Réseau en insolvabilité',
-      description: `Plusieurs échéances ont été manquées et la capacité de financement du réseau est dépassée. La partie ne peut plus progresser.`,
+      description: (save.data.economy.negativeBalanceDays ?? 0) > 0
+        ? `La trésorerie est restée négative ${save.data.economy.negativeBalanceDays} jours de suite : le réseau ne peut plus payer ses dépenses.`
+        : `Plusieurs échéances ont été manquées et la capacité de financement du réseau est dépassée. La partie ne peut plus progresser.`,
     })
-  } else if (save.data.economy.insolvencyStatus === 'WARNING') {
+  } else if (save.data.economy.insolvencyStatus === 'WARNING' && save.data.economy.debtPrincipal > 0) {
+    // Sans dette, un simple découvert a sa propre alerte (« Trésorerie négative »).
     items.push({
       id: 'debt:warning',
       day,

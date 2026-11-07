@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorLayoutRect } from '~/utils/editorViewportZoom'
 import type { SortableEvent } from 'vue-draggable-plus'
 import { useToast } from 'primevue/usetoast'
 import {
@@ -1249,12 +1250,10 @@ function measureForkAnchorPullbacks() {
           )
 
       const stopRect =
-        (dot ?? stopElement)
-          .getBoundingClientRect()
+        editorLayoutRect(dot ?? stopElement)
 
       const sourceElementRect =
-        sourceSectionElement
-          .getBoundingClientRect()
+        editorLayoutRect(sourceSectionElement)
 
       const stopCenterX =
         stopRect.left

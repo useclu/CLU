@@ -25,12 +25,14 @@ function createId() {
   return `mission-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
+/** Lot 3 — une grille retouchée à la main n'est plus pilotée par une fréquence simple. */
+function markManual(mission: GameLineMission) {
+  delete mission.headwayMinutes
+  delete mission.peakBoost
+}
+
 export function useGameTimetable() {
   const game = useMetropoleGame()
-
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
 
   const day = computed(() => Math.max(1, game.state.value.save?.data.simulationDay ?? 1))
   const calendarStartDate = computed(() => game.state.value.save?.data.calendarStartDate ?? '2026-01-05')
@@ -58,7 +60,6 @@ export function useGameTimetable() {
   }
 
   async function setMode(lineId: string, mode: GameScheduleMode) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const schedule = ensureSchedule(line)
@@ -68,7 +69,6 @@ export function useGameTimetable() {
   }
 
   async function addMission(lineId: string, routeStationIds?: string[]) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return null
     const schedule = ensureSchedule(line)
@@ -80,7 +80,6 @@ export function useGameTimetable() {
   }
 
   async function addAllRouteMissions(lineId: string) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return [] as GameLineMission[]
     const schedule = ensureSchedule(line)
@@ -99,7 +98,6 @@ export function useGameTimetable() {
   }
 
   async function duplicateMission(lineId: string, missionId: string) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return null
     const schedule = ensureSchedule(line)
@@ -115,7 +113,6 @@ export function useGameTimetable() {
   }
 
   async function removeMission(lineId: string, missionId: string) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const schedule = ensureSchedule(line)
@@ -127,7 +124,6 @@ export function useGameTimetable() {
   }
 
   async function updateMissionIdentity(lineId: string, missionId: string, values: { code?: string; name?: string; enabled?: boolean }) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
@@ -140,7 +136,6 @@ export function useGameTimetable() {
   }
 
   async function setMissionRoute(lineId: string, missionId: string, routeStationIds: string[]) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
@@ -157,7 +152,6 @@ export function useGameTimetable() {
   }
 
   async function toggleMissionStop(lineId: string, missionId: string, stationId: string) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
@@ -168,12 +162,12 @@ export function useGameTimetable() {
     if (stops.has(stationId)) stops.delete(stationId)
     else stops.add(stationId)
     mission.stopStationIds = mission.routeStationIds.filter(id => stops.has(id))
+    if (mission.pattern) mission.pattern = 'CUSTOM'
     await persistLine(line)
     return true
   }
 
   async function setMissionDwell(lineId: string, missionId: string, value: number) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
@@ -184,7 +178,6 @@ export function useGameTimetable() {
   }
 
   async function addDeparture(lineId: string, missionId: string, dayType: GameServiceDayType, minuteValue: number) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
@@ -192,24 +185,24 @@ export function useGameTimetable() {
     if (!mission || minute === null) return false
     const key = departureKey(dayType)
     mission.departures[key] = [...new Set([...mission.departures[key], minute])].sort((a, b) => a - b)
+    markManual(mission)
     await persistLine(line)
     return true
   }
 
   async function removeDeparture(lineId: string, missionId: string, dayType: GameServiceDayType, minuteValue: number) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
     if (!mission) return false
     const key = departureKey(dayType)
     mission.departures[key] = mission.departures[key].filter(minute => minute !== minuteValue)
+    markManual(mission)
     await persistLine(line)
     return true
   }
 
   async function generateDepartures(lineId: string, missionId: string, dayType: GameServiceDayType, startMinute: number, endMinute: number, intervalMinutes: number, replace = false) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
@@ -219,6 +212,7 @@ export function useGameTimetable() {
     mission.departures[key] = replace
       ? generated
       : [...new Set([...mission.departures[key], ...generated])].sort((a, b) => a - b)
+    markManual(mission)
     await persistLine(line)
     return true
   }
@@ -231,7 +225,6 @@ export function useGameTimetable() {
     intervalMinutes: number,
     replace = false,
   ) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const schedule = ensureSchedule(line)
@@ -239,6 +232,7 @@ export function useGameTimetable() {
     const key = departureKey(dayType)
     for (const mission of schedule.missions) {
       if (!mission.enabled) continue
+      markManual(mission)
       mission.departures[key] = replace
         ? [...generated]
         : [...new Set([...mission.departures[key], ...generated])].sort((a, b) => a - b)
@@ -248,23 +242,23 @@ export function useGameTimetable() {
   }
 
   async function clearDepartures(lineId: string, missionId: string, dayType: GameServiceDayType) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
     if (!mission) return false
     mission.departures[departureKey(dayType)] = []
+    markManual(mission)
     await persistLine(line)
     return true
   }
 
   async function copyDepartures(lineId: string, missionId: string, from: GameServiceDayType, to: GameServiceDayType) {
-    assertWritable()
     const line = findLine(lineId)
     if (!line) return false
     const mission = ensureSchedule(line).missions.find(item => item.id === missionId)
     if (!mission) return false
     mission.departures[departureKey(to)] = [...mission.departures[departureKey(from)]]
+    markManual(mission)
     await persistLine(line)
     return true
   }

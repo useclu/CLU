@@ -17,10 +17,10 @@ const emit = defineEmits<{
 
 const labels = ref<GameWorldExportLabelDensity>('AUTO')
 const layout = ref<GameWorldExportLayout>('READABLE')
-const showBasemap = ref(false)
+const showBasemap = ref(true)
 
-// Une carte réelle et un schéma réarrangé ne peuvent pas partager exactement
-// la même géométrie : laisser le choix au joueur sans déformer les rues.
+// Deux rendus : la carte fidèle, ou le plan schématique dans l'esprit des grands
+// plans régionaux (tracés à 45°, centre agrandi, fond simplifié déformé avec le plan).
 const { locale } = useGameI18n()
 const layoutTexts: Record<GameLocale, {
   geographic: string
@@ -28,75 +28,74 @@ const layoutTexts: Record<GameLocale, {
   geographicDescription: string
   schematicDescription: string
   basemapHint: string
-  noBasemapHint: string
+  schematicBasemapHint: string
 }> = {
   fr: {
     geographic: 'Plan géographique · carte fidèle',
-    schematic: 'Plan schématique · recommandé pour un vrai plan de transport',
+    schematic: 'Plan schématique · style plan régional (recommandé)',
     geographicDescription: 'Les distances et le fond de carte restent à la même échelle, sans routes ni quartiers étirés.',
-    schematicDescription: 'Recommandé pour un rendu propre type plan de transport : modes mieux différenciés, stations plus lisibles et aucun fond déformé.',
+    schematicDescription: 'Tracés droits à 45°, correspondances bien visibles et noms placés sans chevauchement. Le centre est agrandi comme sur les grands plans régionaux.',
     basemapHint: 'Routes, eau et villes à la bonne échelle derrière le réseau.',
-    noBasemapHint: 'Désactivé en plan schématique pour privilégier un rendu clair, proche d’un plan de réseau.',
+    schematicBasemapHint: 'Mer, fleuves et forêts en aplats clairs, déformés avec le plan.',
   },
   en: {
     geographic: 'Geographic map · accurate basemap',
-    schematic: 'Schematic map · simplified lines',
+    schematic: 'Schematic map · regional transit map style (recommended)',
     geographicDescription: 'Map details and distances keep their geographic proportions without stretched roads or neighbourhoods.',
-    schematicDescription: 'The network is rearranged for clarity. The basemap is disabled to prevent geographic distortion.',
+    schematicDescription: 'Straight 45° lines, clear interchanges and station names placed without overlaps. The centre is enlarged like on large regional transit maps.',
     basemapHint: 'Roads, water and cities at the correct scale behind the network.',
-    noBasemapHint: 'Unavailable in schematic mode because the map would be distorted.',
+    schematicBasemapHint: 'Sea, rivers and forests as light shapes, distorted along with the map.',
   },
   de: {
     geographic: 'Geografischer Plan · maßstabsgetreue Karte',
-    schematic: 'Schematischer Plan · vereinfachte Linien',
+    schematic: 'Schematischer Plan · Stil eines Regionalnetzplans (empfohlen)',
     geographicDescription: 'Karte und Entfernungen behalten ihre geografischen Proportionen, ohne verzerrte Straßen oder Stadtteile.',
-    schematicDescription: 'Das Netz wird übersichtlich angeordnet. Der Kartenhintergrund wird deaktiviert, um Verzerrungen zu vermeiden.',
+    schematicDescription: 'Gerade Linien im 45°-Raster, gut sichtbare Umstiege und überschneidungsfreie Stationsnamen. Das Zentrum wird wie auf großen Regionalnetzplänen vergrößert.',
     basemapHint: 'Straßen, Wasserflächen und Städte im richtigen Maßstab hinter dem Netz.',
-    noBasemapHint: 'Im schematischen Modus nicht verfügbar, da die Karte verzerrt würde.',
+    schematicBasemapHint: 'Meer, Flüsse und Wälder als helle Flächen, mit dem Plan verzerrt.',
   },
   nl: {
     geographic: 'Geografische kaart · juiste verhoudingen',
-    schematic: 'Schematische kaart · vereenvoudigde lijnen',
+    schematic: 'Schematische kaart · stijl van een regionale netkaart (aanbevolen)',
     geographicDescription: 'De kaart en afstanden behouden hun geografische verhoudingen, zonder uitgerekte wegen of wijken.',
-    schematicDescription: 'Het netwerk wordt voor de leesbaarheid herschikt. De achtergrondkaart wordt uitgeschakeld om vervorming te voorkomen.',
+    schematicDescription: 'Rechte lijnen onder 45°, duidelijke overstappen en stationsnamen zonder overlap. Het centrum wordt vergroot zoals op grote regionale netkaarten.',
     basemapHint: 'Wegen, water en steden op de juiste schaal achter het netwerk.',
-    noBasemapHint: 'Niet beschikbaar in schematische modus: de kaart zou vervormen.',
+    schematicBasemapHint: 'Zee, rivieren en bossen als lichte vlakken, mee vervormd met de kaart.',
   },
   es: {
     geographic: 'Plano geográfico · mapa fiel',
-    schematic: 'Plano esquemático · líneas simplificadas',
+    schematic: 'Plano esquemático · estilo de plano regional (recomendado)',
     geographicDescription: 'El mapa y las distancias conservan sus proporciones sin carreteras ni barrios estirados.',
-    schematicDescription: 'La red se reorganiza para facilitar la lectura. El mapa de fondo se desactiva para evitar deformaciones.',
+    schematicDescription: 'Trazados rectos a 45°, correspondencias bien visibles y nombres sin superposiciones. El centro se amplía como en los grandes planos regionales.',
     basemapHint: 'Carreteras, agua y ciudades a escala correcta detrás de la red.',
-    noBasemapHint: 'No disponible en modo esquemático porque el mapa se deformaría.',
+    schematicBasemapHint: 'Mar, ríos y bosques en tonos claros, deformados con el plano.',
   },
   it: {
     geographic: 'Mappa geografica · sfondo fedele',
-    schematic: 'Mappa schematica · linee semplificate',
+    schematic: 'Mappa schematica · stile mappa regionale (consigliato)',
     geographicDescription: 'Mappa e distanze mantengono le proporzioni geografiche, senza strade o quartieri allungati.',
-    schematicDescription: 'La rete viene riorganizzata per essere leggibile. Lo sfondo viene disattivato per evitare distorsioni.',
+    schematicDescription: 'Linee dritte a 45°, interscambi ben visibili e nomi senza sovrapposizioni. Il centro è ingrandito come sulle grandi mappe regionali.',
     basemapHint: 'Strade, acqua e città in scala corretta dietro la rete.',
-    noBasemapHint: 'Non disponibile in modalità schematica: la mappa risulterebbe deformata.',
+    schematicBasemapHint: 'Mare, fiumi e boschi in tinte chiare, deformati con la mappa.',
   },
   pt: {
     geographic: 'Mapa geográfico · fundo fiel',
-    schematic: 'Mapa esquemático · linhas simplificadas',
+    schematic: 'Mapa esquemático · estilo de mapa regional (recomendado)',
     geographicDescription: 'O mapa e as distâncias mantêm as proporções geográficas, sem estradas ou bairros esticados.',
-    schematicDescription: 'A rede é reorganizada para facilitar a leitura. O mapa de fundo é desativado para evitar distorções.',
+    schematicDescription: 'Traçados retos a 45°, correspondências bem visíveis e nomes sem sobreposição. O centro é ampliado como nos grandes mapas regionais.',
     basemapHint: 'Estradas, água e cidades à escala correta atrás da rede.',
-    noBasemapHint: 'Indisponível no modo esquemático: o mapa ficaria distorcido.',
+    schematicBasemapHint: 'Mar, rios e florestas em tons claros, deformados com o mapa.',
   },
   pl: {
     geographic: 'Mapa geograficzna · wierne tło',
-    schematic: 'Mapa schematyczna · uproszczone linie',
+    schematic: 'Mapa schematyczna · styl regionalnego planu sieci (zalecane)',
     geographicDescription: 'Mapa i odległości zachowują proporcje geograficzne, bez rozciągniętych dróg ani dzielnic.',
-    schematicDescription: 'Sieć jest układana dla lepszej czytelności. Tło mapy zostaje wyłączone, aby uniknąć zniekształceń.',
+    schematicDescription: 'Proste linie pod kątem 45°, czytelne przesiadki i nazwy bez nakładania. Centrum jest powiększone jak na dużych planach regionalnych.',
     basemapHint: 'Drogi, woda i miasta we właściwej skali za siecią.',
-    noBasemapHint: 'Niedostępne w trybie schematycznym: mapa byłaby zniekształcona.',
+    schematicBasemapHint: 'Morze, rzeki i lasy w jasnych kolorach, zniekształcone razem z planem.',
   },
 }
 const layoutCopy = computed(() => layoutTexts[locale.value] ?? layoutTexts.fr)
-watch(layout, current => { showBasemap.value = current === 'GEOGRAPHIC' })
 const showLegend = ref(true)
 const showStats = ref(true)
 const showStationIndex = ref(true)
@@ -108,7 +107,7 @@ function runExport() {
     ...QHD_SIZE,
     labels: labels.value,
     layout: layout.value,
-    showBasemap: layout.value === 'GEOGRAPHIC' && showBasemap.value,
+    showBasemap: showBasemap.value,
     showLegend: showLegend.value,
     showStats: showStats.value,
     showStationIndex: showStationIndex.value,
@@ -131,13 +130,13 @@ function runExport() {
 
       <div class="options-grid">
         <label><span>Résolution</span><div class="fixed-option">QHD · 2560×1975</div></label>
-        <label><span>Noms de stations</span><select v-model="labels"><option value="AUTO">Automatique · sans collisions</option><option value="ALL">Détaillé · sans superposition</option><option value="NONE">Aucun</option></select></label>
+        <label><span>Noms de stations</span><select v-model="labels"><option value="AUTO">Automatique · sans collisions</option><option value="ALL">Tous les noms</option><option value="NONE">Aucun</option></select></label>
         <label><span>Tracé</span><select v-model="layout" aria-label="Type de tracé"><option data-i18n-skip value="GEOGRAPHIC">{{ layoutCopy.geographic }}</option><option data-i18n-skip value="READABLE">{{ layoutCopy.schematic }}</option></select></label>
       </div>
 
       <div class="switches">
-        <label :class="{ 'is-disabled': layout === 'READABLE' }"><input v-model="showBasemap" type="checkbox" :disabled="layout === 'READABLE'"><span><b>Fond cartographique</b><small data-i18n-skip>{{ layout === 'GEOGRAPHIC' ? layoutCopy.basemapHint : layoutCopy.noBasemapHint }}</small></span></label>
-        <label><input v-model="showLegend" type="checkbox"><span><b>Légende du réseau</b><small>Modes présents et nombre de lignes.</small></span></label>
+        <label><input v-model="showBasemap" type="checkbox"><span><b>Fond cartographique</b><small data-i18n-skip>{{ layout === 'GEOGRAPHIC' ? layoutCopy.basemapHint : layoutCopy.schematicBasemapHint }}</small></span></label>
+        <label><input v-model="showLegend" type="checkbox"><span><b>Légende du réseau</b><small>Indices des lignes par mode et symboles du plan.</small></span></label>
         <label><input v-model="showStationIndex" type="checkbox"><span><b>Index des gares et stations</b><small>Liste alphabétique avec repère de grille, comme sur un grand plan imprimé.</small></span></label>
         <label><input v-model="showStats" type="checkbox"><span><b>Statistiques synthétiques</b><small>Lignes, stations, longueur, voyageurs et budget.</small></span></label>
       </div>

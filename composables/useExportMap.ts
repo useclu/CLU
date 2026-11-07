@@ -1,6 +1,7 @@
 import * as htmlToImage from 'html-to-image'
 import { useToast } from 'primevue/usetoast'
 import { useI18n } from 'vue-i18n'
+import { classicSheetCropOptions, measureRightCropWidth } from '~/utils/exportAutoCrop'
 
 export default function useExportMap() {
   const toast = useToast()
@@ -422,26 +423,33 @@ export default function useExportMap() {
       /*
        * Puis seulement commence l'export.
        */
-      const blob =
-        await htmlToImage.toBlob(
-          mapContainer,
-          {
-            pixelRatio: 4,
+      const canvas = await htmlToImage.toCanvas(mapContainer, {
+        pixelRatio: 4,
+        canvasWidth: mapContainer.clientWidth,
+        canvasHeight: mapContainer.clientHeight,
+        filter: element => !element.className?.toString()?.includes('export-hide'),
+      })
 
-            canvasWidth:
-              mapContainer.clientWidth,
+      // Recadrer seulement la marge DROITE après le rendu. Les stations,
+      // correspondances, annotations et tracés ne sont jamais recalculés.
+      const cropOptions = classicSheetCropOptions(mapContainer, canvas.width, canvas.height)
+      const cropWidth = cropOptions
+        ? measureRightCropWidth(canvas, canvas.width, canvas.height, cropOptions)
+        : canvas.width
 
-            canvasHeight:
-              mapContainer.clientHeight,
+      let outputCanvas = canvas
+      if (cropWidth < canvas.width) {
+        outputCanvas = document.createElement('canvas')
+        outputCanvas.width = cropWidth
+        outputCanvas.height = canvas.height
+        const ctx = outputCanvas.getContext('2d')
+        if (!ctx) throw new Error('Failed to create export canvas')
+        ctx.drawImage(canvas, 0, 0)
+      }
 
-            filter: element =>
-              !element.className
-                ?.toString()
-                ?.includes(
-                  'export-hide',
-                ),
-          },
-        )
+      const blob = await new Promise<Blob | null>((resolve) => {
+        outputCanvas.toBlob(resolve, 'image/png')
+      })
 
       if (blob === null) {
         throw new Error(

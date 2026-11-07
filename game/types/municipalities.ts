@@ -48,6 +48,8 @@ export interface GameMunicipalityRequest {
   initialServiceLevel?: GameServiceLevel
   targetServiceLevel?: GameServiceLevel
   initialVehicleCount?: number
+  /** Renfort : charge de la ligne visée au moment de la demande (1 = pleine). */
+  reasonLoadRate?: number
   subsidyAmount: number
   originalSubsidyAmount: number
   /** Mode utilisé pour estimer l'offre initiale. Le versement final est recalculé selon le projet réellement livré. */

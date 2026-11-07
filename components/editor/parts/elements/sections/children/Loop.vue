@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useCssVar } from '@vueuse/core'
 import { computed, inject, ref } from 'vue'
 import { LineContextKey } from '~/utils/symbols'
 
@@ -17,16 +16,19 @@ const {
 }>()
 
 const el = ref()
-const sizeFactor = useCssVar('--base-size', el)
+const sizeFactor = inject(
+  'editorMapBaseSize',
+  computed(() => 2),
+)
 
 const CLEARANCE = 16
-const SIZE = 16 * Number.parseFloat(sizeFactor.value ?? '1')
+const SIZE = computed(() => 16 * sizeFactor.value)
 
 const lineContext = inject<LineContext>(LineContextKey)!
 const color = computed(() => lineContext?.color.value ?? '#000000')
 const lineWidth = computed(() => lineContext.lineThickness.value)
 
-const LEVEL_SPACING = 2.75 * SIZE
+const LEVEL_SPACING = computed(() => 2.75 * SIZE.value)
 
 /*
  * Dans une branche, les deux champs du demi-tour représentent deux
@@ -42,13 +44,13 @@ const LEVEL_SPACING = 2.75 * SIZE
  * les valeurs restent des niveaux absolus de LineSection.
  */
 const embeddedTopDistance = computed(() =>
-  Math.abs(Number(meta.$loop.linksOffsets[0]) || 0) * LEVEL_SPACING,
+  Math.abs(Number(meta.$loop.linksOffsets[0]) || 0) * LEVEL_SPACING.value,
 )
 const embeddedBottomDistance = computed(() =>
-  Math.abs(Number(meta.$loop.linksOffsets[1]) || 0) * LEVEL_SPACING,
+  Math.abs(Number(meta.$loop.linksOffsets[1]) || 0) * LEVEL_SPACING.value,
 )
 
-const strokeHeight = computed(() => SIZE * lineWidth.value)
+const strokeHeight = computed(() => SIZE.value * lineWidth.value)
 
 const height = computed(() => {
   if (embedded) {
@@ -60,7 +62,7 @@ const height = computed(() => {
   return Math.abs(
     meta.$loop.linksOffsets[0]
     - meta.$loop.linksOffsets[1],
-  ) * LEVEL_SPACING + strokeHeight.value
+  ) * LEVEL_SPACING.value + strokeHeight.value
 })
 
 const width = computed(() => (height.value / 2) + lineWidth.value + CLEARANCE)
@@ -119,7 +121,7 @@ const path = computed(() => {
 
 function offsetToY(offset: number) {
   return height.value / 2
-    - (offset - globalOffset.value) * LEVEL_SPACING
+    - (offset - globalOffset.value) * LEVEL_SPACING.value
 }
 </script>
 

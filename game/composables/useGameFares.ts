@@ -27,10 +27,6 @@ import { useMetropoleGame } from './useMetropoleGame'
 export function useGameFares() {
   const game = useMetropoleGame()
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
-
   const level = computed<GameFareLevel>(
     () => game.state.value.save?.data.economy.fareLevel ?? 'STANDARD',
   )
@@ -52,7 +48,6 @@ export function useGameFares() {
   }
 
   async function setManagementMode(nextMode: GameFareManagementMode) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     save.data.economy.fareManagementMode = nextMode === 'CUSTOM'
@@ -62,7 +57,6 @@ export function useGameFares() {
   }
 
   async function setLevel(nextLevel: GameFareLevel) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     save.data.economy.fareLevel = nextLevel
@@ -71,7 +65,6 @@ export function useGameFares() {
   }
 
   async function setUnifiedTicketPrice(price: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || !Number.isFinite(price)) return false
     save.data.economy.customFarePolicy.unifiedTicketPrice = clampFareAmount(
@@ -84,7 +77,6 @@ export function useGameFares() {
   }
 
   async function setTicketPrice(mode: GameTransportMode, price: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || !Number.isFinite(price)) return false
     save.data.economy.customFarePolicy.ticketPrices[mode] = clampFareAmount(
@@ -97,7 +89,6 @@ export function useGameFares() {
   }
 
   async function setLineTicketPrice(lineId: string, price: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || !Number.isFinite(price)) return false
     save.data.economy.customFarePolicy.lineTicketPrices[lineId] = clampFareAmount(
@@ -109,7 +100,6 @@ export function useGameFares() {
   }
 
   async function clearLineTicketPrice(lineId: string) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     delete save.data.economy.customFarePolicy.lineTicketPrices[lineId]
@@ -117,7 +107,6 @@ export function useGameFares() {
   }
 
   async function setWeekdayMultiplier(weekday: number, multiplier: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || !Number.isFinite(multiplier)) return false
     const index = Math.min(6, Math.max(0, Math.floor(weekday)))
@@ -134,7 +123,6 @@ export function useGameFares() {
     enabled: boolean,
     rate?: number,
   ) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const discounts = save.data.economy.customFarePolicy.discounts
@@ -162,7 +150,6 @@ export function useGameFares() {
     refundRate?: number,
     threshold?: number,
   ) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const settings = save.data.economy.customFarePolicy.compensation
@@ -180,7 +167,6 @@ export function useGameFares() {
     kind: keyof GameSubscriptionPricing,
     enabled: boolean,
   ) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     save.data.economy.customFarePolicy.subscriptions[kind].enabled = enabled
@@ -191,7 +177,6 @@ export function useGameFares() {
     kind: keyof GameSubscriptionPricing,
     price: number,
   ) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || !Number.isFinite(price)) return false
     const max = kind === 'day'
@@ -210,7 +195,6 @@ export function useGameFares() {
   }
 
   async function setOutsideTerritoryTicketEnabled(enabled: boolean) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     save.data.economy.customFarePolicy.outsideTerritoryTicketEnabled = enabled
@@ -218,7 +202,6 @@ export function useGameFares() {
   }
 
   async function setOutsideTerritoryTicketPrice(price: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || !Number.isFinite(price)) return false
     save.data.economy.customFarePolicy.outsideTerritoryTicketPrice = clampFareAmount(

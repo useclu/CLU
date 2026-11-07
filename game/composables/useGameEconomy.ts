@@ -5,15 +5,18 @@ import {
   getModeEconomyDefinition,
 } from '../config/economy'
 import {
+  applyCreditCap,
   borrowMoney,
   borrowProjectMoney,
   calculateCreditLimit,
+  GAME_OVERDRAFT_GRACE_DAYS,
   calculateProjectCreditLimit,
   calculatePublicDevelopmentFunding,
   repayDebt,
 } from '../engine/economy'
 import type { GameTransportMode } from '../types/network'
 import { GAME_ECONOMY_PROFILE_MULTIPLIERS } from '../config/freePlay'
+import { CAREER_OVERDRAFT_GRACE_DAYS } from '../config/career'
 import { useMetropoleGame } from './useMetropoleGame'
 import { useGameNetwork } from './useGameNetwork'
 import { useGameTerritory } from './useGameTerritory'
@@ -21,9 +24,6 @@ import { useGameTerritory } from './useGameTerritory'
 export function useGameEconomy() {
   const game = useMetropoleGame()
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
   const network = useGameNetwork()
   const territory = useGameTerritory()
   const economy = computed(() => game.state.value.save?.data.economy ?? null)
@@ -55,29 +55,39 @@ export function useGameEconomy() {
   const totalDebtPenalties = computed(() => economy.value?.totalDebtPenalties ?? 0)
   const creditScore = computed(() => economy.value?.creditScore ?? 100)
   const insolvencyStatus = computed(() => economy.value?.insolvencyStatus ?? 'OK')
+  /** Plafond absolu d'emprunt (contrat de carrière), ou `null`. */
+  const creditCap = computed(() => economy.value?.creditCap ?? null)
   const creditLimit = computed(() => {
     const profile = game.state.value.save?.data.freePlaySettings.economyProfile ?? 'STANDARD'
-    return Math.round(
+    return applyCreditCap({ creditCap: creditCap.value }, Math.round(
       calculateCreditLimit(
         network.lines.value.length,
         totalOperatingRevenue.value,
         totalInvestment.value,
         creditScore.value,
       ) * GAME_ECONOMY_PROFILE_MULTIPLIERS[profile].credit,
-    )
+    ))
   })
   const availableCredit = computed(() => Math.max(0, creditLimit.value - debtPrincipal.value))
   const projectCreditLimit = computed(() => {
     const profile = game.state.value.save?.data.freePlaySettings.economyProfile ?? 'STANDARD'
-    return Math.round(
+    return applyCreditCap({ creditCap: creditCap.value }, Math.round(
       calculateProjectCreditLimit(
         network.lines.value.length,
         totalOperatingRevenue.value,
         totalInvestment.value,
         creditScore.value,
       ) * GAME_ECONOMY_PROFILE_MULTIPLIERS[profile].credit,
-    )
+    ))
   })
+  /** Découvert : jours déjà passés dans le rouge, et jours tolérés avant la faillite. */
+  const negativeBalanceDays = computed(() => Math.max(0, economy.value?.negativeBalanceDays ?? 0))
+  const overdraftGraceDays = computed(() => {
+    const career = game.state.value.save?.data.career
+    return career && !career.freePlay && career.status === 'ACTIVE' ? CAREER_OVERDRAFT_GRACE_DAYS : GAME_OVERDRAFT_GRACE_DAYS
+  })
+  /** Fins de journée encore possibles dans le rouge avant la faillite (au moins 1 si la trésorerie est négative). */
+  const overdraftDaysLeft = computed(() => Math.max(1, overdraftGraceDays.value - negativeBalanceDays.value))
   const projectAvailableCredit = computed(() => Math.max(0, projectCreditLimit.value - debtPrincipal.value))
   const operatingResult = computed(() => totalOperatingRevenue.value - totalOperatingCosts.value)
   const isInDebt = computed(() => balance.value < 0 || debtPrincipal.value > 0)
@@ -106,7 +116,6 @@ export function useGameEconomy() {
   }
 
   async function borrow(amount: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return { ok: false, code: 'INVALID_AMOUNT' as const, message: 'Aucune partie active.' }
     const creditMultiplier = GAME_ECONOMY_PROFILE_MULTIPLIERS[save.data.freePlaySettings.economyProfile].credit
@@ -116,7 +125,6 @@ export function useGameEconomy() {
   }
 
   async function borrowProject(amount: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return { ok: false, code: 'INVALID_AMOUNT' as const, message: 'Aucune partie active.' }
     const creditMultiplier = GAME_ECONOMY_PROFILE_MULTIPLIERS[save.data.freePlaySettings.economyProfile].credit
@@ -126,7 +134,6 @@ export function useGameEconomy() {
   }
 
   async function repay(amount: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const transaction = repayDebt(save.data.economy, amount)
@@ -137,6 +144,10 @@ export function useGameEconomy() {
 
   return {
     economy,
+    creditCap,
+    negativeBalanceDays,
+    overdraftGraceDays,
+    overdraftDaysLeft,
     currentDay,
     balance,
     unlimitedMoney,

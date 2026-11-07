@@ -5,7 +5,7 @@ export type GameHelpCategory =
   | 'FINANCES'
   | 'TERRITOIRE'
   | 'PROGRESSION'
-  | 'DEFIS'
+  | 'CARRIERE'
   | 'SAUVEGARDES'
 
 export interface GameWikiArticle {

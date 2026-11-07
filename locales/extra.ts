@@ -254,6 +254,7 @@ export const frExtra = {
         rer_description: 'Sélectionnez une ligne de RER.',
         train_description: 'Sélectionnez une ligne Transilien.',
         tram_description: 'Sélectionnez une ligne de tramway.',
+        tramtrain_description: 'Sélectionnez une ligne de tram-train.',
         footer_hint: 'Les lignes avec une pastille disposent d’un préréglage complet.',
         close: 'Fermer',
       },

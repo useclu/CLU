@@ -1,0 +1,304 @@
+{
+  "version": "1.0.0",
+  "line": {
+    "mode": "BUS",
+    "index": {
+      "mode": "BUS",
+      "$builtinLineIndex": {
+        "index": "senia-orly"
+      }
+    },
+    "color": "#87D3DF",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 18.5,
+    "topology": [
+      {
+        "id": "e5230685-fa9b-5b98-9bfd-9689a4730922",
+        "$lineSection": {
+          "elements": [
+            {
+              "id": "872a2f17-bcf4-5a08-8961-e49d9c258d91",
+              "$branch": {
+                "elementSpacing": "2.5",
+                "marginLeft": 0,
+                "marginRight": 0,
+                "invertedElements": false,
+                "elements": [
+                  {
+                    "id": "ea290a4f-8b37-5b23-9f28-b7cd3f7e1341",
+                    "$stop": {
+                      "name": "Carrefour de la Résistance",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "5aadad95-a82d-5d68-85cb-798ba31e46fc",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "7e241fb4-4a5c-5f38-8450-abb6c0197b3f",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "393"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "194e0123-179f-583a-98c1-d46d0f8e3063",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "827bb4d8-588e-5f3d-ab17-fc9a54c163c6",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "8109753d-21f0-5fe7-88f1-d9622792ccde",
+                    "$stop": {
+                      "name": "Sénia",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "35a811b5-6d26-53b8-8f81-b0bb796f29c3",
+                    "$stop": {
+                      "name": "Pont de Rungis",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "221fdd7f-4d05-5076-965f-b596483fde95",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "9185e470-2af9-5ea9-9ae8-f28ace8268f2",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "C"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "be1854f1-6bb0-5ce3-8c71-47f9dfe83e1c",
+                          "$modeConnection": {
+                            "mode": "METRO",
+                            "elements": [
+                              {
+                                "id": "1a5157ba-0ba5-5957-8fcc-735293d5ca81",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "METRO",
+                                    "$builtinLineIndex": {
+                                      "index": "14"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "df635391-3b74-5ee9-b922-0d4a91f04f42",
+                    "$stop": {
+                      "name": "Cœur d’Orly",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "f78ea89a-c4f1-5894-b2e3-92c74540d567",
+                    "$stop": {
+                      "name": "Aéroport d’Orly",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "3595de9f-c8d4-5e87-b4d2-42bcce40b3a5",
+                          "$modeConnection": {
+                            "mode": "METRO",
+                            "elements": [
+                              {
+                                "id": "cc6f1f12-6d0c-57b4-863c-930839ca0612",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "METRO",
+                                    "$builtinLineIndex": {
+                                      "index": "14"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "ef50b3d9-1bf4-5678-bed2-edf37c40d7e8",
+                          "$modeConnection": {
+                            "mode": "TRAM",
+                            "elements": [
+                              {
+                                "id": "22fbb88e-a75b-54b4-809f-5fa3184371ca",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAM",
+                                    "$builtinLineIndex": {
+                                      "index": "7"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  }
+                ],
+                "primaryLineVisible": true,
+                "additionalLines": [],
+                "passthroughLineIds": []
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {},
+    "formatStyle": "RATP",
+    "tramStyle": "HORIZONTAL"
+  },
+  "presetBased": true,
+  "customIndices": []
+}

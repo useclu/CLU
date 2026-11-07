@@ -9,6 +9,25 @@ const annotation = defineModel<Annotation>({
   required: true,
 })
 
+type HighlightableAnnotation = Annotation['$annotation'] & {
+  highlight?: boolean
+  highlightColor?: string
+}
+
+const highlight = computed({
+  get: () => (annotation.value.$annotation as HighlightableAnnotation).highlight === true,
+  set: (checked: boolean) => {
+    (annotation.value.$annotation as HighlightableAnnotation).highlight = checked
+  },
+})
+
+const highlightColor = computed({
+  get: () => (annotation.value.$annotation as HighlightableAnnotation).highlightColor ?? '#fff3a0',
+  set: (value: string) => {
+    (annotation.value.$annotation as HighlightableAnnotation).highlightColor = value
+  },
+})
+
 const color = computed({
   get: () =>
     annotation.value.$annotation.color
@@ -154,6 +173,14 @@ const color = computed({
                 </span>
               </span>
             </label>
+            <label class="style-option">
+              <Checkbox v-model="highlight" binary input-id="annotation-highlight" />
+              <span class="style-option-content"><i class="i-tabler-highlight" /><span>Surligner</span></span>
+            </label>
+            <div v-if="highlight" class="annotation-highlight-picker">
+              <label for="annotation-highlight-color">Couleur du surlignage</label>
+              <InputText id="annotation-highlight-color" v-model="highlightColor" aria-label="Couleur du surlignage" />
+            </div>
           </div>
         </div>
       </section>
@@ -659,4 +686,7 @@ const color = computed({
     justify-content: flex-end;
   }
 }
+
+.annotation-highlight-picker { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; font-size: .85rem; }
+.annotation-highlight-picker input { max-width: 9rem; }
 </style>

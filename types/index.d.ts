@@ -13,6 +13,9 @@ declare global {
     | 'TRAIN'
     | 'TRAIN_RER'
     | 'TRAM'
+    | 'TRAM_TRAIN'
+    | 'FUNICULAR'
+    | 'VAL'
     | 'VELO'
 
   type Service =

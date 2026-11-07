@@ -14,9 +14,6 @@ export function useGameObjectives() {
   const game = useMetropoleGame()
   const online = useCluOnline()
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
   const territory = useGameTerritory()
 
   function ensureState() {
@@ -60,7 +57,6 @@ export function useGameObjectives() {
     // Les objectifs dynamiques font partie de l'état autoritaire. Un participant
     // Online les lit depuis le snapshot et ne doit jamais les régénérer localement.
     if (online.sessionActive.value && online.moi.value?.statut === 'accepte' && !online.estAdmin.value) return false
-    assertWritable()
     const save = game.state.value.save
     const objectivesState = ensureState()
     if (!save || !objectivesState || !save.data.freePlaySettings.objectivesEnabled) return false

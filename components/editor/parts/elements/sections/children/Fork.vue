@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useCssVar } from '@vueuse/core'
+import { editorLayoutRect } from '~/utils/editorViewportZoom'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import leftArrow from '~/assets/svg/left-arrow.svg'
 import rightArrow from '~/assets/svg/right-arrow.svg'
@@ -26,15 +26,13 @@ const emit = defineEmits<{
 
 const el = ref()
 
-const baseSizeCss = useCssVar('--base-size', el)
-
-const sizeFactor = computed(() => {
-  const value = Number.parseFloat(baseSizeCss.value ?? '1')
-
-  return Number.isFinite(value) && value > 0
-    ? value
-    : 1
-})
+// Source unique : MapEditor publie la taille du cadre de manière réactive.
+// useCssVar sur cet élément ne détectait pas toujours le changement CSS
+// du parent, créant un désalignement jusqu'au rechargement de la page.
+const sizeFactor = inject(
+  'editorMapBaseSize',
+  computed(() => 2),
+)
 
 const CLEARANCE = 48
 
@@ -1278,6 +1276,18 @@ function runFullForkGeometryRefresh() {
     )
 }
 
+// Le frame CSS et les mesures DOM des branches ne sont pas synchrones.
+// Une variation du cadre recale la fourche sur le rail rendu au frame
+// suivant, sans changer originOffset, linksOffset ni le JSON du projet.
+watch(
+  sizeFactor,
+  async () => {
+    await nextTick()
+    runFullForkGeometryRefresh()
+  },
+  { flush: 'post' },
+)
+
 function removeSortableReleaseListeners() {
   if (
     typeof window === 'undefined'
@@ -1531,11 +1541,7 @@ function findNearestRail(
       )
 
   const forkRect =
-    (
-      forkGeometry
-      ?? (el.value as HTMLElement)
-    )
-      .getBoundingClientRect()
+    editorLayoutRect(forkGeometry ?? (el.value as HTMLElement))
 
   const selector =
     `[data-line-id="${CSS.escape(lineId)}"]`
@@ -1619,7 +1625,7 @@ function findNearestRail(
       .map(candidate => ({
         candidate,
         rect:
-          candidate.getBoundingClientRect(),
+          editorLayoutRect(candidate),
       }))
       .sort(
         (first, second) =>
@@ -1657,7 +1663,7 @@ function findInputRail(
   }
 
   const forkRect =
-    forkGeometry.getBoundingClientRect()
+    editorLayoutRect(forkGeometry)
 
   const selector =
     `[data-line-id="${CSS.escape(lineId)}"]`
@@ -1722,7 +1728,7 @@ function findInputRail(
       .map(candidate => ({
         candidate,
         rect:
-          candidate.getBoundingClientRect(),
+          editorLayoutRect(candidate),
       }))
 
   /*
@@ -1778,7 +1784,7 @@ function railCenterY(
 
   if (rail) {
     const rect =
-      rail.getBoundingClientRect()
+      editorLayoutRect(rail)
 
     return (
       rect.top
@@ -1818,7 +1824,7 @@ function railCenterY(
   }
 
   const primaryRect =
-    primary.getBoundingClientRect()
+    editorLayoutRect(primary)
 
   const pixelsPerEm =
     Math.max(
@@ -1884,7 +1890,7 @@ function updateTargetRailOffset() {
       }
 
       const forkRect =
-        forkGeometry.getBoundingClientRect()
+        editorLayoutRect(forkGeometry)
 
       const naturalForkCenterY =
         forkRect.top
@@ -1942,7 +1948,7 @@ function updateTargetRailOffset() {
           .map(candidate => ({
             candidate,
             rect:
-              candidate.getBoundingClientRect(),
+              editorLayoutRect(candidate),
           }))
           .sort(
             (first, second) =>
@@ -2201,7 +2207,7 @@ function snapForkToTargetRail() {
    * réellement affichée de la Fork et on la colle au rail cible.
    */
   const forkRect =
-    forkGeometry.getBoundingClientRect()
+    editorLayoutRect(forkGeometry)
 
   const currentForkCenterY =
     forkRect.top
@@ -2280,7 +2286,7 @@ function isVisibleObstacle(
   }
 
   const rect =
-    element.getBoundingClientRect()
+    editorLayoutRect(element)
 
   return (
     rect.width > 0
@@ -2320,7 +2326,7 @@ function outputObstacleRects(
   return Array.from(candidates)
     .filter(isVisibleObstacle)
     .map(element =>
-      element.getBoundingClientRect(),
+      editorLayoutRect(element),
     )
 }
 
@@ -2457,14 +2463,10 @@ function updateOutputHorizontalClearance() {
     `[data-line-id="${CSS.escape(targetLineId.value)}"]`
 
   const railRects =
-    slots.map(slot =>
-      slot
-        .querySelector<SVGGElement>(
-          railSelector,
-        )
-        ?.getBoundingClientRect()
-      ?? null,
-    )
+    slots.map((slot) => {
+      const rail = slot.querySelector<SVGGElement>(railSelector)
+      return rail ? editorLayoutRect(rail) : null
+    })
 
   if (
     !railRects[0]
@@ -2656,10 +2658,10 @@ function updateOutputClearance() {
   }
 
   const firstRailRect =
-    firstRail.getBoundingClientRect()
+    editorLayoutRect(firstRail)
 
   const secondRailRect =
-    secondRail.getBoundingClientRect()
+    editorLayoutRect(secondRail)
 
   const firstCenter =
     firstRailRect.top
@@ -2853,10 +2855,10 @@ function emitForkExtent() {
 
   if (externalRoot) {
     const forkRect =
-      forkRoot.getBoundingClientRect()
+      editorLayoutRect(forkRoot)
 
     const parallelRect =
-      externalRoot.getBoundingClientRect()
+      editorLayoutRect(externalRoot)
 
     width =
       Math.max(
@@ -3125,6 +3127,9 @@ onBeforeUnmount(() => {
       sourceGapFrame,
     )
   }
+  if (legacyMergeFrame !== null) {
+    cancelAnimationFrame(legacyMergeFrame)
+  }
 })
 
 function getY(value: number) {
@@ -3360,7 +3365,7 @@ function updatePassThroughRails() {
   }
 
   const svgRect =
-    svg.getBoundingClientRect()
+    editorLayoutRect(svg)
 
   const slots =
     forkOutputSlots()
@@ -3440,7 +3445,7 @@ function updatePassThroughRails() {
       }
 
       const sourceRect =
-        sourceRail.getBoundingClientRect()
+        editorLayoutRect(sourceRail)
 
       const sourceCenterY =
         sourceRect.top
@@ -3458,7 +3463,7 @@ function updatePassThroughRails() {
       }
 
       const destinationRect =
-        destinationRail.getBoundingClientRect()
+        editorLayoutRect(destinationRail)
 
       /*
        * On dessine S de la FIN RÉELLE de son rail d'entrée
@@ -3555,12 +3560,327 @@ function schedulePassThroughRails() {
     )
 }
 
+/*
+ * Jonction horizontale des vraies ParallelBranches (sibling).
+ *
+ * Sur certains anciens RER, le bord de la Fork peut passer SOUS le
+ * début des deux branches parallèles : deux rails d'épaisseur identique
+ * se superposent alors sur 1 à 3 em et forment une « marche » visible.
+ *
+ * Cette correction ne change ni les niveaux ni les offsets sauvegardés :
+ * elle ne décale que le conteneur de sortie dans le flux DOM afin que
+ * son rail commence exactement à la FIN du SVG de la Fork.
+ *
+ * Uniquement pour une Fork RIGHT appairée et pour un chevauchement
+ * mesuré (pas d'effet sur les anciens schémas LEFT ou déjà alignés).
+ */
+let pairedJoinMarginPx = 0
+
+function alignExternalParallelRailStart() {
+  if (
+    typeof window === 'undefined'
+    || !hasExternalParallelBranches.value
+    || meta.$fork.toward !== 'RIGHT'
+    || project.line.mode !== 'RER'
+    // Cas mesuré sur le vrai préréglage RER C uniquement.
+    // Ne pas décaler arbitrairement les fourches des autres lignes.
+    || (
+      project.line.index as {
+        $builtinLineIndex?: { index?: string }
+      }
+    )?.$builtinLineIndex?.index !== 'C'
+    || !el.value
+  ) {
+    return
+  }
+
+  const root = externalParallelBranchesRoot()
+  const svg = (el.value as HTMLElement)
+    .querySelector<SVGSVGElement>('.fork-svg')
+
+  if (!root || !svg) {
+    return
+  }
+
+  const slots = forkOutputSlots()
+  const lineSelector =
+    `[data-line-id="${CSS.escape(targetLineId.value)}"]`
+
+  const railLefts = slots.map(slot => {
+    const rail = slot.querySelector<SVGGElement>(lineSelector)
+    return rail ? editorLayoutRect(rail).left : null
+  }).filter((value): value is number => value !== null)
+
+  if (!railLefts.length) {
+    return
+  }
+
+  const svgRight = editorLayoutRect(svg).right
+  const firstRailLeft = Math.min(...railLefts)
+  const overlap = svgRight - firstRailLeft
+
+  // Le bord ne doit pas bouger si les deux parties se touchent déjà.
+  if (Math.abs(overlap) < 0.75) {
+    return
+  }
+
+  const maxCorrection = Math.min(
+    500,
+    Math.max(0, editorLayoutRect(svg).width),
+  )
+  const corrected = Math.max(
+    0,
+    Math.min(
+      maxCorrection,
+      pairedJoinMarginPx + overlap,
+    ),
+  )
+
+  if (Math.abs(corrected - pairedJoinMarginPx) < 0.75) {
+    return
+  }
+
+  pairedJoinMarginPx = corrected
+  root.style.marginLeft = corrected > 0 ? `${corrected}px` : ''
+}
+
+/*
+ * Ancien préréglage RER C : Fork et ParallelBranches consécutifs mais
+ * SANS forkId/parallelBranchesId. Le moteur des paires récentes ne
+ * peut pas traiter ces sorties : il ne faut SURTOUT PAS les apparier
+ * en réécrivant le modèle (ce serait une migration du projet).
+ *
+ * On recolle uniquement leurs deux rails dans le DOM rendu :
+ *  - X : début des rails de sortie = bout du SVG de la fourche ;
+ *  - Y : centre de chaque rail = bout exact du chemin de la fourche.
+ * Aucun niveau, arrêt ou offset du JSON n'est changé.
+ */
+let legacyJoinMarginPx = 0
+const legacyOutputYOffsetPx: [number, number] = [0, 0]
+
+function alignLegacyRerCParallelOutputs() {
+  if (
+    typeof window === 'undefined'
+    || !el.value
+    || meta.$fork.toward !== 'RIGHT'
+    || project.line.mode !== 'RER'
+    || (
+      project.line.index as {
+        $builtinLineIndex?: { index?: string }
+      }
+    )?.$builtinLineIndex?.index !== 'C'
+  ) {
+    return
+  }
+
+  const forkElement = (el.value as HTMLElement)
+    .closest<HTMLElement>('.section-element')
+  const nextElement = forkElement?.nextElementSibling
+
+  // Une véritable paire appairée est traitée par l'algorithme normal.
+  // Ici, seule la structure HISTORIQUE adjacente est concernée.
+  if (
+    !nextElement?.classList.contains('section-element')
+    || nextElement.getAttribute('data-section-element-kind')
+      !== 'PARALLEL_BRANCHES'
+  ) {
+    return
+  }
+
+  const root = nextElement.querySelector<HTMLElement>(
+    '.parallel-branches',
+  )
+  const svg = (el.value as HTMLElement)
+    .querySelector<SVGSVGElement>('.fork-svg')
+
+  if (!root || !svg) {
+    return
+  }
+
+  const slots = Array.from(
+    root.querySelectorAll<HTMLElement>(
+      ':scope > .child-branch',
+    ),
+  )
+
+  if (slots.length !== 2) {
+    return
+  }
+
+  const lineSelector =
+    `[data-line-id="${CSS.escape(targetLineId.value)}"]`
+  const rails = slots.map(slot =>
+    slot.querySelector<SVGGElement>(lineSelector),
+  )
+
+  if (rails.some(rail => !rail)) {
+    return
+  }
+
+  const forkRect = editorLayoutRect(svg)
+  const firstRailLeft = Math.min(
+    ...rails.map(rail => editorLayoutRect(rail!).left),
+  )
+  const overlap = forkRect.right - firstRailLeft
+
+  // Pas de raccourcissement arbitraire de la fourche : on fait
+  // uniquement coïncider la fin du chemin avec les sorties existantes.
+  const newMargin = Math.max(
+    0,
+    Math.min(
+      forkRect.width,
+      legacyJoinMarginPx + overlap,
+    ),
+  )
+
+  if (Math.abs(newMargin - legacyJoinMarginPx) > 0.75) {
+    legacyJoinMarginPx = newMargin
+    root.style.marginLeft = newMargin > 0
+      ? `${newMargin}px`
+      : ''
+  }
+
+  for (const index of [0, 1] as const) {
+    const rect = editorLayoutRect(rails[index]!)
+    const naturalCenter =
+      rect.top + rect.height / 2 - legacyOutputYOffsetPx[index]
+    const targetCenter =
+      forkRect.top + getY(renderedLinksOffsets.value[index])
+    const newOffset = targetCenter - naturalCenter
+
+    if (
+      Number.isFinite(newOffset)
+      && Math.abs(newOffset - legacyOutputYOffsetPx[index]) > 0.75
+    ) {
+      legacyOutputYOffsetPx[index] = newOffset
+      slots[index]!.style.transform = `translateY(${newOffset}px)`
+    }
+  }
+}
+
+/*
+ * RER C historique : jonction d'une ParallelBranches vers une Fork LEFT.
+ *
+ * Le correctif précédent s'appliquait seulement au sens RIGHT (divergence).
+ * Dans une convergence, les DEUX rails entrants ont parfois des extrémités
+ * horizontales différentes (noms longs / branches parallèles imbriquées).
+ *
+ * On préserve la topologie et les niveaux enregistrés. Le seul effet est une
+ * marge de jonction (layout) et deux segments SVG de liaison de même couleur.
+ * Les segments partent des extrémités des vrais rails DOM ; jamais de la
+ * largeur des libellés. Aucun mode autre que le RER C n'est touché.
+ */
+const legacyMergeMarginPx = ref(0)
+const legacyMergeBridges = ref<PassThroughRail[]>([])
+let legacyMergeFrame: number | null = null
+
+function alignLegacyRerCMergeInputs() {
+  if (
+    typeof window === 'undefined'
+    || !el.value
+    || meta.$fork.toward !== 'LEFT'
+    || project.line.mode !== 'RER'
+    || (
+      project.line.index as {
+        $builtinLineIndex?: { index?: string }
+      }
+    )?.$builtinLineIndex?.index !== 'C'
+    || overlayOffsetPx > 0
+  ) {
+    return
+  }
+
+  const forkElement = (el.value as HTMLElement)
+    .closest<HTMLElement>('.section-element')
+  const previous = forkElement?.previousElementSibling
+  if (
+    !previous?.classList.contains('section-element')
+    || previous.getAttribute('data-section-element-kind')
+      !== 'PARALLEL_BRANCHES'
+  ) {
+    if (legacyMergeMarginPx.value || legacyMergeBridges.value.length) {
+      legacyMergeMarginPx.value = 0
+      legacyMergeBridges.value = []
+    }
+    return
+  }
+
+  const parallel = previous.querySelector<HTMLElement>('.parallel-branches')
+  const svg = (el.value as HTMLElement)
+    .querySelector<SVGSVGElement>('.fork-svg')
+  if (!parallel || !svg) return
+  const branches = Array.from(parallel.children)
+    .filter((node): node is HTMLElement =>
+      node instanceof HTMLElement && node.classList.contains('child-branch'),
+    )
+  if (branches.length !== 2) return
+
+  const lineSelector =
+    `[data-line-id="${CSS.escape(targetLineId.value)}"]`
+  const ends = branches.map((branch) => {
+    // En présence de sous-branches imbriquées, prendre le dernier rail
+    // *réellement visible à droite*, et non le premier descendant DOM.
+    const rails = Array.from(branch.querySelectorAll<SVGGElement>(lineSelector))
+    return rails.map(editorLayoutRect)
+      .filter(rect => rect.width > 0 && rect.height > 0)
+      .sort((a, b) => b.right - a.right)[0] ?? null
+  })
+  if (ends.some(end => !end)) return
+
+  const sourceEnds = ends as [DOMRect, DOMRect]
+  const svgRect = editorLayoutRect(svg)
+  const rightmostEnd = Math.max(sourceEnds[0].right, sourceEnds[1].right)
+  // Préserver quelques pixels de course pour absorber les différences Y
+  // au lieu de superposer deux rails d'épaisseur complète.
+  const transitionPx = Math.max(5, emSize.value * 0.26)
+  const gap = rightmostEnd + transitionPx - svgRect.left
+  const newMargin = Math.max(0, Math.min(svgRect.width, legacyMergeMarginPx.value + gap))
+  if (Math.abs(newMargin - legacyMergeMarginPx.value) > 0.75) {
+    legacyMergeMarginPx.value = newMargin
+    // Mesurer les chemins APRÈS mise en page avec la nouvelle marge.
+    if (legacyMergeFrame !== null) cancelAnimationFrame(legacyMergeFrame)
+    legacyMergeFrame = requestAnimationFrame(() => {
+      legacyMergeFrame = null
+      alignLegacyRerCMergeInputs()
+    })
+    return
+  }
+
+  // Tri visuel : branche haute puis branche basse, quel que soit l'ordre DOM.
+  const sortedEnds = [...sourceEnds]
+    .sort((a, b) => (a.top + a.height / 2) - (b.top + b.height / 2))
+  const sortedOffsets = [...renderedLinksOffsets.value]
+    .sort((a, b) => b - a)
+  const bridges = sortedEnds.map((end, i) => {
+    const x1 = end.right - svgRect.left
+    const y1 = end.top + end.height / 2 - svgRect.top
+    const x2 = 0
+    const y2 = getY(sortedOffsets[i]!)
+    const middle = (x1 + x2) / 2
+    return {
+      id: `legacy-merge-${i}`,
+      path: Math.abs(y1 - y2) < 0.7
+        ? `M ${x1} ${y1} L ${x2} ${y2}`
+        : `M ${x1} ${y1} C ${middle} ${y1}, ${middle} ${y2}, ${x2} ${y2}`,
+      color: color.value,
+    }
+  })
+  if (JSON.stringify(legacyMergeBridges.value) !== JSON.stringify(bridges)) {
+    legacyMergeBridges.value = bridges
+  }
+}
+
 function alignForkOutputSections() {
   if (
     typeof window === 'undefined'
     || !el.value
-    || !outputSections.value
   ) {
+    return
+  }
+
+  if (!outputSections.value) {
+    alignLegacyRerCParallelOutputs()
+    alignLegacyRerCMergeInputs()
     return
   }
 
@@ -3574,7 +3894,10 @@ function alignForkOutputSections() {
   }
 
   const svgRect =
-    forkGeometry.getBoundingClientRect()
+    editorLayoutRect(forkGeometry)
+
+  // Position horizontale stable avant la comparaison verticale.
+  alignExternalParallelRailStart()
 
   const slots =
     forkOutputSlots()
@@ -3604,7 +3927,7 @@ function alignForkOutputSections() {
     }
 
     const railRect =
-      rail.getBoundingClientRect()
+      editorLayoutRect(rail)
 
     /*
      * On enlève le correctif précédent pour retrouver la position
@@ -4097,7 +4420,9 @@ const linkOffsetsArrowRotations = computed(() => {
       marginLeft:
         overlayOffsetPx > 0
           ? `-${overlayOffsetPx}px`
-          : undefined,
+          : legacyMergeMarginPx > 0
+            ? `${legacyMergeMarginPx}px`
+            : undefined,
       marginRight:
         overlayCompensationPx > 0
           ? `${overlayCompensationPx}px`
@@ -4111,6 +4436,15 @@ const linkOffsetsArrowRotations = computed(() => {
       :height="`${maxHeight}px`"
       overflow="visible"
     >
+      <SvgLine
+        v-for="rail in legacyMergeBridges"
+        :key="rail.id"
+        :path="rail.path"
+        :color="rail.color"
+        :line-width="lineWidth"
+        :striped="lineContext.lineStyle.value === 'STRIPED'"
+      />
+
       <SvgLine
         v-for="rail in passThroughRails"
         :key="`pass-through-${rail.id}`"

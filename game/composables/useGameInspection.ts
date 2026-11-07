@@ -20,10 +20,6 @@ import {
 export function useGameInspection() {
   const game = useMetropoleGame()
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
-
   const dailyCostPerController = GAME_CONTROLLER_DAILY_COST
   const maxControllers = GAME_MAX_CONTROLLERS_PER_LINE
 
@@ -43,7 +39,6 @@ export function useGameInspection() {
     lineId: string,
     mode: GameInspectionMode,
   ) {
-    assertWritable()
     const save = game.state.value.save
     const target = line(lineId)
 
@@ -62,7 +57,6 @@ export function useGameInspection() {
     lineId: string,
     count: number,
   ) {
-    assertWritable()
     const save = game.state.value.save
     const target = line(lineId)
 

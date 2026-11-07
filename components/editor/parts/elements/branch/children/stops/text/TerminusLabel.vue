@@ -120,7 +120,7 @@ const isSncfFormat = computed(() =>
  * général RATP / SNCF du projet.
  */
 const isTramMode = computed(() =>
-  line.value.mode === 'TRAM',
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(line.value.mode)),
 )
 
 const tramStyle = computed<TramStyle>(() =>

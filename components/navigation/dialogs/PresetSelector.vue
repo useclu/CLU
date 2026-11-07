@@ -3,7 +3,20 @@ import { storeToRefs } from 'pinia'
 import { useConfirm } from 'primevue/useconfirm'
 import { useI18n } from 'vue-i18n'
 import useVersion from '~/composables/useVersion'
-import { METRO_LINES, RER_LINES, TRAM_LINES, TRANSILIEN_LINES } from '~/data/lines'
+import metroModeIcon from '~/assets/svg/modes/metro.svg'
+import rerModeIcon from '~/assets/svg/modes/rer.svg'
+import transilienModeIcon from '~/assets/svg/modes/train.svg'
+import tramModeIcon from '~/assets/svg/modes/tram.svg'
+import tramTrainModeIcon from '~/assets/svg/modes/tram_train.png'
+import busModeIcon from '~/assets/svg/modes/bus.svg'
+import valModeIcon from '~/assets/svg/modes/val.png'
+import cableModeIcon from '~/assets/svg/modes/cable.svg'
+import funicularModeIcon from '~/assets/svg/services/funicular.svg'
+import cdgValLineIcon from '~/assets/svg/services/cdgval.svg'
+import orlyValLineIcon from '~/assets/svg/services/orlyval.svg'
+
+import busSourceManifest from '~/data/presets/bus/sources.json'
+import { METRO_LINES, RER_LINES, TRAM_LINES, TRANSILIEN_LINES, TRAMTRAIN_LINES, VAL_LINES, CABLE_LINES, FUNICULAR_LINES, BUS_SERVICE_PRESETS, BUS_PROJECT_PRESETS } from '~/data/lines'
 import { getPreset } from '~/data/presets'
 import { useProject } from '~/stores/useProject'
 import {
@@ -12,6 +25,10 @@ import {
   modeToLineThickness,
   modeToTerminusFramePolicy,
 } from '~/utils/properties'
+
+function valLineIcon(index: string) {
+  return index === 'cdgval' ? cdgValLineIcon : orlyValLineIcon
+}
 
 function hasFullPreset(mode: Mode, index: LineIndex) {
   return getPreset(mode, index) !== null
@@ -24,11 +41,42 @@ const { line, version, presetBased } = storeToRefs(useProject())
 const { applicationVersion } = useVersion()
 const confirm = useConfirm()
 const { t } = useI18n()
+// Seul Tram-train reste proposé en plus des modes historiques.
+// Les modes Bus, Câble, VAL et Funiculaire restent disponibles ailleurs,
+// mais n'ont pas encore de plans complets prêts à l'emploi dans cette fenêtre.
+// Les indices historiques restent dans les données pour les projets existants.
+// Dans « Utiliser un préréglage », les lignes 4/11/12/13 appartiennent
+// exclusivement à Tram-train (affichées TT4/TT11/TT12/TT13).
+const tramTrainOnlyIndices = new Set(['4', '11', '12', '13'])
+const tramPresets = TRAM_LINES.filter(
+  item => !tramTrainOnlyIndices.has(item.value.$builtinLineIndex.index),
+)
+// Une seule bibliothèque Bus : ni séparation service/projet, ni fiches textuelles.
+const busPresets = [...BUS_SERVICE_PRESETS, ...BUS_PROJECT_PRESETS]
+
+function busInfo(key: string) {
+  return busSourceManifest.lines.find(row => row.key === key)
+}
+
+// La disponibilité dépend du plan réellement chargeable, pas d'un compteur
+// rédigé dans un manifeste : EVE n'était pas considéré comme complet.
+function busIsAvailable(key: string) {
+  return getPreset('BUS', {
+    mode: 'BUS',
+    $builtinLineIndex: { index: key },
+  }) !== null
+}
 
 function loadFullPreset(preset: Project) {
+  const isBlankBusTemplate = preset.line.mode === 'BUS'
+    && !!preset.line.index
+    && ('$builtinLineIndex' in preset.line.index)
+    && busInfo(preset.line.index.$builtinLineIndex.index)?.status === 'unverified'
   confirm.require({
-    header: t('ui.dialogs.use_full_preset.header'),
-    message: t('ui.dialogs.use_full_preset.message'),
+    header: isBlankBusTemplate ? 'Créer un plan Bus à compléter' : t('ui.dialogs.use_full_preset.header'),
+    message: isBlankBusTemplate
+      ? 'Aucun tracé officiel complet n’est publié pour ce projet. Charger un plan vierge avec son indice, sans inventer de stations ni de correspondances ?'
+      : t('ui.dialogs.use_full_preset.message'),
     acceptProps: {
       label: t('ui.dialogs.use_full_preset.accept'),
       severity: 'warn',
@@ -39,7 +87,7 @@ function loadFullPreset(preset: Project) {
       text: true,
     },
     accept: () => {
-      presetBased.value = true
+      presetBased.value = !isBlankBusTemplate
       version.value = applicationVersion
       line.value.mode = preset.line.mode
       line.value.index = preset.line.index
@@ -50,7 +98,20 @@ function loadFullPreset(preset: Project) {
       line.value.fullyAccessible = preset.line.fullyAccessible
       line.value.mapSize = preset.line.mapSize
       line.value.topology = preset.line.topology
+      // Les quatre plans locaux doivent garder leurs propriétés exportées
+      // (style, annotations, noms des terminus, etc.), pas seulement la couleur.
+      if (isBlankBusTemplate || ['VAL', 'CABLE', 'FUNICULAR'].includes(preset.line.mode)
+        || (preset.line.mode === 'TRAIN' && '$builtinLineIndex' in preset.line.index
+          && ['H', 'J', 'S'].includes(preset.line.index.$builtinLineIndex.index))) {
+        Object.assign(line.value, structuredClone(preset.line))
+      }
       visible.value = false
+      // Signal uniquement après confirmation de remplacement du plan.
+      // L'éditeur remet alors la vue au début de la nouvelle feuille,
+      // sans modifier sa géométrie ni son niveau de zoom.
+      if (import.meta.client) {
+        window.dispatchEvent(new Event('clu-editor:preset-loaded'))
+      }
     },
   })
 }
@@ -118,7 +179,7 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
         <div class="mode-card-header">
           <div class="mode-card-heading">
             <div class="mode-icon">
-              <i class="i-tabler-train" />
+              <img :src="metroModeIcon" alt="" class="mode-icon-image mode-icon-image-svg" />
             </div>
 
             <div>
@@ -166,7 +227,7 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
         <div class="mode-card-header">
           <div class="mode-card-heading">
             <div class="mode-icon">
-              <i class="i-tabler-letter-r" />
+              <img :src="rerModeIcon" alt="" class="mode-icon-image mode-icon-image-svg" />
             </div>
 
             <div>
@@ -214,7 +275,7 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
         <div class="mode-card-header">
           <div class="mode-card-heading">
             <div class="mode-icon">
-              <i class="i-tabler-train" />
+              <img :src="transilienModeIcon" alt="" class="mode-icon-image mode-icon-image-svg" />
             </div>
 
             <div>
@@ -262,7 +323,7 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
         <div class="mode-card-header">
           <div class="mode-card-heading">
             <div class="mode-icon">
-              <i class="i-tabler-train" />
+              <img :src="tramModeIcon" alt="" class="mode-icon-image mode-icon-image-svg" />
             </div>
 
             <div>
@@ -277,13 +338,13 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
           </div>
 
           <div class="mode-count">
-            {{ TRAM_LINES.length }}
+            {{ tramPresets.length }}
           </div>
         </div>
 
         <div class="btn-group">
           <Button
-            v-for="tram in TRAM_LINES"
+            v-for="tram in tramPresets"
             :key="tram.label"
             text
             severity="secondary"
@@ -298,6 +359,193 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
 
               <span
                 v-if="hasFullPreset('TRAM', tram.value)"
+                class="preset-badge"
+                :title="$t('ui.dialogs.use_preset.full_available')"
+              />
+            </div>
+          </Button>
+        </div>
+      </section>
+
+      <section class="mode-card">
+        <div class="mode-card-header">
+          <div class="mode-card-heading">
+            <div class="mode-icon">
+              <img :src="tramTrainModeIcon" alt="" class="mode-icon-image" />
+            </div>
+
+            <div>
+              <div class="mode-name">
+                {{ $t('data.mode.tram_train') }}
+              </div>
+
+              <div class="mode-description">
+                {{ $t('ui.dialogs.use_preset.tramtrain_description') }}
+              </div>
+            </div>
+          </div>
+
+          <div class="mode-count">
+            {{ TRAMTRAIN_LINES.length }}
+          </div>
+        </div>
+
+        <div class="btn-group">
+          <Button
+            v-for="tramtrain in TRAMTRAIN_LINES"
+            :key="tramtrain.label"
+            text
+            severity="secondary"
+            class="preset-button"
+            @click="loadPreset('TRAM_TRAIN', tramtrain.value, tramtrain.color)"
+          >
+            <div class="preset-index">
+              <LineIndex
+                mode="TRAM_TRAIN"
+                :index="tramtrain.value"
+              />
+
+              <span
+                v-if="hasFullPreset('TRAM_TRAIN', tramtrain.value)"
+                class="preset-badge"
+                :title="$t('ui.dialogs.use_preset.full_available')"
+              />
+            </div>
+          </Button>
+        </div>
+      </section>
+
+      <!-- Ces trois rubriques chargent les JSON préparés localement.
+           Les boutons restent inactifs tant que les fichiers ne sont pas fournis. -->
+      <section class="mode-card">
+        <div class="mode-card-header">
+          <div class="mode-card-heading">
+            <div class="mode-icon">
+              <img :src="valModeIcon" alt="" class="mode-icon-image" />
+            </div>
+            <div>
+              <div class="mode-name">VAL</div>
+              <div class="mode-description">Sélectionnez une ligne de VAL.</div>
+            </div>
+          </div>
+          <div class="mode-count">{{ VAL_LINES.length }}</div>
+        </div>
+        <div class="btn-group">
+          <Button
+            v-for="val in VAL_LINES"
+            :key="val.label"
+            text
+            severity="secondary"
+            class="preset-button"
+            :disabled="!hasFullPreset('VAL', val.value)"
+            :title="val.label"
+            @click="loadPreset('VAL', val.value, val.color)"
+          >
+            <div class="preset-index">
+              <img :src="valLineIcon(val.value.$builtinLineIndex.index)" :alt="val.label" class="special-line-icon" />
+              <span v-if="hasFullPreset('VAL', val.value)" class="preset-badge" :title="$t('ui.dialogs.use_preset.full_available')" />
+            </div>
+          </Button>
+        </div>
+      </section>
+
+      <section class="mode-card">
+        <div class="mode-card-header">
+          <div class="mode-card-heading">
+            <div class="mode-icon">
+              <img :src="cableModeIcon" alt="" class="mode-icon-image mode-icon-image-svg" />
+            </div>
+            <div>
+              <div class="mode-name">Téléphérique</div>
+              <div class="mode-description">Sélectionnez une ligne de téléphérique.</div>
+            </div>
+          </div>
+          <div class="mode-count">{{ CABLE_LINES.length }}</div>
+        </div>
+        <div class="btn-group">
+          <Button
+            v-for="cable in CABLE_LINES"
+            :key="cable.label"
+            text
+            severity="secondary"
+            class="preset-button"
+            :disabled="!hasFullPreset('CABLE', cable.value)"
+            :title="cable.label"
+            @click="loadPreset('CABLE', cable.value, cable.color)"
+          >
+            <div class="preset-index">
+              <LineIndex mode="CABLE" :index="cable.value" />
+              <span v-if="hasFullPreset('CABLE', cable.value)" class="preset-badge" :title="$t('ui.dialogs.use_preset.full_available')" />
+            </div>
+          </Button>
+        </div>
+      </section>
+
+      <section class="mode-card">
+        <div class="mode-card-header">
+          <div class="mode-card-heading">
+            <div class="mode-icon">
+              <img :src="funicularModeIcon" alt="" class="mode-icon-image" />
+            </div>
+            <div>
+              <div class="mode-name">Funiculaire</div>
+              <div class="mode-description">Sélectionnez une ligne de funiculaire.</div>
+            </div>
+          </div>
+          <div class="mode-count">{{ FUNICULAR_LINES.length }}</div>
+        </div>
+        <div class="btn-group">
+          <Button
+            v-for="funicular in FUNICULAR_LINES"
+            :key="funicular.label"
+            text
+            severity="secondary"
+            class="preset-button"
+            :disabled="!hasFullPreset('FUNICULAR', funicular.value)"
+            :title="funicular.label"
+            @click="loadPreset('FUNICULAR', funicular.value, funicular.color)"
+          >
+            <div class="preset-index">
+              <img :src="funicularModeIcon" :alt="funicular.label" class="special-line-icon" />
+              <span v-if="hasFullPreset('FUNICULAR', funicular.value)" class="preset-badge" :title="$t('ui.dialogs.use_preset.full_available')" />
+            </div>
+          </Button>
+        </div>
+      </section>
+
+      <section class="mode-card">
+        <div class="mode-card-header">
+          <div class="mode-card-heading">
+            <div class="mode-icon">
+              <img :src="busModeIcon" alt="" class="mode-icon-image mode-icon-image-svg" />
+            </div>
+            <div>
+              <div class="mode-name">Bus</div>
+              <div class="mode-description">Sélectionnez une ligne de bus.</div>
+            </div>
+          </div>
+          <div class="mode-count">{{ busPresets.length }}</div>
+        </div>
+
+        <!-- La grille est la même que Métro/RER/Tramway : un seul indice
+             compact, sa pastille si un vrai fichier CLU existe. -->
+        <div class="btn-group bus-index-grid">
+          <Button
+            v-for="bus in busPresets"
+            :key="bus.value.$builtinLineIndex.index"
+            text
+            severity="secondary"
+            class="preset-button"
+            :disabled="!busIsAvailable(bus.value.$builtinLineIndex.index)"
+            :title="busInfo(bus.value.$builtinLineIndex.index)?.status === 'unverified'
+              ? `${bus.label} — canevas vierge, itinéraire à compléter (non officiel)`
+              : (busInfo(bus.value.$builtinLineIndex.index)?.comment ?? bus.label)"
+            @click="loadPreset('BUS', bus.value, bus.color)"
+          >
+            <div class="preset-index bus-preset-index">
+              <LineIndex mode="BUS" :index="bus.value" />
+              <span
+                v-if="busIsAvailable(bus.value.$builtinLineIndex.index) && busInfo(bus.value.$builtinLineIndex.index)?.status !== 'unverified'"
                 class="preset-badge"
                 :title="$t('ui.dialogs.use_preset.full_available')"
               />
@@ -473,6 +721,25 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
   font-size: 1rem;
 }
 
+.mode-icon-image {
+  display: block;
+  width: 1.55rem;
+  height: 1.55rem;
+  object-fit: contain;
+}
+
+.special-line-icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+}
+
+.mode-icon-image-svg {
+  // Les SVG d'origine sont noirs : conserver la couleur d'icône du menu.
+  filter: invert(61%) sepia(48%) saturate(724%) hue-rotate(107deg) brightness(96%) contrast(92%);
+}
+
 .mode-name {
   font-size: .9rem;
   font-weight: 700;
@@ -604,5 +871,14 @@ function loadPreset(_mode: Mode, _index: LineIndex, _color?: string) {
   .preset-index {
     font-size: 2.5rem;
   }
+}
+</style>
+<style scoped>
+/* Les pictogrammes Bus (rapport 32:14) occupent moins de place que les
+   rectangles tramway. La pastille reprend exactement celle des autres modes. */
+.bus-preset-index { font-size: 1.9rem; }
+.bus-index-grid :deep(.bus-label) { max-width: 7.3rem; overflow: hidden; }
+@media (max-width: 520px) {
+  .bus-preset-index { font-size: 1.55rem; }
 }
 </style>

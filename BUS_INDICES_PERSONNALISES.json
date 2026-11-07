@@ -1,0 +1,233 @@
+[
+  {
+    "id": "a39eba1d-9d61-5586-9388-b44c512c89f4",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "TVM",
+    "suffix": "",
+    "color": "#006DB8",
+    "image": null,
+    "label": "TVM"
+  },
+  {
+    "id": "28f74ea7-a5ff-58d5-9197-86ccd3e4127e",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "393",
+    "suffix": "",
+    "color": "#87D3DF",
+    "image": null,
+    "label": "Ligne 393"
+  },
+  {
+    "id": "cdd211c8-0adb-5779-bf4c-5e8cc510c2fe",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "T Zen 1",
+    "suffix": "",
+    "color": "#CEC92A",
+    "image": null,
+    "label": "T Zen 1"
+  },
+  {
+    "id": "7fbb7608-64dc-5955-9bc3-eee116f48260",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "T Zen 4",
+    "suffix": "",
+    "color": "#CEC92A",
+    "image": null,
+    "label": "T Zen 4"
+  },
+  {
+    "id": "d36fe2c6-5273-535c-a917-ad4c8a017959",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "1620",
+    "suffix": "",
+    "color": "#3277AD",
+    "image": null,
+    "label": "Ligne 1620"
+  },
+  {
+    "id": "1770041e-8bef-5d4d-889f-45874088a603",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "3702",
+    "suffix": "",
+    "color": "#45895B",
+    "image": null,
+    "label": "Ligne 3702"
+  },
+  {
+    "id": "944546fb-60e4-57f4-adec-1aa2766e2f82",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "9111",
+    "suffix": "",
+    "color": "#276CC3",
+    "image": null,
+    "label": "Express 9111 (ex-91.06)"
+  },
+  {
+    "id": "8939fc3a-c3cb-54f1-ba43-636b7c048f0f",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "ORLYBUS",
+    "suffix": "",
+    "color": "#E94F35",
+    "image": null,
+    "label": "Orlybus — historique"
+  },
+  {
+    "id": "91ed291d-3a21-5cb6-891b-12364b9de64a",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "9517",
+    "suffix": "",
+    "color": "#276CC3",
+    "image": null,
+    "label": "Express 9517 (ex-Roissybus)"
+  },
+  {
+    "id": "4810a546-292d-59f5-b37f-6bda0e51f7f9",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "T Zen 2",
+    "suffix": "",
+    "color": "#CEC92A",
+    "image": null,
+    "label": "T Zen 2"
+  },
+  {
+    "id": "4eb6c729-a6a1-504c-882a-c557332f5ede",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "T Zen 3",
+    "suffix": "",
+    "color": "#CEC92A",
+    "image": null,
+    "label": "T Zen 3"
+  },
+  {
+    "id": "6be15950-b289-526b-817d-414623a07c97",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "T Zen 5",
+    "suffix": "",
+    "color": "#CEC92A",
+    "image": null,
+    "label": "T Zen 5"
+  },
+  {
+    "id": "aa3218de-3ba9-55c4-98c1-9a1cf19fc070",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "BDM",
+    "suffix": "",
+    "color": "#54A6BC",
+    "image": null,
+    "label": "Bus Bords de Marne"
+  },
+  {
+    "id": "95f0e0e0-7102-5a7a-91f9-da008c5a8c8d",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "BES",
+    "suffix": "",
+    "color": "#3277AD",
+    "image": null,
+    "label": "Bus entre Seine"
+  },
+  {
+    "id": "e41a0d86-6015-55ef-a383-3827001d9f5c",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "EVE",
+    "suffix": "",
+    "color": "#2B9CB4",
+    "image": null,
+    "label": "Bus EVE"
+  },
+  {
+    "id": "c47471fc-1ef0-54be-b303-7ebb91d82dec",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "ALT",
+    "suffix": "",
+    "color": "#87D3DF",
+    "image": null,
+    "label": "Altival — voies bus"
+  },
+  {
+    "id": "958f4c38-4831-535c-83b3-5d5bd1716ab1",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "393+",
+    "suffix": "",
+    "color": "#87D3DF",
+    "image": null,
+    "label": "Bus Sénia - Orly (393)"
+  },
+  {
+    "id": "52923125-cb6e-59aa-8c85-7e89945f85b4",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "EST",
+    "suffix": "",
+    "color": "#77859B",
+    "image": null,
+    "label": "Est-Éclair"
+  },
+  {
+    "id": "0ec44d02-2d23-583a-a2a0-942545a8d5ba",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "LACS",
+    "suffix": "",
+    "color": "#77859B",
+    "image": null,
+    "label": "Bus des Lacs"
+  },
+  {
+    "id": "30abc649-649f-522f-bdfe-5bc6d62a0518",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "MANTOIS",
+    "suffix": "",
+    "color": "#77859B",
+    "image": null,
+    "label": "Bus en site propre du Mantois"
+  },
+  {
+    "id": "db50aaec-1b87-5458-af9a-c9add3c3bfdb",
+    "mode": "BUS",
+    "shape": "RECTANGLE",
+    "prefix": "",
+    "index": "MASSY",
+    "suffix": "",
+    "color": "#77859B",
+    "image": null,
+    "label": "TCSP Massy - Les Champarts"
+  }
+]

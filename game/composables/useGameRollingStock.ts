@@ -60,10 +60,6 @@ export function useGameRollingStock() {
   function upgradeLockKey(lineId: string, key: GameRollingStockUpgradeKey) { return `${lineId}:${key}` }
   function isUpgradePending(lineId: string, key: GameRollingStockUpgradeKey) { return Boolean(upgradeLocks.value[upgradeLockKey(lineId, key)]) }
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
-
   function createId(prefix: string) {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
@@ -181,7 +177,6 @@ export function useGameRollingStock() {
   }
 
   async function purchaseForLine(lineId: string, count = 1) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -202,7 +197,6 @@ export function useGameRollingStock() {
 
 
   async function setFleetSize(lineId: string, targetCount: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -235,7 +229,6 @@ export function useGameRollingStock() {
   }
 
   async function purchaseMissingForService(lineId: string) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -246,7 +239,6 @@ export function useGameRollingStock() {
   }
 
   async function removeFromLine(lineId: string, count = 1) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -269,7 +261,6 @@ export function useGameRollingStock() {
   }
 
   async function replaceModel(lineId: string, modelId: string) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -298,7 +289,6 @@ export function useGameRollingStock() {
   }
 
   async function transferVehicles(fromLineId: string, toLineId: string, count: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || fromLineId === toLineId) return false
     const from = save.data.network.lines.find(line => line.id === fromLineId)
@@ -318,7 +308,6 @@ export function useGameRollingStock() {
   }
 
   async function createDepot(input: { name: string; mode: GameTransportMode; longitude: number; latitude: number; capacity: number }) {
-    assertWritable()
     const save = game.state.value.save
     if (!save || !Number.isFinite(input.longitude) || !Number.isFinite(input.latitude)) return null
     const capacity = Math.min(500, Math.max(1, Math.floor(Number.isFinite(input.capacity) ? input.capacity : 1)))
@@ -343,7 +332,6 @@ export function useGameRollingStock() {
   }
 
   async function expandDepot(depotId: string, addedCapacity: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const depot = save.data.network.depots?.find(item => item.id === depotId)
@@ -360,7 +348,6 @@ export function useGameRollingStock() {
   }
 
   async function assignLineToDepot(lineId: string, depotId?: string | null) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -381,7 +368,6 @@ export function useGameRollingStock() {
   }
 
   async function autoAssignNearestDepot(lineId: string) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -396,7 +382,6 @@ export function useGameRollingStock() {
   }
 
   async function deleteDepot(depotId: string) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     if (save.data.network.lines.some(line => line.depotId === depotId)) return false
@@ -416,7 +401,6 @@ export function useGameRollingStock() {
   }
 
   async function upgrade(lineId: string, key: GameRollingStockUpgradeKey) {
-    assertWritable()
     const lockKey = upgradeLockKey(lineId, key)
     if (upgradeLocks.value[lockKey]) return false
     upgradeLocks.value = { ...upgradeLocks.value, [lockKey]: true }
@@ -456,7 +440,6 @@ export function useGameRollingStock() {
     lineId: string,
     targets: Partial<GameRollingStockUpgrades>,
   ): Promise<{ ok: true } | { ok: false; key?: GameRollingStockUpgradeKey }> {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return { ok: false }
     const line = save.data.network.lines.find(item => item.id === lineId)
@@ -527,25 +510,33 @@ export function useGameRollingStock() {
   }
 
   async function setRegulationMode(lineId: string, mode: GameRegulationMode) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
     if (!line) return false
     line.regulationMode = mode
     if (mode === 'AUTO') line.manualBoostVehicles = 0
+    syncPccLevel(save, lineId, mode)
     line.updatedAt = new Date().toISOString()
     await game.persistCurrentGame()
     return true
   }
 
+  /** Le niveau du PCC suit la régulation choisie dans Réseau, sans perdre un niveau « Avancé ». */
+  function syncPccLevel(save: NonNullable<typeof game.state.value.save>, lineId: string, mode: GameRegulationMode) {
+    const levels = save.data.operations?.pccControlLevels
+    if (!levels) return
+    if (mode === 'AUTO') levels[lineId] = 'AUTO'
+    else if (!levels[lineId] || levels[lineId] === 'AUTO') levels[lineId] = 'SIMPLE'
+  }
+
   async function setManualBoost(lineId: string, count: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const line = save.data.network.lines.find(item => item.id === lineId)
     if (!line) return false
     line.regulationMode = 'MANUAL'
+    syncPccLevel(save, lineId, 'MANUAL')
     line.manualBoostVehicles = Math.min(
       reserveVehicles(line),
       Math.max(0, Math.floor(count)),

@@ -178,6 +178,12 @@ export interface GameLineDailySimulation {
   stations?: GameStationDailySimulation[]
   /** Phase 17 : pression voyageurs par tronçon réellement emprunté. */
   segments?: GameSegmentDailySimulation[]
+  /** Lot 3 — voies et quais (RER, trains). */
+  trackPeakTph?: number
+  trackLoadRatio?: number
+  trackBottleneckName?: string | null
+  trackDelayMinutes?: number
+  trackServiceFactor?: number
   bottleneckSegmentName?: string | null
   bottleneckSegmentLoadRate?: number
   infrastructureCapacityMultiplier?: number

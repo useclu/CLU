@@ -1,0 +1,824 @@
+{
+  "version": "1.0.0",
+  "line": {
+    "mode": "BUS",
+    "index": {
+      "mode": "BUS",
+      "$builtinLineIndex": {
+        "index": "393"
+      }
+    },
+    "color": "#87D3DF",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 38.0,
+    "topology": [
+      {
+        "id": "4db49bfa-fd2b-5752-a807-fabdfbd1e166",
+        "$lineSection": {
+          "elements": [
+            {
+              "id": "a51d91c2-e7c6-560a-95ec-c6a2b0f35157",
+              "$branch": {
+                "elementSpacing": "2.5",
+                "marginLeft": 0,
+                "marginRight": 0,
+                "invertedElements": false,
+                "elements": [
+                  {
+                    "id": "504be0ed-5799-5fa7-b569-33ad49f4ee3b",
+                    "$stop": {
+                      "name": "Carrefour de la Résistance",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "1d494eb9-1257-5c37-a10d-38e3c5d722b6",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "a76f1d37-8cdb-5720-9271-ab72275dbcf8",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "a4e03445-53cd-51f0-adc6-e9fc2c2e4c95",
+                    "$stop": {
+                      "name": "Victor Basch",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "e72caf11-d34b-5c7f-ab6d-854aea406314",
+                    "$stop": {
+                      "name": "Georges Halgoult",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "aa5ca0d9-b288-5eb5-9748-280c87c26569",
+                    "$stop": {
+                      "name": "René Panhard",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "b1c77e0f-31c6-5610-baeb-d88dd7767292",
+                    "$stop": {
+                      "name": "Rouget de Lisle",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "7b767ba9-31ec-56a3-8e07-cf004a8487ec",
+                          "$modeConnection": {
+                            "mode": "TRAM",
+                            "elements": [
+                              {
+                                "id": "941be793-e38f-58cf-8f7d-9cd5963fada8",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "TRAM",
+                                    "$builtinLineIndex": {
+                                      "index": "9"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "2fcb4a07-6b91-5565-8bfb-0c53b57c76bb",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "8750d72e-62cd-50c9-bb99-31c172d24ce3",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "365c8d6c-ef36-5422-ab13-d093020db490",
+                    "$stop": {
+                      "name": "Choisy-le-Roi RER",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "fee48b24-7332-5a7e-a1ea-625be823f7b6",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "a20f206a-3788-5cad-936a-486d9216a35d",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "C"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "820686be-33fb-588b-8e4a-ac8d04070947",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "598c0e24-8924-58d0-a735-03d14e47d91f",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "a38f4eac-68ec-5359-a61e-af29a586dfe1",
+                    "$stop": {
+                      "name": "Pasteur",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "caacc990-95f2-58a5-a92d-f422a308a051",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "24cc07e6-6116-57dc-8412-6c8c9c2fbf0f",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "dca282ca-e1f2-5e9f-a3ec-b422cae82915",
+                    "$stop": {
+                      "name": "Marcelin Berthelot",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "455fefd3-8632-5cc1-b6bb-b3d98cd9978f",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "bc8c628d-04fd-5f0c-99d0-a8d9c185e09a",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "2ef76d3b-deba-577d-b297-064cf8129422",
+                    "$stop": {
+                      "name": "Parc Interdépartemental des Sports",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "ee5ae579-7821-5467-bc0e-576575e3c2f1",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "cecd3805-7c17-5be3-be40-498390307824",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "e7fcd9d8-4db4-5d89-ab14-ed672dabe0ed",
+                    "$stop": {
+                      "name": "Pompadour",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "e0ee5245-bc0e-5234-bbeb-ae41f0af40e1",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "a1603a0e-e431-5dfe-9bc9-d10ba6e6b257",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "D"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "623219d2-d706-5a9d-9607-0d21c9b5a34e",
+                          "$modeConnection": {
+                            "mode": "BUS",
+                            "elements": [
+                              {
+                                "id": "7a3493c0-ea75-5dd7-8aa5-9509b4e69ae0",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "BUS",
+                                    "$builtinLineIndex": {
+                                      "index": "tvm"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "f2110e2f-a31b-562f-8027-74abbc7ab565",
+                    "$stop": {
+                      "name": "Basse Quinte",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "e360e1d1-43f0-548e-88a8-e8f48a92349c",
+                    "$stop": {
+                      "name": "Val Pompadour",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "ebd36d98-500d-54bd-bf2b-114a6496b0cc",
+                    "$stop": {
+                      "name": "Faculté des Sports",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "22a4b65f-90a7-50d5-810b-2bdad9d62565",
+                    "$stop": {
+                      "name": "Pointe du Lac",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [
+                        {
+                          "id": "45d3037a-5931-55bd-9904-f8c71a661e7b",
+                          "$modeConnection": {
+                            "mode": "METRO",
+                            "elements": [
+                              {
+                                "id": "d7532222-b1ff-5834-9062-bd7e89b0a7d0",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "METRO",
+                                    "$builtinLineIndex": {
+                                      "index": "8"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        },
+                        {
+                          "id": "cf51bb22-493f-50d9-9d49-5455836b3747",
+                          "$modeConnection": {
+                            "mode": "CABLE",
+                            "elements": [
+                              {
+                                "id": "90a4d76f-a7c6-5d0c-8e22-11404324b982",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "CABLE",
+                                    "$builtinLineIndex": {
+                                      "index": "1"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "7f7d65fd-cf53-56d5-9de5-1cc307508cdc",
+                    "$stop": {
+                      "name": "Europarc",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "0fee8885-c4d6-5e29-865e-e200be521784",
+                    "$stop": {
+                      "name": "Stade de Bonneuil",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "277fec3a-877e-5f9c-8aea-f8996aefadec",
+                    "$stop": {
+                      "name": "Messidor - Libertés",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "7b407bf1-5651-591e-a8f3-81a49fd70593",
+                    "$stop": {
+                      "name": "Rhin et Danube",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "b63b1e9e-dd96-51f7-ad9d-0d02eceec1aa",
+                    "$stop": {
+                      "name": "Petits Carreaux",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": false,
+                      "connections": [],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  },
+                  {
+                    "id": "41910250-bc90-5902-ab16-dc942ffdff14",
+                    "$stop": {
+                      "name": "Gare de Sucy - Bonneuil",
+                      "placeName": "",
+                      "subtitle": "",
+                      "accessible": "undefined",
+                      "reverse": false,
+                      "interestPoint": false,
+                      "preventSubtitleOverlapping": true,
+                      "closed": false,
+                      "terminus": true,
+                      "connections": [
+                        {
+                          "id": "68c63135-eca7-56e7-9432-ccb6ad630a11",
+                          "$modeConnection": {
+                            "mode": "RER",
+                            "elements": [
+                              {
+                                "id": "c5fd8639-d803-5ff2-ba79-76dba178b066",
+                                "$modeConnectionElement": {
+                                  "lineIndex": {
+                                    "mode": "RER",
+                                    "$builtinLineIndex": {
+                                      "index": "A"
+                                    }
+                                  },
+                                  "walk": false,
+                                  "ornament": null
+                                }
+                              }
+                            ],
+                            "walk": false
+                          }
+                        }
+                      ],
+                      "nameStyle": {
+                        "bold": false,
+                        "italic": false,
+                        "underline": false,
+                        "color": null,
+                        "image": null,
+                        "imageSize": 1,
+                        "images": []
+                      }
+                    }
+                  }
+                ],
+                "primaryLineVisible": true,
+                "additionalLines": [],
+                "passthroughLineIds": []
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {},
+    "formatStyle": "RATP",
+    "tramStyle": "HORIZONTAL"
+  },
+  "presetBased": true,
+  "customIndices": []
+}

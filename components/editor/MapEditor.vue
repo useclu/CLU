@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { useEventBus, useWindowSize } from '@vueuse/core'
+import { useEventBus } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import useExportMap from '~/composables/useExportMap'
 import useCluPreviewMode from '~/composables/useCluPreviewMode'
 import { useProjectVersionCheck } from '~/composables/useProjectVersionCheck'
 import useVersion from '~/composables/useVersion'
 import { useProject } from '~/stores/useProject'
 import { ExportSignal, LineContextKey } from '~/utils/symbols'
+import { clampEditorViewZoom } from '~/utils/editorViewportZoom'
 
 const { version, line } = storeToRefs(useProject())
 const exportMap = useExportMap()
@@ -15,14 +16,66 @@ const exportSignal = useEventBus(ExportSignal)
 const { projectMinimumVersion } = useVersion()
 const checkVersion = useProjectVersionCheck()
 
-const el = ref()
+const el = ref<HTMLElement | null>(null)
 const error = ref(false)
-const exportNativeScale = ref(false)
+
+/**
+ * Le zoom agit sur le vrai plan éditable, et non sur une copie inerte.
+ * Le niveau reste local à la vue : aucune valeur de la ligne n'est écrite.
+ * La zone de défilement reçoit les dimensions de la feuille à l'écran,
+ * tandis que les tailles CSS internes du plan restent à leur valeur native.
+ */
+const viewZoom = ref(1)
+const mapSurfaceSize = ref({ width: 0, height: 0 })
+let mapSurfaceObserver: ResizeObserver | null = null
+
+function syncMapSurfaceSize() {
+  if (!el.value) return
+  const width = el.value.offsetWidth
+  const height = el.value.offsetHeight
+  if (width !== mapSurfaceSize.value.width || height !== mapSurfaceSize.value.height) {
+    mapSurfaceSize.value = { width, height }
+  }
+}
+
+function setViewZoom(value: number) {
+  viewZoom.value = Math.round(clampEditorViewZoom(value) * 100) / 100
+}
+
+function zoomIn() { setViewZoom(viewZoom.value + .1) }
+function zoomOut() { setViewZoom(viewZoom.value - .1) }
+/* Après un chargement CONFIRMÉ de préréglage, ne pas conserver le scroll
+ * horizontal hérité du plan précédent. Aucun recentrage pendant l'édition,
+ * le glisser-déposer ou la fonction Avant/Après. */
+const editorContent = ref<HTMLElement | null>(null)
+let presetScrollFrame: number | null = null
+
+async function resetPresetViewport() {
+    await nextTick()
+    if (typeof window === 'undefined') return
+    if (presetScrollFrame !== null) cancelAnimationFrame(presetScrollFrame)
+    presetScrollFrame = requestAnimationFrame(() => {
+      presetScrollFrame = requestAnimationFrame(() => {
+        presetScrollFrame = null
+        const viewport = editorContent.value
+        if (!viewport) return
+        viewport.scrollLeft = 0
+        viewport.scrollTop = 0
+      })
+    })
+}
+
+const toolboxCollapsed = ref(false)
+function addFreeAnnotation() {
+  window.dispatchEvent(new Event('clu-editor:add-annotation'))
+}
+
 const {
   previewMode,
   isPreviewing,
   exitPreview,
 } = useCluPreviewMode()
+watch(isPreviewing, value => { if (value) viewZoom.value = 1 })
 
 /*
  * =========================================================
@@ -76,42 +129,14 @@ const mapBaseSize = computed(() => {
 })
 
 
-/*
- * Sur mobile/tablette, on réduit la vraie unité interne du plan au lieu
- * d'utiliser CSS zoom. Les fourches et branches parallèles mesurent leur
- * géométrie via le DOM : une vraie --base-size numérique garantit que
- * getBoundingClientRect(), offsetWidth et les ResizeObserver restent dans
- * le même référentiel.
- *
- * IMPORTANT : --base-size reste toujours un NOMBRE (jamais calc(...)).
- */
-const { width: viewportWidth, height: viewportHeight } =
-  useWindowSize({
-    initialWidth: 1280,
-    initialHeight: 800,
-  })
+/* Sécurité : le calcul et l'export du plan gardent toujours leur échelle
+ * native. Seule une copie visuelle indépendante peut être dézoomée. */
+const effectiveBaseSize = computed(() => mapBaseSize.value)
 
-const editorDisplayScale = computed(() => {
-  if (exportNativeScale.value || viewportWidth.value > 1100) {
-    return 1
-  }
-
-  if (
-    viewportHeight.value <= 560
-    && viewportWidth.value <= 1000
-  ) {
-    return .5
-  }
-
-  if (viewportWidth.value <= 390) return .42
-  if (viewportWidth.value <= 720) return .48
-
-  return .62
-})
-
-const effectiveBaseSize = computed(() =>
-  mapBaseSize.value * editorDisplayScale.value,
-)
+// La taille du cadre est la source de vérité commune pour tous les rails.
+// Les variables CSS héritées ne notifient pas systématiquement useCssVar
+// lors des changements en direct (mais sont correctes après F5).
+provide('editorMapBaseSize', effectiveBaseSize)
 
 provide<LineContext>(LineContextKey, {
   color: computed(() => line.value.color ?? '#000000'),
@@ -122,19 +147,8 @@ provide<LineContext>(LineContextKey, {
 })
 
 async function doExport() {
-  /*
-   * Le dézoom téléphone/tablette est uniquement un confort d'édition.
-   * Les exports restent calculés à l'échelle native du plan.
-   */
-  exportNativeScale.value = true
-  await nextTick()
-
-  try {
-    await exportMap(el.value)
-  }
-  finally {
-    exportNativeScale.value = false
-  }
+  if (!el.value) return
+  await exportMap(el.value)
 }
 
 function onError(e: unknown) {
@@ -142,18 +156,26 @@ function onError(e: unknown) {
   error.value = true
 }
 
-onMounted(() => {
+onMounted(async () => {
   exportSignal.on(doExport)
+  window.addEventListener('clu-editor:preset-loaded', resetPresetViewport)
   checkVersion(version.value, projectMinimumVersion)
-
-  /*
-   * Comme l'ancien aperçu SNCF, une actualisation de /editor
-   * revient volontairement au mode édition.
-   */
   exitPreview()
+  await nextTick()
+  syncMapSurfaceSize()
+  if (el.value && typeof ResizeObserver !== 'undefined') {
+    mapSurfaceObserver = new ResizeObserver(syncMapSurfaceSize)
+    mapSurfaceObserver.observe(el.value)
+  }
 })
 
-onBeforeUnmount(() => exportSignal.off(doExport))
+onBeforeUnmount(() => {
+  window.removeEventListener('clu-editor:preset-loaded', resetPresetViewport)
+  if (presetScrollFrame !== null) cancelAnimationFrame(presetScrollFrame)
+  mapSurfaceObserver?.disconnect()
+  exportSignal.off(doExport)
+})
+
 </script>
 
 <template>
@@ -166,25 +188,40 @@ onBeforeUnmount(() => exportSignal.off(doExport))
         `calc(${effectiveBaseSize} * 16px)`,
     }"
   >
-    <div class="editor-content">
+    <div ref="editorContent" class="editor-content">
       <div class="dead-zone">
         <NuxtErrorBoundary v-if="!error" @error="onError">
           <div
-            ref="el"
-            class="editor-map-surface"
-            :class="{
-              'is-export-native-scale': exportNativeScale,
-            }"
+            class="editor-zoom-space"
+            :style="mapSurfaceSize.width && mapSurfaceSize.height ? {
+              width: `${mapSurfaceSize.width * (isPreviewing ? 1 : viewZoom)}px`,
+              height: `${mapSurfaceSize.height * (isPreviewing ? 1 : viewZoom)}px`,
+            } : undefined"
           >
-            <LineCanvas
-              :key="previewMode ?? 'EDIT'"
-              :preview-mode="previewMode"
-            />
+            <div
+              class="editor-zoom-transform"
+              :data-view-zoom="isPreviewing ? 1 : viewZoom"
+              :style="{ transform: `scale(${isPreviewing ? 1 : viewZoom})` }"
+            >
+              <div ref="el" class="editor-map-surface" :class="{ 'is-preview-mode': isPreviewing }">
+                <LineCanvas
+                  :key="previewMode ?? 'EDIT'"
+                  :preview-mode="previewMode"
+                />
+              </div>
+            </div>
           </div>
         </NuxtErrorBoundary>
 
         <LineCanvasError v-if="error" />
       </div>
+    </div>
+
+    <!-- Zoom d'affichage : la feuille reste éditable à tous les pourcentages. -->
+    <div v-if="!isPreviewing" class="editor-view-controls" role="group" aria-label="Zoom du plan">
+      <button type="button" aria-label="Dézoomer" title="Dézoomer" @click="zoomOut">−</button>
+      <span class="editor-view-percentage">{{ Math.round(viewZoom * 100) }} %</span>
+      <button type="button" aria-label="Zoomer" title="Zoomer" @click="zoomIn">+</button>
     </div>
 
     <!--
@@ -196,7 +233,18 @@ onBeforeUnmount(() => exportSignal.off(doExport))
       v-if="!isPreviewing"
       class="toolbox-area"
     >
-      <div class="editor-toolbox">
+      <button
+        type="button"
+        class="toolbox-fold-button"
+        :aria-expanded="!toolboxCollapsed"
+        :aria-label="toolboxCollapsed ? 'Déplier les outils' : 'Replier les outils'"
+        :title="toolboxCollapsed ? 'Afficher les outils' : 'Masquer les outils'"
+        @click="toolboxCollapsed = !toolboxCollapsed"
+      >
+        <i :class="toolboxCollapsed ? 'i-tabler-layout-bottombar-expand' : 'i-tabler-layout-bottombar-collapse'" />
+      </button>
+      <Transition name="toolbox-roll">
+      <div v-if="!toolboxCollapsed" class="editor-toolbox">
         <!--
           MODULE 1 — structure de ligne
           Les wrappers restent display: contents sur desktop afin de
@@ -211,9 +259,14 @@ onBeforeUnmount(() => exportSignal.off(doExport))
         -->
         <div class="toolbox-module toolbox-module-content">
           <BranchToolbox />
+          <button type="button" class="toolbox-annotation-button" title="Ajouter un texte libre au plan" @click="addFreeAnnotation">
+            <i class="i-tabler-text-caption" aria-hidden="true" />
+            <span>Annotation</span>
+          </button>
           <Trash />
         </div>
       </div>
+      </Transition>
     </div>
 
   </div>
@@ -226,6 +279,65 @@ onBeforeUnmount(() => exportSignal.off(doExport))
    * .map-editor redéfinit --base-size dynamiquement selon mapSize.
    */
   --base-size: 2;
+
+  /*
+   * Dock d'outils — verre clair (thème clair).
+   */
+  --clu-dock-top: rgb(255 255 255 / 74%);
+  --clu-dock-bottom: rgb(246 247 250 / 66%);
+  --clu-dock-top-solid: rgb(255 255 255 / 84%);
+  --clu-dock-bottom-solid: rgb(246 247 250 / 78%);
+  --clu-dock-border: rgb(15 23 42 / 9%);
+  --clu-dock-shadow:
+    0 1rem 2.4rem -.6rem rgb(15 23 42 / 24%),
+    0 .2rem .6rem rgb(15 23 42 / 8%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+  --clu-dock-sheen: rgb(255 255 255 / 100%);
+  --clu-dock-color: rgb(30 41 59);
+  --clu-dock-separator: rgb(15 23 42 / 24%);
+  --clu-dock-hover: rgb(15 23 42 / 6%);
+  --clu-dock-hover-border: rgb(15 23 42 / 4%);
+  --clu-dock-danger: rgb(220 38 38);
+  --clu-dock-danger-hover: rgb(185 28 28);
+  --clu-dock-danger-bg: rgb(239 68 68 / 8%);
+  --clu-dock-danger-bg-hover: rgb(239 68 68 / 14%);
+  --clu-dock-danger-border: rgb(239 68 68 / 18%);
+  --clu-dock-danger-border-hover: rgb(239 68 68 / 28%);
+
+  /* Fond rayé du plan de travail (thème clair inchangé). */
+  --clu-deadzone-a: var(--p-gray-50);
+  --clu-deadzone-b: var(--p-gray-100);
+}
+
+/*
+ * Dock d'outils — verre fumé (thème sombre), identique au dock
+ * historique de CLU.
+ */
+:root.dark-mode {
+  --clu-dock-top: rgb(39 39 42 / 82%);
+  --clu-dock-bottom: rgb(22 22 25 / 78%);
+  --clu-dock-top-solid: rgb(39 39 42 / 88%);
+  --clu-dock-bottom-solid: rgb(22 22 25 / 84%);
+  --clu-dock-border: rgb(255 255 255 / 16%);
+  --clu-dock-shadow:
+    0 .75rem 2rem rgb(0 0 0 / 34%),
+    0 .15rem .5rem rgb(0 0 0 / 20%),
+    inset 0 1px 0 rgb(255 255 255 / 16%);
+  --clu-dock-sheen: rgb(255 255 255 / 34%);
+  --clu-dock-color: rgb(245 245 247);
+  --clu-dock-separator: rgb(255 255 255 / 42%);
+  --clu-dock-hover: rgb(255 255 255 / 12%);
+  --clu-dock-hover-border: rgb(255 255 255 / 7%);
+  --clu-dock-danger: rgb(255 105 105);
+  --clu-dock-danger-hover: rgb(255 135 135);
+  --clu-dock-danger-bg: rgb(255 70 70 / 8%);
+  --clu-dock-danger-bg-hover: rgb(255 70 70 / 16%);
+  --clu-dock-danger-border: rgb(255 100 100 / 18%);
+  --clu-dock-danger-border-hover: rgb(255 110 110 / 28%);
+
+  /* Plan de travail sombre : le plan (blanc) ressort comme une feuille. */
+  --clu-deadzone-a: #141417;
+  --clu-deadzone-b: #19191d;
 }
 </style>
 
@@ -233,7 +345,8 @@ onBeforeUnmount(() => exportSignal.off(doExport))
 .map-editor {
   position: relative;
 
-  border: 1px solid var(--p-content-border-color);
+  border: 1px solid var(--clu-glass-edge, var(--p-content-border-color));
+  border-radius: .9rem;
 
   color: var(--p-gray-700);
 
@@ -253,6 +366,7 @@ onBeforeUnmount(() => exportSignal.off(doExport))
  */
 
 .editor-content {
+  overflow-anchor: none;
   overflow: auto;
 
   width: 100%;
@@ -300,13 +414,47 @@ onBeforeUnmount(() => exportSignal.off(doExport))
   background:
     repeating-linear-gradient(
       45deg,
-      var(--p-gray-50) 0,
-      var(--p-gray-50) 1em,
-      var(--p-gray-100) calc(1em + 1px),
-      var(--p-gray-100) 2em
+      var(--clu-deadzone-a) 0,
+      var(--clu-deadzone-a) 1em,
+      var(--clu-deadzone-b) calc(1em + 1px),
+      var(--clu-deadzone-b) 2em
     );
 
   background-size: 100% 100%;
+}
+
+/* The fold tab always stays reachable when the dock is hidden. */
+.toolbox-fold-button, .toolbox-annotation-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: .16rem;
+  min-height: 3.2rem;
+  padding: .35rem .55rem;
+  color: var(--clu-dock-color);
+  border: 1px solid var(--clu-dock-border);
+  border-radius: .85rem;
+  background: linear-gradient(180deg, var(--clu-dock-top-solid), var(--clu-dock-bottom-solid));
+  box-shadow: var(--clu-dock-shadow);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  font: inherit;
+  font-size: .76rem;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.toolbox-fold-button i, .toolbox-annotation-button i { font-size: 1.3rem; }
+.toolbox-fold-button:hover, .toolbox-annotation-button:hover { background: var(--clu-dock-hover); }
+.toolbox-roll-enter-active, .toolbox-roll-leave-active {
+  transition: opacity .32s ease, transform .32s cubic-bezier(.2,.9,.2,1), max-width .32s ease;
+  transform-origin: left center;
+}
+.toolbox-roll-enter-from, .toolbox-roll-leave-to { opacity: 0; transform: scaleX(.05) translateY(12px); max-width: 0; }
+.toolbox-roll-enter-to, .toolbox-roll-leave-from { opacity: 1; transform: scaleX(1) translateY(0); max-width: 100vw; }
+@media (prefers-reduced-motion: reduce) {
+  .toolbox-roll-enter-active, .toolbox-roll-leave-active { transition: none; }
 }
 
 /*
@@ -317,6 +465,10 @@ onBeforeUnmount(() => exportSignal.off(doExport))
 
 .toolbox-area {
   position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
 
   left: 50%;
   bottom: .85rem;
@@ -349,7 +501,7 @@ onBeforeUnmount(() => exportSignal.off(doExport))
   width: max-content;
   max-width: 100%;
 
-  margin: 0 auto;
+  margin: 0;
 
   padding: .45rem .55rem;
 
@@ -358,33 +510,34 @@ onBeforeUnmount(() => exportSignal.off(doExport))
 
   pointer-events: auto;
 
+  /*
+   * Dock en verre (esprit Dock macOS Tahoe) : clair en thème
+   * clair, fumé en thème sombre (bloc non scopé en fin de fichier).
+   */
   background:
     linear-gradient(
       180deg,
-      rgb(39 39 42 / 82%) 0%,
-      rgb(22 22 25 / 78%) 100%
+      var(--clu-dock-top) 0%,
+      var(--clu-dock-bottom) 100%
     );
 
   -webkit-backdrop-filter:
-    blur(24px)
-    saturate(180%);
+    blur(28px)
+    saturate(190%);
 
   backdrop-filter:
-    blur(24px)
-    saturate(180%);
+    blur(28px)
+    saturate(190%);
 
   border:
     1px solid
-    rgb(255 255 255 / 18%);
+    var(--clu-dock-border);
 
   border-radius: 1.6rem;
 
-  box-shadow:
-    0 .75rem 2rem rgb(0 0 0 / 28%),
-    0 .15rem .5rem rgb(0 0 0 / 18%),
-    inset 0 1px 0 rgb(255 255 255 / 18%);
+  box-shadow: var(--clu-dock-shadow);
 
-  color: rgb(245 245 247);
+  color: var(--clu-dock-color);
 
   scrollbar-width: thin;
 
@@ -417,7 +570,7 @@ onBeforeUnmount(() => exportSignal.off(doExport))
     linear-gradient(
       90deg,
       transparent,
-      rgb(255 255 255 / 34%),
+      var(--clu-dock-sheen),
       transparent
     );
 }
@@ -437,7 +590,7 @@ onBeforeUnmount(() => exportSignal.off(doExport))
 
   padding: 0 .35rem;
 
-  color: rgb(255 255 255 / 42%);
+  color: var(--clu-dock-separator);
 
   font-size: 1.25rem;
   font-weight: 300;
@@ -485,10 +638,10 @@ onBeforeUnmount(() => exportSignal.off(doExport))
 .editor-toolbox :deep(.toolbox-item:hover),
 .editor-toolbox > .toolbox-item:hover {
   background:
-    rgb(255 255 255 / 12%) !important;
+    var(--clu-dock-hover) !important;
 
   border-color:
-    rgb(255 255 255 / 7%) !important;
+    var(--clu-dock-hover-border) !important;
 
   box-shadow: none !important;
 
@@ -535,23 +688,23 @@ onBeforeUnmount(() => exportSignal.off(doExport))
  */
 
 .editor-toolbox :deep(.toolbox-item:has(.i-tabler-trash)) {
-  color: rgb(255 105 105) !important;
+  color: var(--clu-dock-danger) !important;
 
   background:
-    rgb(255 70 70 / 8%) !important;
+    var(--clu-dock-danger-bg) !important;
 
   border-color:
-    rgb(255 100 100 / 18%) !important;
+    var(--clu-dock-danger-border) !important;
 }
 
 .editor-toolbox :deep(.toolbox-item:has(.i-tabler-trash):hover) {
-  color: rgb(255 135 135) !important;
+  color: var(--clu-dock-danger-hover) !important;
 
   background:
-    rgb(255 70 70 / 16%) !important;
+    var(--clu-dock-danger-bg-hover) !important;
 
   border-color:
-    rgb(255 110 110 / 28%) !important;
+    var(--clu-dock-danger-border-hover) !important;
 }
 
 .editor-toolbox :deep(.toolbox-item:has(.i-tabler-trash).active) {
@@ -652,19 +805,17 @@ onBeforeUnmount(() => exportSignal.off(doExport))
     background:
       linear-gradient(
         180deg,
-        rgb(39 39 42 / 88%) 0%,
-        rgb(22 22 25 / 84%) 100%
+        var(--clu-dock-top-solid) 0%,
+        var(--clu-dock-bottom-solid) 100%
       );
 
-    -webkit-backdrop-filter: blur(22px) saturate(170%);
-    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
 
-    border: 1px solid rgb(255 255 255 / 17%);
-    border-radius: 1rem;
+    border: 1px solid var(--clu-dock-border);
+    border-radius: 1.15rem;
 
-    box-shadow:
-      0 .5rem 1.3rem rgb(0 0 0 / 26%),
-      inset 0 1px 0 rgb(255 255 255 / 14%);
+    box-shadow: var(--clu-dock-shadow);
   }
 
   .editor-toolbox::before {
@@ -846,4 +997,36 @@ onBeforeUnmount(() => exportSignal.off(doExport))
 }
 
 
+</style>
+
+<style scoped>
+.editor-view-controls {
+  position: absolute;
+  z-index: 125;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 13px;
+  background: rgba(34, 36, 42, .92);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(0,0,0,.18);
+  font: 650 13px/1.3 system-ui, sans-serif;
+}
+.editor-view-controls button { background: transparent; color: inherit; padding: 6px 8px; border: 0; border-radius: 8px; cursor: pointer; font: inherit; }
+.editor-view-controls button:hover, .editor-view-controls button:focus-visible { background: rgba(255,255,255,.16); outline: none; }
+.editor-view-percentage { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+.editor-zoom-space { display: inline-block; flex: none; position: relative; width: max-content; height: max-content; }
+.editor-zoom-transform { display: inline-block; width: max-content; max-width: none; transform-origin: top left; }
+/* Surface native : aucune transformation de la géométrie de l’éditeur. */
+.editor-map-surface { display: inline-block; width: max-content; max-width: none; vertical-align: top; }
+.editor-map-surface.is-preview-mode {
+  display: inline-block;
+  position: relative;
+  width: max-content;
+  max-width: none;
+  vertical-align: top;
+}
 </style>

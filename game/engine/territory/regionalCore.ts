@@ -354,6 +354,127 @@ function proceduralMunicipalityName(random: () => number, used: Set<string>, pre
   return fallback
 }
 
+/** Densité moyenne d'une tache urbaine (hab./km²) : sert à estimer l'étendue d'une ville réelle. */
+const URBAN_AREA_DENSITY = 7_000
+
+function kmScale(bounds: GameMunicipalityBounds) {
+  const latitude = (bounds.south + bounds.north) / 2
+  return { x: 111.32 * Math.max(.18, Math.cos(latitude * Math.PI / 180)), y: 111.32 }
+}
+
+function polygonAreaKm2(polygon: Point[], scale: { x: number; y: number }) {
+  let area = 0
+  for (let index = 0; index + 1 < polygon.length; index += 1) {
+    const a = polygon[index]!
+    const b = polygon[index + 1]!
+    area += a[0] * scale.x * b[1] * scale.y - b[0] * scale.x * a[1] * scale.y
+  }
+  return Math.abs(area) / 2
+}
+
+/**
+ * Population de chaque cellule.
+ *
+ * Une vraie ville dont on connaît la population ne la concentre plus dans la
+ * seule cellule de son point central : elle s'étale sur toute sa tache urbaine
+ * (rayon estimé d'après sa population), plus dense au centre. Ses quartiers
+ * connus (Agdal, Hassan…) reçoivent donc leur vraie part au lieu d'un reliquat
+ * de quelques milliers d'habitants. Le reste du territoire se partage le solde.
+ */
+function allocateCellPopulations(
+  profile: RegionalGenerationProfile,
+  sites: Point[],
+  cells: Point[][],
+  centers: RegionalAnchorPlace[],
+  anchorPopulations: Map<number, number>,
+  rawWeights: number[],
+) {
+  const scale = kmScale(profile.bounds)
+  const distanceKm = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * scale.x, (a[1] - b[1]) * scale.y)
+  const areas = cells.map(polygon => polygon.length >= 4 ? Math.max(.05, polygonAreaKm2(polygon, scale)) : 0)
+  const populations = new Array<number>(sites.length).fill(0)
+
+  const cities = centers
+    .map(center => ({ name: center.name, point: [center.longitude, center.latitude] as Point, population: Math.max(0, Number(center.population) || 0) }))
+    .filter(city => city.population > 0)
+    .map(city => ({ ...city, radiusKm: Math.max(.6, Math.sqrt(city.population / (Math.PI * URBAN_AREA_DENSITY))), site: nearestIndex(city.point, sites) }))
+    .sort((a, b) => b.population - a.population)
+
+  if (profile.id !== 'WORLD' || !cities.length) {
+    // Territoires fictifs : répartition historique (population exacte des ancres, solde au prorata).
+    const anchoredTotal = [...anchorPopulations.values()].reduce((sum, value) => sum + value, 0)
+    const free = rawWeights.map((_, index) => index).filter(index => !anchorPopulations.has(index))
+    const freeWeight = free.reduce((sum, index) => sum + rawWeights[index]!, 0)
+    const target = Math.max(profile.targetPopulation, anchoredTotal + free.length * 900)
+    const distributable = Math.max(0, target - anchoredTotal)
+    return {
+      populations: sites.map((_, index) => anchorPopulations.get(index) ?? Math.max(900, Math.round(distributable * rawWeights[index]! / Math.max(1e-9, freeWeight)))),
+      districtNames: sites.map(() => null as string | null),
+    }
+  }
+
+  // Chaque cellule appartient à la ville réelle qui l'influence le plus, si elle
+  // est dans sa tache urbaine. La cellule du point central reste toujours à elle.
+  const owner = new Array<number>(sites.length).fill(-1)
+  cities.forEach((city, cityIndex) => { if (owner[city.site] === -1) owner[city.site] = cityIndex })
+  sites.forEach((site, index) => {
+    if (owner[index] !== -1 || !areas[index]) return
+    let best = -1
+    let bestScore = 0
+    cities.forEach((city, cityIndex) => {
+      const distance = distanceKm(site, city.point)
+      if (distance > city.radiusKm * 1.15) return
+      const score = city.population / Math.max(.25, distance * distance)
+      if (score > bestScore) { bestScore = score; best = cityIndex }
+    })
+    owner[index] = best
+  })
+
+  let assigned = 0
+  cities.forEach((city, cityIndex) => {
+    const members = sites.map((_, index) => index).filter(index => owner[index] === cityIndex && areas[index]! > 0)
+    if (!members.length) return
+    const weights = members.map(index => areas[index]! * Math.exp(-1.1 * (distanceKm(sites[index]!, city.point) / city.radiusKm) ** 2))
+    const total = weights.reduce((sum, value) => sum + value, 0)
+    members.forEach((index, memberIndex) => {
+      const share = Math.max(900, Math.round(city.population * weights[memberIndex]! / Math.max(1e-9, total)))
+      populations[index] = share
+      assigned += share
+    })
+  })
+
+  const free = sites.map((_, index) => index).filter(index => owner[index] === -1)
+  const freeWeight = free.reduce((sum, index) => sum + rawWeights[index]!, 0)
+  const distributable = Math.max(free.length * 900, profile.targetPopulation - assigned)
+  for (const index of free) populations[index] = Math.max(900, Math.round(distributable * rawWeights[index]! / Math.max(1e-9, freeWeight)))
+
+  // Les secteurs d'une ville sans quartier connu portent le nom de la ville et
+  // leur orientation (« Salé Nord-Est ») plutôt qu'un nom de village inventé.
+  const directions = DISTRICT_DIRECTIONS[profile.preferredLocale] ?? DISTRICT_DIRECTIONS.fr!
+  const districtNames = sites.map((site, index) => {
+    const cityIndex = owner[index]!
+    if (cityIndex < 0) return null
+    const city = cities[cityIndex]!
+    if (city.site === index) return null
+    const dx = (site[0] - city.point[0]) * scale.x
+    const dy = (site[1] - city.point[1]) * scale.y
+    const sector = (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8
+    return `${city.name} ${directions[sector]}`
+  })
+  return { populations, districtNames }
+}
+
+const DISTRICT_DIRECTIONS: Record<string, string[]> = {
+  fr: ['Nord', 'Nord-Est', 'Est', 'Sud-Est', 'Sud', 'Sud-Ouest', 'Ouest', 'Nord-Ouest'],
+  en: ['North', 'North-East', 'East', 'South-East', 'South', 'South-West', 'West', 'North-West'],
+  de: ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'],
+  nl: ['Noord', 'Noordoost', 'Oost', 'Zuidoost', 'Zuid', 'Zuidwest', 'West', 'Noordwest'],
+  es: ['Norte', 'Noreste', 'Este', 'Sureste', 'Sur', 'Suroeste', 'Oeste', 'Noroeste'],
+  it: ['Nord', 'Nord-Est', 'Est', 'Sud-Est', 'Sud', 'Sud-Ovest', 'Ovest', 'Nord-Ovest'],
+  pt: ['Norte', 'Nordeste', 'Leste', 'Sudeste', 'Sul', 'Sudoeste', 'Oeste', 'Noroeste'],
+  pl: ['Północ', 'Północny Wschód', 'Wschód', 'Południowy Wschód', 'Południe', 'Południowy Zachód', 'Zachód', 'Północny Zachód'],
+}
+
 function nearestIndex(point: Point, candidates: Point[]) {
   let bestIndex = 0
   let bestDistance = Number.POSITIVE_INFINITY
@@ -558,16 +679,7 @@ export function generateRegionalTerritory(profile: RegionalGenerationProfile): R
     }
     return Math.max(.02, weight * (.68 + random() * .72))
   })
-  const anchoredPopulationTotal = [...anchorPopulations.values()].reduce((sum, value) => sum + value, 0)
-  const freeSiteIndexes = rawWeights.map((_, index) => index).filter(index => !anchorPopulations.has(index))
-  const freeWeightTotal = freeSiteIndexes.reduce((sum, index) => sum + rawWeights[index]!, 0)
-  // Une vraie ville connue ne doit pas perdre sa population parce que le maillage
-  // de simulation découpe son environnement. Si les ancres dépassent la cible
-  // estimée, elles restent prioritaires et seules les cellules artificielles
-  // reçoivent le reliquat minimal.
-  const minimumFreePopulation = freeSiteIndexes.length * 900
-  const effectiveTargetPopulation = Math.max(profile.targetPopulation, anchoredPopulationTotal + minimumFreePopulation)
-  const distributablePopulation = Math.max(0, effectiveTargetPopulation - anchoredPopulationTotal)
+  const { populations: cellPopulations, districtNames } = allocateCellPopulations(profile, sites, cells, centers, anchorPopulations, rawWeights)
 
   const municipalities: GameMunicipality[] = []
   const municipalityFeatures: GeneratedFeature[] = []
@@ -584,14 +696,18 @@ export function generateRegionalTerritory(profile: RegionalGenerationProfile): R
     // Les localités réelles peuvent avoir des homonymes. Leur code et leur
     // géométrie restent uniques : on conserve donc le vrai nom au lieu de
     // renommer artificiellement le second homonyme.
+    const district = districtNames[index]
+    const districtName = district
+      ? (usedNames.has(district) ? [2, 3, 4, 5, 6].map(rank => `${district} ${rank}`).find(item => !usedNames.has(item)) ?? null : district)
+      : null
+    // Le tirage procédural reste fait pour que les noms suivants ne changent pas.
+    const procedural = anchorName || districtName ? null : proceduralMunicipalityName(random, usedNames, profile.municipalityNamePrefix ?? '', profile.preferredLocale)
     const name = anchorName
       ? (usedNames.add(anchorName), anchorName)
-      : proceduralMunicipalityName(random, usedNames, profile.municipalityNamePrefix ?? '', profile.preferredLocale)
-    const anchoredPopulation = anchorPopulations.get(index)
-    const population = anchoredPopulation ?? Math.max(
-      900,
-      Math.round(distributablePopulation * rawWeights[index]! / Math.max(1e-9, freeWeightTotal)),
-    )
+      : districtName
+        ? (usedNames.add(districtName), districtName)
+        : procedural!
+    const population = cellPopulations[index] ?? 900
     const geometry = { type: 'Polygon' as const, coordinates: [polygon] }
     const municipality: GameMunicipality = {
       code,

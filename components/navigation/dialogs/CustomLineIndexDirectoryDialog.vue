@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCustomLineIndices } from '~/stores/useCustomLineIndices'
+import { useProject } from '~/stores/useProject'
 
 const visible = defineModel<boolean>('visible')
 const { t } = useI18n()
@@ -10,6 +11,11 @@ const { t } = useI18n()
 const customLineIndices = useCustomLineIndices()
 
 const { indices } = storeToRefs(customLineIndices)
+const { line: activeLine } = storeToRefs(useProject())
+
+watch(visible, (isOpen) => {
+  if (isOpen) customLineIndices.cleanLegacyAutomaticBusIndices(activeLine.value)
+}, { immediate: true })
 
 const {
   createNewIndex,
@@ -24,6 +30,9 @@ const modes = computed(() => [
   { value: 'TRAIN' as Mode, label: t('data.mode.transilien') },
   { value: 'TRAM' as Mode, label: t('data.mode.tram') },
   { value: 'METRO' as Mode, label: t('data.mode.metro') },
+  { value: 'VAL' as Mode, label: t('data.mode.val') },
+  { value: 'TRAM_TRAIN' as Mode, label: t('data.mode.tram_train') },
+  { value: 'FUNICULAR' as Mode, label: t('data.mode.funicular') },
   { value: 'CABLE' as Mode, label: t('data.mode.cable') },
   { value: 'BUS' as Mode, label: t('data.mode.bus') },
   { value: 'BRT' as Mode, label: t('data.mode.brt') },

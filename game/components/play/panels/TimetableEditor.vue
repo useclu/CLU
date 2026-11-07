@@ -176,7 +176,7 @@ async function removeSelectedMission() {
       </div>
 
       <p v-if="fleetDeficit > 0" class="fleet-warning">
-        Parc insuffisant pour assurer toute la grille : il manque <strong>{{ fleetDeficit }}</strong> véhicule(s). Le moteur réduit la part de courses effectivement assurées tant que le parc n’est pas complété.
+        Parc insuffisant pour assurer toute la grille : il manque <strong>{{ fleetDeficit }}</strong> véhicule{{ fleetDeficit > 1 ? 's' : '' }}. Le moteur réduit la part de courses effectivement assurées tant que le parc n’est pas complété.
       </p>
 
       <div v-if="!missions.length" class="empty-schedule">

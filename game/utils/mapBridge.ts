@@ -1,5 +1,5 @@
 import type { GameLine } from '../types/network'
-import type { GameMunicipalityBounds } from '../types/territory'
+import type { GameMunicipalityBounds, GameMunicipalityGeometry } from '../types/territory'
 import { getLineAllStations, getLineTerminusStations } from '../engine/network/geometry'
 
 let mapInstance: any = null
@@ -170,6 +170,9 @@ export function registerGameMapInstance(map: any | null) {
   }
 
   mapInstance = map
+  // Outil de développement uniquement (retiré du build de production) :
+  // permet aux tests automatisés de piloter la caméra.
+  if (import.meta.dev && typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__cluMetropoleMap = map
   const refresh = () => {
     focusPendingBounds()
     applyOverlay()
@@ -346,11 +349,181 @@ export async function renderGameMapExportBasemap(
   }
 }
 
+/** Fond du plan schématique : eau, cours d'eau et forêts, en lon/lat. */
+export interface GameMapExportFeatures {
+  water: Array<Array<Array<[number, number]>>>
+  rivers: Array<{ points: Array<[number, number]>; weight: number; name?: string }>
+  woods: Array<Array<Array<[number, number]>>>
+  provider: string
+}
+
+/**
+ * Récupère les VRAIES formes du fond (mer, lacs, fleuves, forêts) pour les
+ * redessiner, déformées comme les gares, derrière le plan schématique. Une
+ * carte temporaire hors écran charge les tuiles de la zone, on lit leurs
+ * entités puis elle est détruite. Aucun échec ne bloque l'export : le plan
+ * est alors dessiné sur fond blanc.
+ */
+export async function collectGameMapExportFeatures(bounds: GameMunicipalityBounds): Promise<GameMapExportFeatures | null> {
+  if (typeof document === 'undefined' || !mapInstance || !mapReady()) return null
+  const currentStyle = mapInstance.getStyle?.()
+  if (!currentStyle?.sources) return null
+  const sourceName = currentStyle.sources.openmaptiles ? 'openmaptiles' : currentStyle.sources.basemap ? 'basemap' : ''
+  if (!sourceName) return null
+  const openmaptiles = sourceName === 'openmaptiles'
+  const waterLayers = openmaptiles ? ['water', 'waterway'] : ['water']
+  const woodLayers = openmaptiles ? ['landcover', 'park'] : ['landcover', 'landuse']
+  // Couches invisibles : elles suffisent à faire charger les tuiles.
+  const layers: any[] = [{ id: 'bg', type: 'background', paint: { 'background-color': '#ffffff' } }]
+  for (const layer of [...waterLayers, ...woodLayers]) {
+    layers.push({ id: `probe-${layer}`, type: 'fill', source: sourceName, 'source-layer': layer, paint: { 'fill-opacity': 0 } })
+  }
+  const style = { version: 8 as const, sources: { [sourceName]: currentStyle.sources[sourceName] }, layers }
+  const width = 1600
+  const height = 1600
+  const container = document.createElement('div')
+  container.setAttribute('aria-hidden', 'true')
+  container.style.cssText = `position:fixed;left:-20000px;top:0;width:${width}px;height:${height}px;overflow:hidden;pointer-events:none;z-index:-1;`
+  document.body.appendChild(container)
+  let exportMap: any = null
+  try {
+    const maplibre = await import('maplibre-gl')
+    const padLon = (bounds.east - bounds.west) * 0.12
+    const padLat = (bounds.north - bounds.south) * 0.12
+    exportMap = new maplibre.Map({
+      container,
+      style: style as any,
+      interactive: false,
+      attributionControl: false,
+      fadeDuration: 0,
+      renderWorldCopies: false,
+      pixelRatio: 1,
+      center: [(bounds.west + bounds.east) / 2, (bounds.south + bounds.north) / 2],
+      zoom: 8,
+    } as any)
+    exportMap.fitBounds([[bounds.west - padLon, bounds.south - padLat], [bounds.east + padLon, bounds.north + padLat]], { padding: 0, duration: 0, maxZoom: 11 })
+    const completed = await new Promise<boolean>((resolve) => {
+      let done = false
+      const finish = (result: boolean) => { if (done) return; done = true; clearTimeout(timeout); resolve(result) }
+      const timeout = setTimeout(() => finish(false), 15000)
+      exportMap.on('idle', () => finish(true))
+      exportMap.on('error', () => { /* Le délai fournit le repli. */ })
+    })
+    if (!completed) return null
+    const polygonsOf = (geometry: any): Array<Array<Array<[number, number]>>> => {
+      if (!geometry) return []
+      if (geometry.type === 'Polygon') return [geometry.coordinates]
+      if (geometry.type === 'MultiPolygon') return geometry.coordinates
+      return []
+    }
+    const linesOf = (geometry: any): Array<Array<[number, number]>> => {
+      if (!geometry) return []
+      if (geometry.type === 'LineString') return [geometry.coordinates]
+      if (geometry.type === 'MultiLineString') return geometry.coordinates
+      return []
+    }
+    const water: GameMapExportFeatures['water'] = []
+    const rivers: GameMapExportFeatures['rivers'] = []
+    const woods: GameMapExportFeatures['woods'] = []
+    let budget = 160_000
+    const take = (rings: Array<Array<[number, number]>>) => {
+      const count = rings.reduce((sum, ring) => sum + ring.length, 0)
+      if (count > budget) return false
+      budget -= count
+      return true
+    }
+    for (const layer of waterLayers) {
+      for (const feature of exportMap.querySourceFeatures(sourceName, { sourceLayer: layer }) as any[]) {
+        const properties = feature.properties ?? {}
+        const kind = String(properties.class ?? properties.kind ?? properties.pmap_kind ?? '')
+        if (/swimming|pool|fountain|drain|ditch/.test(kind) || properties.brunnel === 'tunnel' || properties.intermittent === 1) continue
+        const geometry = feature.geometry ?? feature.toJSON?.().geometry
+        for (const polygon of polygonsOf(geometry)) if (take(polygon)) water.push(polygon)
+        for (const line of linesOf(geometry)) {
+          if (kind === 'stream' || kind === 'brook') continue
+          if (!take([line])) continue
+          rivers.push({ points: line, weight: kind === 'canal' ? 0.4 : kind === 'river' ? 0.85 : 0.55, name: properties.name ? String(properties.name) : undefined })
+        }
+      }
+    }
+    for (const layer of woodLayers) {
+      for (const feature of exportMap.querySourceFeatures(sourceName, { sourceLayer: layer }) as any[]) {
+        const properties = feature.properties ?? {}
+        const kind = String(properties.class ?? properties.kind ?? properties.subclass ?? '')
+        if (!/wood|forest|national_park|nature_reserve|protected_area/.test(kind)) continue
+        const geometry = feature.geometry ?? feature.toJSON?.().geometry
+        for (const polygon of polygonsOf(geometry)) if (take(polygon)) woods.push(polygon)
+      }
+    }
+    if (!water.length && !rivers.length && !woods.length) return null
+    return { water, rivers, woods, provider: openmaptiles ? 'OpenFreeMap' : 'Protomaps' }
+  }
+  catch (error) {
+    console.warn('[CLU] Fond du plan indisponible, plan sur fond blanc', error)
+    return null
+  }
+  finally {
+    try { exportMap?.remove?.() } catch {}
+    container.remove()
+  }
+}
+
 export function focusGameMapBounds(bounds: GameMunicipalityBounds, options?: GameMapFocusOptions) {
   pendingBounds = { bounds: { ...bounds }, options }
   focusPendingBounds()
 }
 
+
+/* ---------- Secteur mis en évidence (« Voir sur la carte ») ---------- */
+
+const SPOTLIGHT_SOURCE_ID = 'clu-area-spotlight'
+const SPOTLIGHT_FILL_ID = 'clu-area-spotlight-fill'
+const SPOTLIGHT_LINE_ID = 'clu-area-spotlight-line'
+let spotlightTimer: ReturnType<typeof setTimeout> | null = null
+let spotlightMarker: any = null
+
+export function clearGameMapSpotlight() {
+  if (spotlightTimer) clearTimeout(spotlightTimer)
+  spotlightTimer = null
+  try { spotlightMarker?.remove?.() } catch {}
+  spotlightMarker = null
+  try {
+    if (mapInstance?.getLayer?.(SPOTLIGHT_LINE_ID)) mapInstance.removeLayer(SPOTLIGHT_LINE_ID)
+    if (mapInstance?.getLayer?.(SPOTLIGHT_FILL_ID)) mapInstance.removeLayer(SPOTLIGHT_FILL_ID)
+    if (mapInstance?.getSource?.(SPOTLIGHT_SOURCE_ID)) mapInstance.removeSource(SPOTLIGHT_SOURCE_ID)
+  }
+  catch {}
+}
+
+/**
+ * Cadre la carte sur un secteur (commune, quartier) et le surligne quelques
+ * secondes, avec son nom : on voit tout de suite où il se trouve.
+ */
+export async function spotlightGameMapArea(area: { name: string; geometry: GameMunicipalityGeometry; bounds: GameMunicipalityBounds }, durationMs = 10_000) {
+  focusGameMapBounds(area.bounds, { maxZoom: 14 })
+  if (!mapInstance || !mapReady()) return
+  clearGameMapSpotlight()
+  try {
+    mapInstance.addSource(SPOTLIGHT_SOURCE_ID, {
+      type: 'geojson',
+      data: { type: 'Feature', properties: { name: area.name }, geometry: area.geometry },
+    })
+    mapInstance.addLayer({ id: SPOTLIGHT_FILL_ID, type: 'fill', source: SPOTLIGHT_SOURCE_ID, paint: { 'fill-color': '#ffc857', 'fill-opacity': 0.16 } })
+    mapInstance.addLayer({ id: SPOTLIGHT_LINE_ID, type: 'line', source: SPOTLIGHT_SOURCE_ID, paint: { 'line-color': '#ffc857', 'line-width': 3, 'line-opacity': 0.95 } })
+    const maplibre: any = await import('maplibre-gl')
+    if (!mapInstance) return
+    const element = document.createElement('div')
+    element.className = 'clu-area-spotlight-label'
+    element.textContent = area.name
+    element.style.cssText = 'padding:6px 11px;border-radius:999px;background:#ffc857;color:#14110a;font:700 13px/1.2 Inter,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35);white-space:nowrap;pointer-events:none;'
+    element.setAttribute('data-i18n-skip', '')
+    const centerLongitude = (area.bounds.west + area.bounds.east) / 2
+    const centerLatitude = (area.bounds.south + area.bounds.north) / 2
+    spotlightMarker = new maplibre.Marker({ element, anchor: 'center' }).setLngLat([centerLongitude, centerLatitude]).addTo(mapInstance)
+  }
+  catch { /* Le cadrage seul suffit si le style n'accepte pas la couche. */ }
+  spotlightTimer = setTimeout(() => clearGameMapSpotlight(), durationMs)
+}
 
 export function focusGameMapPoint(longitude: number, latitude: number, zoom = 13.5) {
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return

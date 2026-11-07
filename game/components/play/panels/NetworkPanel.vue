@@ -39,6 +39,11 @@ import { useCluOnline } from '../../../composables/useCluOnline'
 import { focusGameMapLine, focusGameMapPoint } from '../../../utils/mapBridge'
 import { findLineStation, getLineAllStations, getLineTerminusStations } from '../../../engine/network/geometry'
 import TimetableEditor from './TimetableEditor.vue'
+import LineMissionsPanel from './LineMissionsPanel.vue'
+import LineTracksPanel from './LineTracksPanel.vue'
+import { lineUsesTracks } from '../../../engine/infrastructure/tracks'
+import { lineSupportsMissions } from '../../../engine/missions'
+import CuIcon from '../../ui/CuIcon.vue'
 
 const network = useGameNetwork()
 const i18n = useGameI18n()
@@ -284,6 +289,7 @@ function openIdentity(line: GameLine) {
 function cancelIdentity(line: GameLine) {
   resetIdentityDraft(line)
   identityLineId.value = null
+  lineTab.value = 'OVERVIEW'
 }
 async function applyIdentity(line: GameLine) {
   if (!canModifyLines.value) return
@@ -291,6 +297,7 @@ async function applyIdentity(line: GameLine) {
   await network.setLineIdentity(line.id, { shortCode: codeDrafts[line.id] ?? line.shortCode, color: colorDrafts[line.id] ?? line.color })
   if (logoDrafts[line.id] !== line.customLogoDataUrl) await network.setLineCustomLogo(line.id, logoDrafts[line.id])
   identityLineId.value = null
+  lineTab.value = 'OVERVIEW'
 }
 async function setService(line: GameLine, level: GameServiceLevel) {
   if (!canManageOperations.value) return
@@ -413,6 +420,78 @@ function editLine(line: GameLine) {
   network.beginEditLine(line.id)
 }
 
+/* V2 — liste à gauche, fiche à droite, onglets à plat (plus de volets). */
+type LineTab = 'OVERVIEW' | 'SERVICE' | 'MISSIONS' | 'TRACKS' | 'FLEET' | 'STATIONS' | 'CONTROL' | 'IDENTITY'
+const lineTab = ref<LineTab>('OVERVIEW')
+const LINE_TABS: Array<{ id: LineTab; label: string }> = [
+  { id: 'OVERVIEW', label: 'Aperçu' },
+  { id: 'SERVICE', label: 'Service' },
+  { id: 'MISSIONS', label: 'Missions' },
+  { id: 'TRACKS', label: 'Voies' },
+  { id: 'FLEET', label: 'Matériel' },
+  { id: 'STATIONS', label: 'Stations' },
+  { id: 'CONTROL', label: 'Contrôle' },
+  { id: 'IDENTITY', label: 'Identité' },
+]
+const activeLine = computed(() => network.lines.value.find(line => line.id === expandedLineId.value) ?? null)
+/* Lot 3 — l'onglet Missions n'existe que pour les RER et trains. */
+const lineTabs = computed(() => LINE_TABS.filter(tab => {
+  if (tab.id === 'MISSIONS') return Boolean(activeLine.value && lineSupportsMissions(activeLine.value))
+  if (tab.id === 'TRACKS') return Boolean(activeLine.value && lineUsesTracks(activeLine.value))
+  return true
+}))
+watch(activeLine, line => {
+  if (!line) return
+  if (lineTab.value === 'MISSIONS' && !lineSupportsMissions(line)) lineTab.value = 'OVERVIEW'
+  if (lineTab.value === 'TRACKS' && !lineUsesTracks(line)) lineTab.value = 'OVERVIEW'
+})
+const lineFilters: Array<{ id: LineBrowserFilter; label: string }> = [
+  { id: 'ALL', label: 'Toutes' },
+  { id: 'FAVORITES', label: 'Favoris' },
+  { id: 'SATURATED', label: 'Saturées' },
+  { id: 'DEFICIT', label: 'Déficit' },
+  { id: 'DISRUPTED', label: 'Perturbées' },
+  { id: 'PROJECT', label: 'Projets' },
+]
+function openOverview() {
+  expandedLineId.value = null
+}
+function openLine(line: GameLine) {
+  if (expandedLineId.value !== line.id) lineTab.value = 'OVERVIEW'
+  expandedLineId.value = line.id
+  selection.selectLine(line.id)
+}
+/* « Prévenu » ou la carte peuvent demander d'ouvrir directement une ligne. */
+watch(() => selection.panelLineRequest.value, request => {
+  if (!request) return
+  const wantedTab = request.tab
+  const lineId = selection.consumePanelLine()
+  const line = network.lines.value.find(item => item.id === lineId)
+  if (!line) return
+  lineTab.value = wantedTab === 'TRACKS' && lineUsesTracks(line) ? 'TRACKS' : wantedTab === 'MISSIONS' && lineSupportsMissions(line) ? 'MISSIONS' : 'OVERVIEW'
+  expandedLineId.value = line.id
+}, { immediate: true })
+function openTab(line: GameLine, tab: LineTab) {
+  if (tab === 'IDENTITY' && identityLineId.value !== line.id) {
+    resetIdentityDraft(line)
+    identityLineId.value = line.id
+  }
+  lineTab.value = tab
+}
+function lineHealth(line: GameLine): 'bad' | 'warn' | 'good' | 'idle' {
+  if (line.status !== 'OPERATIONAL') return 'idle'
+  if (disruptedLineIdSet.value.has(line.id)) return 'bad'
+  if (lineIsSaturated(line) || (lineReport(line)?.netResult ?? 0) < 0) return 'warn'
+  return 'good'
+}
+function badgeInk(color: string) {
+  const hex = color.replace('#', '')
+  if (hex.length !== 6) return '#fff'
+  const [r, g, b] = [0, 2, 4].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255)
+  const luminance = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  return luminance > .62 ? '#0b1720' : '#ffffff'
+}
+
 function showLineOnMap(line: GameLine) {
   selection.selectLine(line.id)
   focusGameMapLine(line)
@@ -439,433 +518,402 @@ function connectionDistanceLabel(line: GameLine, stationId: string, otherLineId:
 </script>
 
 <template>
-  <section class="network-panel">
-    <div class="section-head">
-      <div>
-        <span class="eyebrow">Centre opérationnel</span>
-        <h2>Réseau</h2>
-      </div>
-      <span class="pill">{{ network.lines.value.length }} ligne(s)</span>
-    </div>
-
-    <div v-if="network.lines.value.length" class="network-overview network-overview--simple">
-      <div class="network-pulse compact" :class="`pulse-${analytics.networkPulse.value.level.toLowerCase()}`">
-        <div><span>État du réseau</span><strong>{{ analytics.networkPulse.value.label }}</strong></div>
-        <small>{{ analytics.networkPulse.value.explanation }}</small>
-      </div>
-      <div class="metrics-grid overview-metrics overview-metrics--essential">
-        <div><span>Voyageurs</span><strong>{{ integer(analytics.aggregate.value.passengers) }}</strong></div>
-        <div><span>Demande servie</span><strong>{{ percent(analytics.aggregate.value.demandSatisfactionRate) }}</strong></div>
-        <div><span>Attente</span><strong>{{ Math.round(analytics.aggregate.value.averageWaitMinutes) }} min</strong></div>
-        <div><span>Qualité</span><strong>{{ Math.round(analytics.aggregate.value.quality || 0) }}/100</strong></div>
-      </div>
-      <details class="network-analysis-details">
-        <summary>Analyse détaillée</summary>
-        <div class="scope-row compact-scope">
-          <button type="button" :class="{ active: analytics.scope.value === 'ALL' }" @click="analytics.selectAll()">Tous</button>
-          <button
-            v-for="scopeLine in analyticsScopeLines"
-            :key="scopeLine.id"
-            type="button"
-            :class="{ active: analytics.scope.value === 'CUSTOM' && analytics.effectiveLineIds.value.includes(scopeLine.id) }"
-            @click="analytics.toggleLine(scopeLine.id)"
-          ><i :style="{ background: scopeLine.color }" />{{ scopeLine.shortCode }}</button>
-        </div>
-        <div class="analysis-rows">
-          <div><span>Demande / capacité</span><strong>{{ integer(analytics.aggregate.value.demand) }} / {{ integer(analytics.aggregate.value.capacity) }}</strong><small>Charge {{ percent(analytics.aggregate.value.occupancyRate) }}</small></div>
-          <div><span>Attente</span><strong>{{ integer(analytics.aggregate.value.waiting) }}</strong><small>{{ integer(analytics.aggregate.value.lost) }} renoncements</small></div>
-          <div><span>Régularité / qualité</span><strong>{{ Math.round(analytics.aggregate.value.regularity || 85) }} / {{ Math.round(analytics.aggregate.value.quality || 0) }}</strong><small>sur 100</small></div>
-        </div>
-        <div v-if="analytics.trend.value.days > 1" class="trend-row compact-trends">
-          <span><small>Voyageurs</small><b>{{ signedPercent(analytics.trend.value.passengersPercent) }}</b></span>
-          <span><small>Attente</small><b>{{ signedNumber(analytics.trend.value.waitingDelta) }}</b></span>
-          <span><small>Qualité</small><b>{{ signedNumber(analytics.trend.value.qualityDelta, ' pts') }}</b></span>
-        </div>
-      </details>
-    </div>
-
-    <div v-if="network.lines.value.length === 0" class="empty">
-      Utilisez le bouton + Créer à gauche pour démarrer votre première ligne.
-    </div>
-
-    <div v-if="network.lines.value.length" class="my-lines-heading">
-      <span>Mes lignes</span><i />
-      <b class="visible-count">{{ visibleLineCount }}/{{ network.lines.value.length }}</b>
-      <div class="line-groups-actions"><button type="button" @click="collapseAllModes">Tout plier</button><button type="button" @click="expandAllModes">Tout déplier</button></div>
-    </div>
-
-    <section v-if="network.lines.value.length" class="line-browser">
-      <label class="line-search">
-        <span>⌕</span>
-        <input v-model="lineSearch" type="search" autocomplete="off" placeholder="Rechercher une ligne ou une station…">
-        <button v-if="lineSearch" type="button" aria-label="Effacer la recherche" @click="lineSearch = ''">×</button>
-      </label>
-      <div class="line-filter-row" role="group" aria-label="Filtrer les lignes">
-        <button type="button" :class="{ active: lineFilter === 'ALL' }" @click="lineFilter = 'ALL'">Toutes</button>
-        <button type="button" :class="{ active: lineFilter === 'FAVORITES' }" @click="lineFilter = 'FAVORITES'">★ Favoris</button>
-        <button type="button" :class="{ active: lineFilter === 'SATURATED' }" @click="lineFilter = 'SATURATED'">Saturées</button>
-        <button type="button" :class="{ active: lineFilter === 'DEFICIT' }" @click="lineFilter = 'DEFICIT'">Déficitaires</button>
-        <button type="button" :class="{ active: lineFilter === 'DISRUPTED' }" @click="lineFilter = 'DISRUPTED'">Perturbées</button>
-        <button type="button" :class="{ active: lineFilter === 'PROJECT' }" @click="lineFilter = 'PROJECT'">Projets</button>
-      </div>
-    </section>
-
-    <div v-if="favoriteLines.length" class="pinned-lines" aria-label="Lignes épinglées">
-      <span>Épinglées</span>
-      <button v-for="line in favoriteLines" :key="line.id" type="button" :title="line.name" @click="selection.selectLine(line.id)">
-        <i :style="{ background: line.color }" />
-        <b>{{ line.shortCode || line.name }}</b>
-      </button>
-    </div>
-
-    <div v-if="network.lines.value.length && visibleLineCount === 0" class="empty filtered-empty">
-      Aucune ligne ne correspond à cette recherche ou à ce filtre.
-      <button type="button" @click="lineSearch = ''; lineFilter = 'ALL'">Tout afficher</button>
-    </div>
-
-    <template v-for="group in visibleLineGroups" :key="group.mode">
-      <button class="line-mode-heading" type="button" :aria-expanded="!isModeCollapsed(group.mode)" @click="toggleMode(group.mode)">
-        <span class="line-mode-chevron">{{ isModeCollapsed(group.mode) ? '▸' : '▾' }}</span>
-        <span class="line-mode-dot" :style="{ background: getTransportModeDefinition(group.mode).accent }"></span>
-        <strong>{{ group.label }}</strong>
-        <span>{{ group.lines.length }}</span>
-        <i />
+  <div class="cu-split network-split">
+    <nav class="cu-list" aria-label="Lignes du réseau">
+      <button type="button" class="cu-row" :aria-current="!activeLine" @click="openOverview">
+        <span class="cu-tile"><CuIcon name="network" /></span>
+        <span class="cu-row__copy"><span class="cu-row__title">Vue d’ensemble</span><span class="cu-row__sub">{{ network.lines.value.length }} ligne{{ network.lines.value.length > 1 ? 's' : '' }} · {{ integer(analytics.aggregate.value.passengers) }} voyageurs</span></span>
       </button>
 
-      <article
-      v-for="line in (isModeCollapsed(group.mode) ? [] : group.lines)"
-      :key="line.id"
-      class="line-card"
-      :class="{ selected: selection.selectedLineId.value === line.id }"
-      :data-line-id="line.id"
-    >
-      <div class="line-summary-row">
-        <button class="line-summary" type="button" @click="expandedLineId = expandedLineId === line.id ? null : line.id; selection.selectLine(line.id)">
-          <span class="line-badge badge-rounded" :style="{ background: line.color }"><img v-if="line.customLogoDataUrl" :src="line.customLogoDataUrl" :alt="line.name"><b v-else>{{ line.shortCode }}</b></span>
-          <span class="line-title">
-            <strong data-i18n-skip>{{ line.name }}</strong>
-            <small>{{ getTransportModeDefinition(line.mode).label }} · {{ statusLabel(line) }}</small>
-          </span>
-          <span class="line-kpis" v-if="lineReport(line)">
-            <b>{{ integer(lineReport(line)?.passengers ?? 0) }}</b>
-            <small>voyageurs</small>
-          </span>
-          <span class="chevron">{{ expandedLineId === line.id ? '−' : '+' }}</span>
+      <template v-if="network.lines.value.length">
+        <label class="network-search">
+          <CuIcon name="search" :size="16" />
+          <input v-model="lineSearch" type="search" autocomplete="off" placeholder="Ligne ou station…" aria-label="Rechercher une ligne ou une station">
+          <button v-if="lineSearch" type="button" aria-label="Effacer la recherche" @click="lineSearch = ''"><CuIcon name="close" :size="14" /></button>
+        </label>
+        <div class="network-filters" role="group" aria-label="Filtrer les lignes">
+          <button v-for="filter in lineFilters" :key="filter.id" type="button" :aria-pressed="lineFilter === filter.id" @click="lineFilter = filter.id">{{ filter.label }}</button>
+        </div>
+      </template>
+
+      <template v-for="group in visibleLineGroups" :key="group.mode">
+        <button class="cu-group network-group" type="button" :aria-expanded="!isModeCollapsed(group.mode)" @click="toggleMode(group.mode)">
+          <span class="network-group__dot" :style="{ background: getTransportModeDefinition(group.mode).accent }" />
+          {{ group.label }}
+          <span class="network-group__count">{{ group.lines.length }}</span>
+          <span class="network-group__chevron" :class="{ open: !isModeCollapsed(group.mode) }"><CuIcon name="chevron-right" :size="14" /></span>
         </button>
-        <button class="line-pin-button" type="button" :class="{ active: isFavoriteLine(line.id) }" :aria-pressed="isFavoriteLine(line.id)" :aria-label="`${isFavoriteLine(line.id) ? 'Retirer des favoris' : 'Épingler'} ${line.name}`" :title="isFavoriteLine(line.id) ? 'Retirer des favoris' : 'Épingler'" @click="toggleFavoriteLine(line.id)">{{ isFavoriteLine(line.id) ? '★' : '☆' }}</button>
-        <button class="line-delete-button" type="button" :disabled="!canDeleteLines" :title="deleteLineLockedReason || i18n.t('Supprimer la ligne')" :aria-label="`${i18n.t('Supprimer la ligne')} ${line.name}`" @click="deleteLine(line)">🗑</button>
-      </div>
+        <template v-if="!isModeCollapsed(group.mode)">
+          <button
+            v-for="line in group.lines"
+            :key="line.id"
+            type="button"
+            class="cu-row"
+            :data-line-id="line.id"
+            :style="{ '--cu-row-accent': line.color }"
+            :aria-current="activeLine?.id === line.id"
+            @click="openLine(line)"
+          >
+            <span class="cu-badge" :style="{ '--badge': line.color, '--badge-ink': badgeInk(line.color) }"><img v-if="line.customLogoDataUrl" :src="line.customLogoDataUrl" :alt="line.name"><template v-else>{{ line.shortCode }}</template></span>
+            <span class="cu-row__copy">
+              <span class="cu-row__title" data-i18n-skip>{{ line.name }}</span>
+              <span class="cu-row__sub">{{ statusLabel(line) }}<template v-if="lineReport(line)"> · {{ integer(lineReport(line)?.passengers ?? 0) }} voy.</template></span>
+            </span>
+            <span class="network-health" :class="`is-${lineHealth(line)}`" :title="lineHealth(line) === 'bad' ? 'Perturbée' : lineHealth(line) === 'warn' ? 'À surveiller' : lineHealth(line) === 'good' ? 'Fonctionne bien' : 'Pas encore en service'" />
+          </button>
+        </template>
+      </template>
 
-      <div v-if="expandedLineId === line.id" class="line-actions">
-        <button type="button" @click="showLineOnMap(line)">◎ Voir sur la carte</button>
-        <button type="button" :disabled="!canModifyLines" :title="modifyLineLockedReason || undefined" @click="openIdentity(line)">Modifier l’identité</button>
-        <button type="button" :disabled="!canModifyLines" :title="modifyLineLockedReason || undefined" @click="editLine(line)">Modifier le tracé</button>
+      <div v-if="network.lines.value.length && visibleLineCount === 0" class="cu-empty">
+        Aucune ligne ne correspond.
+        <button type="button" class="cu-btn cu-btn--sm" @click="lineSearch = ''; lineFilter = 'ALL'">Tout afficher</button>
       </div>
+    </nav>
 
-      <section v-if="expandedLineId === line.id && identityLineId === line.id" class="identity-editor">
-        <div class="identity-editor__head"><div><span class="eyebrow">Ligne {{ line.shortCode }}</span><strong>Modifier l’identité</strong></div><small>Infrastructure automatique · {{ getTransportModeDefinition(line.mode).label }}</small></div>
-        <div class="form-grid">
-          <label>Nom de la ligne<input :value="lineNameDraft(line)" @input="updateNameDraft(line.id, $event)"></label>
-          <label>Indice<input :value="lineCodeDraft(line)" maxlength="4" @input="updateCodeDraft(line.id, $event)"></label>
-          <label>Couleur<input type="color" :value="lineColorDraft(line)" @input="updateColorDraft(line.id, $event)"></label>
-          <div class="logo-upload wide-field">
-            <span>Logo personnalisé</span>
-            <div class="logo-upload-row">
-              <span class="logo-preview" :style="{ background: lineColorDraft(line) }"><img v-if="lineLogoDraft(line)" :src="lineLogoDraft(line)" :alt="line.name"><b v-else>{{ lineCodeDraft(line) }}</b></span>
-              <label class="file-button">Importer une image<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" @change="importLineLogo(line, $event)"></label>
-              <button v-if="lineLogoDraft(line)" type="button" @click="removeLineLogo(line)">Retirer</button>
-            </div>
-            <small>Le logo personnalisé est facultatif. Sans image, CLU affiche simplement l’indice et la couleur de la ligne.</small>
+    <section class="cu-detail">
+      <!-- Vue d'ensemble du réseau -->
+      <template v-if="!activeLine">
+        <div class="cu-hero">
+          <span class="cu-tile cu-tile--lg"><CuIcon name="network" :size="28" /></span>
+          <div class="cu-hero__copy">
+            <h2 class="cu-hero__title">Votre réseau</h2>
+            <p class="cu-hero__text">{{ network.lines.value.length ? analytics.networkPulse.value.explanation : 'Aucune ligne pour l’instant. Utilisez « Créer » dans la barre de gauche pour tracer la première.' }}</p>
           </div>
         </div>
-        <div class="identity-editor__actions"><button type="button" @click="cancelIdentity(line)">Annuler</button><button class="primary" type="button" :disabled="!canModifyLines" :title="modifyLineLockedReason || undefined" @click="applyIdentity(line)">Appliquer</button></div>
-      </section>
+        <template v-if="network.lines.value.length">
+          <p class="cu-note" :class="{ 'cu-note--good': analytics.networkPulse.value.level === 'GOOD', 'cu-note--warn': analytics.networkPulse.value.level === 'WARNING', 'cu-note--danger': analytics.networkPulse.value.level === 'CRITICAL' }"><strong>{{ analytics.networkPulse.value.label }}.</strong></p>
+          <div class="cu-stats">
+            <div class="cu-stat"><span class="cu-stat__value">{{ integer(analytics.aggregate.value.passengers) }}</span><span class="cu-stat__label">voyageurs hier</span></div>
+            <div class="cu-stat"><span class="cu-stat__value">{{ percent(analytics.aggregate.value.demandSatisfactionRate) }}</span><span class="cu-stat__label">de la demande servie</span></div>
+            <div class="cu-stat"><span class="cu-stat__value">{{ Math.round(analytics.aggregate.value.averageWaitMinutes) }} min</span><span class="cu-stat__label">d’attente moyenne</span></div>
+            <div class="cu-stat"><span class="cu-stat__value">{{ Math.round(analytics.aggregate.value.quality || 0) }}/100</span><span class="cu-stat__label">qualité de service</span></div>
+          </div>
 
-      <div v-if="expandedLineId === line.id" class="line-details">
-        <div class="metrics-grid line-core-metrics">
-          <div><span>Longueur</span><strong>{{ (lineReport(line)?.lengthKm ?? calculateLineLengthKm(line)).toFixed(1) }} km</strong></div>
-          <div><span>Temps de trajet</span><strong>{{ Math.round(lineReport(line)?.effectiveTravelTimeMinutes ?? lineReport(line)?.estimatedTravelTimeMinutes ?? 0) }} min</strong><small v-if="(lineReport(line)?.estimatedDelayMinutes ?? 0) > 0">+{{ Math.round(lineReport(line)?.estimatedDelayMinutes ?? 0) }} min avec perturbations</small><small v-else>Sans retard notable</small></div>
-          <div><span>Passages</span><strong>{{ (lineReport(line)?.departuresPerHour ?? 0).toFixed(1) }}/h</strong></div>
-          <div><span>Régularité</span><strong>{{ Math.round(lineReport(line)?.regularityScore ?? 85) }}/100</strong></div>
-          <div><span>Capacité / jour</span><strong>{{ integer(lineReport(line)?.dailyCapacity ?? 0) }}</strong></div>
-          <div class="wide passenger-summary"><span>Voyageurs transportés</span><strong>{{ integer(lineReport(line)?.passengers ?? 0) }} / {{ integer(lineReport(line)?.boardingDemandPassengers ?? 0) }}</strong><small>{{ percent(lineReport(line)?.demandSatisfactionRate ?? 1) }} de la demande · attente {{ Math.round(lineReport(line)?.averageWaitMinutes ?? 0) }} min · {{ integer(lineReport(line)?.waitingPassengersAfter ?? 0) }} encore en attente · {{ integer(lineReport(line)?.lostPassengers ?? 0) }} renoncé(s)</small></div>
-          <div class="wide bottleneck-summary"><span>Tronçon le plus chargé</span><strong data-i18n-skip>{{ lineReport(line)?.bottleneckSegmentName ?? '—' }}</strong><small>{{ Math.round((lineReport(line)?.bottleneckSegmentLoadRate ?? 0) * 100) }} % de la capacité journalière de référence</small></div>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Analyse</h3>
+            <p class="cu-section__hint">Choisissez les lignes à additionner.</p>
+            <div class="network-scope">
+              <button type="button" :aria-pressed="analytics.scope.value === 'ALL'" @click="analytics.selectAll()">Tout le réseau</button>
+              <button
+                v-for="scopeLine in analyticsScopeLines"
+                :key="scopeLine.id"
+                type="button"
+                :aria-pressed="analytics.scope.value === 'CUSTOM' && analytics.effectiveLineIds.value.includes(scopeLine.id)"
+                @click="analytics.toggleLine(scopeLine.id)"
+              ><i :style="{ background: scopeLine.color }" />{{ scopeLine.shortCode }}</button>
+            </div>
+            <div class="cu-facts">
+              <div class="cu-fact"><span>Demande / capacité</span><strong>{{ integer(analytics.aggregate.value.demand) }} / {{ integer(analytics.aggregate.value.capacity) }}</strong></div>
+              <div class="cu-fact"><span>Taux de charge</span><strong>{{ percent(analytics.aggregate.value.occupancyRate) }}</strong></div>
+              <div class="cu-fact"><span>Voyageurs en attente</span><strong>{{ integer(analytics.aggregate.value.waiting) }}</strong></div>
+              <div class="cu-fact"><span>Renoncements</span><strong>{{ integer(analytics.aggregate.value.lost) }}</strong></div>
+              <div class="cu-fact"><span>Régularité</span><strong>{{ Math.round(analytics.aggregate.value.regularity || 85) }}/100</strong></div>
+            </div>
+            <div v-if="analytics.trend.value.days > 1" class="cu-stats">
+              <div class="cu-stat"><span class="cu-stat__value">{{ signedPercent(analytics.trend.value.passengersPercent) }}</span><span class="cu-stat__label">voyageurs sur la période</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ signedNumber(analytics.trend.value.waitingDelta) }}</span><span class="cu-stat__label">voyageurs en attente</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ signedNumber(analytics.trend.value.qualityDelta, ' pts') }}</span><span class="cu-stat__label">qualité</span></div>
+            </div>
+          </section>
+        </template>
+      </template>
+
+      <!-- Fiche d'une ligne -->
+      <template v-else>
+        <div class="network-line-hero">
+          <span class="cu-badge cu-badge--lg" :style="{ '--badge': activeLine.color, '--badge-ink': badgeInk(activeLine.color) }"><img v-if="activeLine.customLogoDataUrl" :src="activeLine.customLogoDataUrl" :alt="activeLine.name"><template v-else>{{ activeLine.shortCode }}</template></span>
+          <div class="cu-hero__copy">
+            <h2 class="cu-hero__title" data-i18n-skip>{{ activeLine.name }}</h2>
+            <p class="cu-hero__text">{{ getTransportModeDefinition(activeLine.mode).label }} · {{ statusLabel(activeLine) }}<template v-if="lineTerminiLabel(activeLine)"> · <span data-i18n-skip>{{ lineTerminiLabel(activeLine) }}</span></template></p>
+          </div>
+          <div class="network-line-actions">
+            <button type="button" class="cu-btn cu-btn--sm" @click="showLineOnMap(activeLine)"><CuIcon name="map-pin" :size="16" />Voir sur la carte</button>
+            <button type="button" class="cu-btn cu-btn--sm" :disabled="!canModifyLines" :title="modifyLineLockedReason || undefined" @click="editLine(activeLine)"><CuIcon name="pencil" :size="16" />Modifier le tracé</button>
+            <button type="button" class="cu-btn cu-btn--sm cu-btn--quiet" :aria-pressed="isFavoriteLine(activeLine.id)" :title="isFavoriteLine(activeLine.id) ? 'Retirer des favoris' : 'Épingler'" @click="toggleFavoriteLine(activeLine.id)"><CuIcon name="star" :size="16" />{{ isFavoriteLine(activeLine.id) ? 'Épinglée' : 'Épingler' }}</button>
+            <button type="button" class="cu-btn cu-btn--sm cu-btn--quiet cu-btn--danger" :disabled="!canDeleteLines" :title="deleteLineLockedReason || i18n.t('Supprimer la ligne')" @click="deleteLine(activeLine)"><CuIcon name="trash" :size="16" />Supprimer</button>
+          </div>
         </div>
 
-        <section v-if="lineReport(line)" class="line-finance-card" :class="`finance-${lineFinancialTone(line)}`">
-          <div><span>Recettes / jour</span><strong>{{ money(lineReport(line)?.revenue ?? 0) }}</strong></div>
-          <div><span>Coûts / jour</span><strong>{{ money(lineReport(line)?.operatingCost ?? 0) }}</strong></div>
-          <div><span>Résultat / jour</span><strong>{{ (lineReport(line)?.netResult ?? 0) >= 0 ? '+' : '−' }}{{ money(Math.abs(lineReport(line)?.netResult ?? 0)) }}</strong></div>
-          <div><span>Coût / voyageur</span><strong>{{ lineCostPerPassenger(line) === null ? '—' : `${lineCostPerPassenger(line)!.toFixed(2)} €` }}</strong></div>
-          <small>Lecture simple : la construction reste libre, tandis que les conséquences économiques restent visibles.</small>
-        </section>
+        <div class="cu-tabs" role="tablist" aria-label="Sections de la ligne">
+          <button v-for="tab in lineTabs" :key="tab.id" type="button" role="tab" class="cu-tab" :aria-selected="lineTab === tab.id" @click="openTab(activeLine, tab.id)">{{ tab.label }}</button>
+        </div>
 
-        <section class="line-diagram">
-          <div class="diagram-head"><strong>Schéma de ligne</strong><small>{{ lineTerminiLabel(line) }}</small></div>
-          <div class="diagram-stations">
-            <button v-for="(station, index) in line.stations" :key="station.id" class="diagram-stop" type="button" @click="showStationOnMap(line, station)">
-              <span class="diagram-rail"><i :style="{ borderColor: line.color, background: index === 0 || index === line.stations.length - 1 ? line.color : '#eef7f8' }" /></span>
-              <span class="diagram-copy"><strong data-i18n-skip>{{ station.name }}</strong><small v-if="index === 0 || index === line.stations.length - 1">Terminus</small></span>
-              <span v-if="interchangeLinesForStation(line, station.id).length" class="diagram-connections">
-                <span v-for="other in interchangeLinesForStation(line, station.id)" :key="other.id" role="button" tabindex="0" :title="`${other.name} · ${connectionDistanceLabel(line, station.id, other.id)}`" class="diagram-badge" @click.stop="openConnection(other.id)" @keydown.enter.stop="openConnection(other.id)">
-                  <img v-if="other.customLogoDataUrl" :src="other.customLogoDataUrl"><b v-else :style="{ background: other.color }">{{ other.shortCode }}</b>
-                </span>
-              </span>
-            </button>
+        <!-- Aperçu -->
+        <template v-if="lineTab === 'OVERVIEW'">
+          <div class="cu-stats">
+            <div class="cu-stat"><span class="cu-stat__value">{{ integer(lineReport(activeLine)?.passengers ?? 0) }}</span><span class="cu-stat__label">voyageurs / jour</span></div>
+            <div class="cu-stat"><span class="cu-stat__value">{{ (lineReport(activeLine)?.departuresPerHour ?? 0).toFixed(1) }}</span><span class="cu-stat__label">passages / heure</span></div>
+            <div class="cu-stat"><span class="cu-stat__value">{{ Math.round(lineReport(activeLine)?.effectiveTravelTimeMinutes ?? lineReport(activeLine)?.estimatedTravelTimeMinutes ?? 0) }} min</span><span class="cu-stat__label">de bout en bout</span><span v-if="(lineReport(activeLine)?.estimatedDelayMinutes ?? 0) > 0" class="cu-stat__hint">+{{ Math.round(lineReport(activeLine)?.estimatedDelayMinutes ?? 0) }} min de retard</span></div>
+            <div class="cu-stat" :class="(lineReport(activeLine)?.regularityScore ?? 85) < 70 ? 'is-bad' : (lineReport(activeLine)?.regularityScore ?? 85) < 85 ? 'is-warn' : ''"><span class="cu-stat__value">{{ Math.round(lineReport(activeLine)?.regularityScore ?? 85) }}/100</span><span class="cu-stat__label">régularité</span></div>
           </div>
-          <div v-for="branch in (line.branches ?? [])" :key="branch.id" class="diagram-branch">
-            <small class="branch-label">↳ Branche depuis {{ branchJunctionName(line, branch.fromStationId) }}</small>
-            <div class="diagram-stations">
-              <button v-for="(station, index) in branch.stations" :key="station.id" class="diagram-stop" type="button" @click="showStationOnMap(line, station)">
-                <span class="diagram-rail"><i :style="{ borderColor: line.color, background: index === branch.stations.length - 1 ? line.color : '#eef7f8' }" /></span>
-                <span class="diagram-copy"><strong data-i18n-skip>{{ station.name }}</strong><small v-if="index === branch.stations.length - 1">Terminus de branche</small></span>
-                <span v-if="interchangeLinesForStation(line, station.id).length" class="diagram-connections">
-                  <span v-for="other in interchangeLinesForStation(line, station.id)" :key="other.id" role="button" tabindex="0" :title="`${other.name} · ${connectionDistanceLabel(line, station.id, other.id)}`" class="diagram-badge" @click.stop="openConnection(other.id)" @keydown.enter.stop="openConnection(other.id)">
-                    <img v-if="other.customLogoDataUrl" :src="other.customLogoDataUrl"><b v-else :style="{ background: other.color }">{{ other.shortCode }}</b>
-                  </span>
-                </span>
-              </button>
+          <div class="cu-facts">
+            <div class="cu-fact"><span>Demande servie</span><strong>{{ percent(lineReport(activeLine)?.demandSatisfactionRate ?? 1) }}</strong></div>
+            <div class="cu-fact"><span>Attente moyenne</span><strong>{{ Math.round(lineReport(activeLine)?.averageWaitMinutes ?? 0) }} min</strong></div>
+            <div class="cu-fact"><span>Encore en attente · renoncements</span><strong>{{ integer(lineReport(activeLine)?.waitingPassengersAfter ?? 0) }} · {{ integer(lineReport(activeLine)?.lostPassengers ?? 0) }}</strong></div>
+            <div class="cu-fact"><span>Tronçon le plus chargé</span><strong data-i18n-skip>{{ lineReport(activeLine)?.bottleneckSegmentName ?? '—' }} · {{ Math.round((lineReport(activeLine)?.bottleneckSegmentLoadRate ?? 0) * 100) }} %</strong></div>
+            <div class="cu-fact"><span>Longueur · capacité / jour</span><strong>{{ (lineReport(activeLine)?.lengthKm ?? calculateLineLengthKm(activeLine)).toFixed(1) }} km · {{ integer(lineReport(activeLine)?.dailyCapacity ?? 0) }}</strong></div>
+          </div>
+          <section v-if="lineReport(activeLine)" class="cu-section">
+            <h3 class="cu-section__title">Économie de la ligne</h3>
+            <div class="cu-stats">
+              <div class="cu-stat"><span class="cu-stat__value">{{ money(lineReport(activeLine)?.revenue ?? 0) }}</span><span class="cu-stat__label">recettes / jour</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ money(lineReport(activeLine)?.operatingCost ?? 0) }}</span><span class="cu-stat__label">coûts / jour</span></div>
+              <div class="cu-stat" :class="(lineReport(activeLine)?.netResult ?? 0) >= 0 ? 'is-good' : 'is-bad'"><span class="cu-stat__value">{{ (lineReport(activeLine)?.netResult ?? 0) >= 0 ? '+' : '−' }}{{ money(Math.abs(lineReport(activeLine)?.netResult ?? 0)) }}</span><span class="cu-stat__label">résultat / jour</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ lineCostPerPassenger(activeLine) === null ? '—' : `${lineCostPerPassenger(activeLine)!.toFixed(2)} €` }}</span><span class="cu-stat__label">coût par voyageur</span></div>
             </div>
-          </div>
-        </section>
+          </section>
+          <section v-if="lineReport(activeLine)?.diagnostics?.length || lineReport(activeLine)?.topDemandConstraints?.length" class="cu-section">
+            <h3 class="cu-section__title">Ce que CLU remarque</h3>
+            <template v-if="lineReport(activeLine)?.diagnostics?.length">
+              <p v-for="diagnostic in lineReport(activeLine)?.diagnostics" :key="diagnostic.code" class="cu-note" :class="diagnostic.severity === 'CRITICAL' ? 'cu-note--danger' : diagnostic.severity === 'WARNING' ? 'cu-note--warn' : ''"><strong>{{ diagnostic.label }}.</strong> {{ diagnostic.description }} {{ diagnostic.recommendation }}</p>
+            </template>
+            <p v-else class="cu-note">{{ lineReport(activeLine)?.topDemandConstraints?.join(' · ') ?? '' }}</p>
+          </section>
+          <p v-if="!lineReport(activeLine)" class="cu-note">Les chiffres apparaîtront après la première journée d’exploitation.</p>
+        </template>
 
-        <details>
-          <summary>Service & matériel</summary>
-          <div class="choice-row">
-            <button
-              v-for="level in GAME_SERVICE_LEVELS"
-              :key="level.value"
-              type="button"
-              :class="{ active: line.serviceLevel === level.value }"
-              :disabled="!canManageOperations"
-              :title="operationsLockedReason || level.description"
-              @click="setService(line, level.value)"
-            >{{ level.label }}</button>
-          </div>
-          <p class="muted">{{ getServiceLevelDefinition(line.serviceLevel).description }} · service réel {{ percent(lineReport(line)?.serviceFulfillmentRate ?? 0) }}</p>
-
-          <label class="toggle-row">
-            <input type="checkbox" :disabled="!canManageFrequencies" :title="frequencyLockedReason || undefined" :checked="line.serviceProfileMode === 'ADVANCED'" @change="setAdvanced(line, $event)">
-            Gestion Creuse / Normale / Pointe
-          </label>
-          <div v-if="line.serviceProfileMode === 'ADVANCED'" class="form-grid service-profile">
-            <label>Creuse<select :disabled="!canManageFrequencies" :title="frequencyLockedReason || undefined" :value="line.serviceProfile.offPeak" @change="setProfile(line, 'offPeak', $event)"><option v-for="level in GAME_SERVICE_LEVELS" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
-            <label>Normale<select :disabled="!canManageFrequencies" :title="frequencyLockedReason || undefined" :value="line.serviceProfile.normal" @change="setProfile(line, 'normal', $event)"><option v-for="level in GAME_SERVICE_LEVELS" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
-            <label>Pointe<select :disabled="!canManageFrequencies" :title="frequencyLockedReason || undefined" :value="line.serviceProfile.peak" @change="setProfile(line, 'peak', $event)"><option v-for="level in GAME_SERVICE_LEVELS" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
-          </div>
-
-          <TimetableEditor :line="line" :can-edit="canManageSchedules" :locked-reason="scheduleLockedReason" />
-
-          <div class="sub-card">
-            <div class="sub-card__head"><strong>Matériel roulant</strong><b>{{ line.vehicleCount }}/{{ rollingStock.requiredVehicles(line) }}</b></div>
-            <p>
-              {{ rollingStock.performance(line).generation }} ·
-              {{ lineReport(line)?.availableVehicleCount ?? line.vehicleCount }} disponible(s) ·
-              {{ lineReport(line)?.unavailableVehicleCount ?? 0 }} indisponible(s) ·
-              réserve {{ rollingStock.reserveVehicles(line) }}
-            </p>
-            <div class="metrics-grid compact rolling-kpis">
-              <div><span>Capacité / véhicule</span><strong>{{ integer(lineReport(line)?.effectiveVehicleCapacity ?? rollingStock.effectiveCapacity(line)) }}</strong></div>
-              <div><span>Vitesse de base</span><strong>{{ Number(lineReport(line)?.effectiveAverageSpeedKmH ?? rollingStock.effectiveSpeed(line)).toFixed(1) }} km/h</strong></div>
-              <div><span>Régularité</span><strong>{{ Math.round(lineReport(line)?.regularityScore ?? 85) }}/100</strong></div>
-              <div><span>Renfort actif</span><strong>{{ lineReport(line)?.activeBoostVehicleCount ?? (line.regulationMode === 'MANUAL' ? line.manualBoostVehicles : 0) }} véhicule(s)</strong></div>
+        <!-- Service -->
+        <template v-else-if="lineTab === 'SERVICE'">
+          <p v-if="activeLine.schedule?.mode === 'TIMETABLE' && lineSupportsMissions(activeLine)" class="cu-note">Cette ligne roule avec des missions : la desserte et la fréquence se règlent dans l’onglet <button type="button" class="network-inline-link" @click="lineTab = 'MISSIONS'">Missions</button>.</p>
+          <section v-else class="cu-section">
+            <h3 class="cu-section__title">Niveau de service</h3>
+            <div class="cu-segment" role="group">
+              <button v-for="level in GAME_SERVICE_LEVELS" :key="level.value" type="button" :aria-pressed="activeLine.serviceLevel === level.value" :disabled="!canManageOperations" :title="operationsLockedReason || level.description" @click="setService(activeLine, level.value)">{{ level.label }}</button>
             </div>
-            <div class="fleet-adjuster">
-              <span>Parc cible</span>
-              <div class="counter">
-                <button type="button" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" @click="changeFleetDraft(line, -1)">−</button>
-                <input :value="fleetDraft(line)" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" type="number" min="0" step="1" inputmode="numeric" @input="updateFleetDraft(line, $event)">
-                <button type="button" :disabled="!canManageFleet" :title="fleetLockedReason || undefined" @click="changeFleetDraft(line, 1)">+</button>
-              </div>
-              <button type="button" :disabled="!canManageFleet || fleetPending[line.id] || fleetDraft(line) === line.vehicleCount" :title="fleetLockedReason || undefined" @click="applyFleetDraft(line)">{{ fleetPending[line.id] ? 'Application…' : 'Appliquer' }}</button>
-              <button v-if="line.vehicleCount < rollingStock.requiredVehicles(line)" type="button" :disabled="!canManageFleet || fleetPending[line.id]" :title="fleetLockedReason || undefined" @click="completeFleet(line)">Parc recommandé</button>
+            <p class="cu-text">{{ getServiceLevelDefinition(activeLine.serviceLevel).description }} Service réellement assuré : {{ percent(lineReport(activeLine)?.serviceFulfillmentRate ?? 0) }}.</p>
+            <label class="cu-switch"><input type="checkbox" :disabled="!canManageFrequencies" :checked="activeLine.serviceProfileMode === 'ADVANCED'" @change="setAdvanced(activeLine, $event)"><span class="cu-switch__copy"><strong>Heures creuses, normales et de pointe</strong><small>Réglez un niveau différent selon le moment de la journée.</small></span></label>
+            <div v-if="activeLine.serviceProfileMode === 'ADVANCED'" class="cu-fields">
+              <label class="cu-field"><span>Heures creuses</span><select :disabled="!canManageFrequencies" :value="activeLine.serviceProfile.offPeak" @change="setProfile(activeLine, 'offPeak', $event)"><option v-for="level in GAME_SERVICE_LEVELS" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
+              <label class="cu-field"><span>Heures normales</span><select :disabled="!canManageFrequencies" :value="activeLine.serviceProfile.normal" @change="setProfile(activeLine, 'normal', $event)"><option v-for="level in GAME_SERVICE_LEVELS" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
+              <label class="cu-field"><span>Heures de pointe</span><select :disabled="!canManageFrequencies" :value="activeLine.serviceProfile.peak" @change="setProfile(activeLine, 'peak', $event)"><option v-for="level in GAME_SERVICE_LEVELS" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
             </div>
-            <small class="muted">Le nombre est préparé localement puis appliqué en une seule fois : pas de rafale de clics ni de compteur qui se désynchronise.</small>
-          </div>
+          </section>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Régulation</h3>
+            <p class="cu-section__hint">{{ activeLine.regulationMode === 'AUTO' ? 'CLU injecte automatiquement des véhicules de réserve quand une file d’attente apparaît.' : 'Vous choisissez combien de véhicules de réserve renforcent le service. Plus de renfort : moins d’attente, plus d’usure et de coûts.' }}</p>
+            <div class="cu-segment" role="group">
+              <button type="button" :disabled="!canManageOperations" :aria-pressed="activeLine.regulationMode === 'AUTO'" @click="setRegulation(activeLine, 'AUTO')">Automatique</button>
+              <button type="button" :disabled="!canManageOperations" :aria-pressed="activeLine.regulationMode === 'MANUAL'" @click="setRegulation(activeLine, 'MANUAL')">Manuelle</button>
+            </div>
+            <div v-if="activeLine.regulationMode === 'MANUAL'" class="network-counter">
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageOperations" aria-label="Retirer un renfort" @click="changeManualBoost(activeLine, -1)">−</button>
+              <strong>{{ activeLine.manualBoostVehicles ?? 0 }}</strong>
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageOperations || (activeLine.manualBoostVehicles ?? 0) >= rollingStock.reserveVehicles(activeLine)" aria-label="Ajouter un renfort" @click="changeManualBoost(activeLine, 1)">+</button>
+              <span>renfort(s) sur {{ rollingStock.reserveVehicles(activeLine) }} en réserve</span>
+            </div>
+          </section>
+          <section class="cu-section">
+            <h3 class="cu-section__title">{{ lineSupportsMissions(activeLine) ? 'Grille détaillée' : 'Horaires' }}</h3>
+            <p v-if="lineSupportsMissions(activeLine)" class="cu-section__hint">Pour régler chaque départ à la minute. Les missions simples se règlent dans l’onglet Missions.</p>
+            <TimetableEditor :line="activeLine" :can-edit="canManageSchedules" :locked-reason="scheduleLockedReason" />
+          </section>
+        </template>
 
-          <div class="sub-card upgrade-card">
-            <div class="sub-card__head"><strong>Améliorations du matériel</strong><b>{{ rollingStock.performance(line).generation }}</b></div>
-            <p>Choisissez ce que vous voulez améliorer. Aucun catalogue complexe : les améliorations s’appliquent au parc de cette ligne.</p>
-            <div class="upgrade-list">
-              <div v-for="upgrade in rollingStock.upgradeDefinitions" :key="upgrade.key" class="upgrade-row">
-                <div>
-                  <strong>{{ upgrade.label }} · {{ rollingStock.upgradeLevel(line, upgrade.key) }}/{{ rollingStock.maxUpgradeLevel }}</strong>
-                  <small>{{ rollingUpgradeSummary(line, upgrade.key) }} · {{ upgrade.shortEffect }}</small>
-                </div>
+        <!-- Missions (RER, trains) -->
+        <template v-else-if="lineTab === 'MISSIONS'">
+          <LineMissionsPanel :line="activeLine" :can-edit="canManageSchedules" :locked-reason="scheduleLockedReason" @open-tracks="lineTab = 'TRACKS'" />
+        </template>
+
+        <!-- Voies et quais (RER, trains) -->
+        <template v-else-if="lineTab === 'TRACKS'">
+          <LineTracksPanel :line="activeLine" :can-edit="canModifyLines" :locked-reason="modifyLineLockedReason" />
+        </template>
+
+        <!-- Matériel -->
+        <template v-else-if="lineTab === 'FLEET'">
+          <div class="cu-stats">
+            <div class="cu-stat" :class="activeLine.vehicleCount < rollingStock.requiredVehicles(activeLine) ? 'is-warn' : ''"><span class="cu-stat__value">{{ activeLine.vehicleCount }} / {{ rollingStock.requiredVehicles(activeLine) }}</span><span class="cu-stat__label">véhicules / nécessaires</span></div>
+            <div class="cu-stat"><span class="cu-stat__value">{{ integer(lineReport(activeLine)?.effectiveVehicleCapacity ?? rollingStock.effectiveCapacity(activeLine)) }}</span><span class="cu-stat__label">places par véhicule</span></div>
+            <div class="cu-stat"><span class="cu-stat__value">{{ Number(lineReport(activeLine)?.effectiveAverageSpeedKmH ?? rollingStock.effectiveSpeed(activeLine)).toFixed(0) }} km/h</span><span class="cu-stat__label">vitesse commerciale</span></div>
+            <div class="cu-stat" :class="activeLine.fleetCondition < 55 ? 'is-bad' : activeLine.fleetCondition < 75 ? 'is-warn' : ''"><span class="cu-stat__value">{{ Math.round(activeLine.fleetCondition) }} %</span><span class="cu-stat__label">état du parc</span></div>
+          </div>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Taille du parc</h3>
+            <p class="cu-section__hint">{{ rollingStock.performance(activeLine).generation }} · {{ lineReport(activeLine)?.availableVehicleCount ?? activeLine.vehicleCount }} disponible(s), {{ lineReport(activeLine)?.unavailableVehicleCount ?? 0 }} indisponible(s), réserve de {{ rollingStock.reserveVehicles(activeLine) }}.</p>
+            <div class="network-counter">
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageFleet" aria-label="Un véhicule de moins" @click="changeFleetDraft(activeLine, -1)">−</button>
+              <input class="cu-input network-counter__input" :value="fleetDraft(activeLine)" :disabled="!canManageFleet" type="number" min="0" step="1" inputmode="numeric" aria-label="Parc cible" @input="updateFleetDraft(activeLine, $event)">
+              <button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageFleet" aria-label="Un véhicule de plus" @click="changeFleetDraft(activeLine, 1)">+</button>
+              <button type="button" class="cu-btn cu-btn--sm cu-btn--primary" :disabled="!canManageFleet || fleetPending[activeLine.id] || fleetDraft(activeLine) === activeLine.vehicleCount" @click="applyFleetDraft(activeLine)">{{ fleetPending[activeLine.id] ? 'Application…' : 'Appliquer' }}</button>
+              <button v-if="activeLine.vehicleCount < rollingStock.requiredVehicles(activeLine)" type="button" class="cu-btn cu-btn--sm" :disabled="!canManageFleet || fleetPending[activeLine.id]" @click="completeFleet(activeLine)">Parc recommandé</button>
+            </div>
+          </section>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Améliorations</h3>
+            <div class="cu-facts">
+              <div v-for="upgrade in rollingStock.upgradeDefinitions" :key="upgrade.key" class="cu-fact network-upgrade">
+                <span><b>{{ upgrade.label }}</b> · niveau {{ rollingStock.upgradeLevel(activeLine, upgrade.key) }}/{{ rollingStock.maxUpgradeLevel }}<small>{{ rollingUpgradeSummary(activeLine, upgrade.key) }}</small></span>
                 <button
                   type="button"
-                  :disabled="!canManageFleet || rollingStock.isUpgradePending(line.id, upgrade.key) || rollingStock.upgradeLevel(line, upgrade.key) >= rollingStock.maxUpgradeLevel"
+                  class="cu-btn cu-btn--sm"
+                  :disabled="!canManageFleet || rollingStock.isUpgradePending(activeLine.id, upgrade.key) || rollingStock.upgradeLevel(activeLine, upgrade.key) >= rollingStock.maxUpgradeLevel"
                   :title="fleetLockedReason || upgrade.description"
-                  @click="improveRollingStock(line, upgrade.key)"
-                >
-                  {{ rollingStock.isUpgradePending(line.id, upgrade.key) ? 'Amélioration…' : rollingStock.upgradeLevel(line, upgrade.key) >= rollingStock.maxUpgradeLevel ? 'Maximum' : `Améliorer · ${money(rollingStock.upgradeCost(line, upgrade.key))}` }}
-                </button>
+                  @click="improveRollingStock(activeLine, upgrade.key)"
+                >{{ rollingStock.isUpgradePending(activeLine.id, upgrade.key) ? 'Amélioration…' : rollingStock.upgradeLevel(activeLine, upgrade.key) >= rollingStock.maxUpgradeLevel ? 'Maximum' : money(rollingStock.upgradeCost(activeLine, upgrade.key)) }}</button>
               </div>
             </div>
-          </div>
-
-          <div class="sub-card regulation-card">
-            <div class="sub-card__head"><strong>Régulation</strong><b>{{ line.regulationMode === 'AUTO' ? 'Automatique' : 'Manuelle' }}</b></div>
-            <p v-if="line.regulationMode === 'AUTO'">CLU garde la fréquence cible et injecte automatiquement une partie de la réserve lorsqu’une file d’attente apparaît. C’est le mode conseillé si vous ne voulez pas microgérer.</p>
-            <p v-else>Choisissez combien de véhicules de réserve sont injectés au-delà du service normal. Plus de renfort = moins d’attente, mais davantage d’usure et de coûts.</p>
-            <div class="choice-row">
-              <button type="button" :disabled="!canManageOperations" :title="operationsLockedReason || undefined" :class="{ active: line.regulationMode === 'AUTO' }" @click="setRegulation(line, 'AUTO')">Auto</button>
-              <button type="button" :disabled="!canManageOperations" :title="operationsLockedReason || undefined" :class="{ active: line.regulationMode === 'MANUAL' }" @click="setRegulation(line, 'MANUAL')">Manuel</button>
+          </section>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Maintenance</h3>
+            <div class="cu-segment" role="group">
+              <button v-for="level in GAME_MAINTENANCE_LEVELS" :key="level.value" type="button" :aria-pressed="activeLine.maintenanceLevel === level.value" :disabled="!canManageOperations" :title="operationsLockedReason || level.description" @click="setMaintenance(activeLine, level.value)">{{ level.label }}</button>
             </div>
-            <div v-if="line.regulationMode === 'MANUAL'" class="counter regulation-counter">
-              <button type="button" :disabled="!canManageOperations" :title="operationsLockedReason || undefined" @click="changeManualBoost(line, -1)">−</button>
-              <b>{{ line.manualBoostVehicles ?? 0 }}</b>
-              <button type="button" :disabled="!canManageOperations || (line.manualBoostVehicles ?? 0) >= rollingStock.reserveVehicles(line)" :title="operationsLockedReason || undefined" @click="changeManualBoost(line, 1)">+</button>
-              <span>véhicule(s) de renfort sur {{ rollingStock.reserveVehicles(line) }} en réserve</span>
+            <p class="cu-text">{{ GAME_MAINTENANCE_LEVELS.find(item => item.value === activeLine?.maintenanceLevel)?.description }} État : {{ maintenance.conditionLabel(activeLine.fleetCondition) }}.</p>
+            <div><button type="button" class="cu-btn cu-btn--sm" :disabled="!canManageOperations || maintenance.overhaulCost(activeLine) <= 0" @click="canManageOperations && maintenance.overhaulLine(activeLine.id)">Remise à neuf · {{ money(maintenance.overhaulCost(activeLine)) }}</button></div>
+          </section>
+        </template>
+
+        <!-- Stations -->
+        <template v-else-if="lineTab === 'STATIONS'">
+          <section class="cu-section">
+            <h3 class="cu-section__title">Schéma de ligne</h3>
+            <ol class="network-diagram" :style="{ '--line': activeLine.color }">
+              <li v-for="(station, index) in activeLine.stations" :key="station.id" :class="{ terminus: index === 0 || index === activeLine.stations.length - 1 }">
+                <button type="button" class="network-diagram__stop" @click="showStationOnMap(activeLine, station)">
+                  <span class="network-diagram__dot" />
+                  <span class="network-diagram__name" data-i18n-skip>{{ station.name }}</span>
+                  <span v-if="interchangeLinesForStation(activeLine, station.id).length" class="network-diagram__links">
+                    <span v-for="other in interchangeLinesForStation(activeLine, station.id)" :key="other.id" class="cu-badge network-diagram__badge" role="button" tabindex="0" :style="{ '--badge': other.color, '--badge-ink': badgeInk(other.color) }" :title="`${other.name} · ${connectionDistanceLabel(activeLine, station.id, other.id)}`" @click.stop="openConnection(other.id)" @keydown.enter.stop="openConnection(other.id)">{{ other.shortCode }}</span>
+                  </span>
+                </button>
+              </li>
+            </ol>
+            <div v-for="branch in (activeLine.branches ?? [])" :key="branch.id" class="network-branch">
+              <p class="cu-label">Branche depuis <span data-i18n-skip>{{ branchJunctionName(activeLine, branch.fromStationId) }}</span></p>
+              <ol class="network-diagram" :style="{ '--line': activeLine.color }">
+                <li v-for="(station, index) in branch.stations" :key="station.id" :class="{ terminus: index === branch.stations.length - 1 }">
+                  <button type="button" class="network-diagram__stop" @click="showStationOnMap(activeLine, station)">
+                    <span class="network-diagram__dot" />
+                    <span class="network-diagram__name" data-i18n-skip>{{ station.name }}</span>
+                  </button>
+                </li>
+              </ol>
             </div>
-          </div>
-        </details>
-
-        <details>
-          <summary>Maintenance & fiabilité</summary>
-          <div class="choice-row">
-            <button
-              v-for="level in GAME_MAINTENANCE_LEVELS"
-              :key="level.value"
-              type="button"
-              :class="{ active: line.maintenanceLevel === level.value }"
-              :disabled="!canManageOperations"
-              :title="operationsLockedReason || level.description"
-              @click="setMaintenance(line, level.value)"
-            >{{ level.label }}</button>
-          </div>
-          <div class="sub-card">
-            <div class="sub-card__head"><strong>État du parc</strong><b>{{ Math.round(line.fleetCondition) }} % · {{ maintenance.conditionLabel(line.fleetCondition) }}</b></div>
-            <p>{{ GAME_MAINTENANCE_LEVELS.find(item => item.value === line.maintenanceLevel)?.description }}</p>
-            <button type="button" :disabled="!canManageOperations || maintenance.overhaulCost(line) <= 0" :title="operationsLockedReason || undefined" @click="canManageOperations && maintenance.overhaulLine(line.id)">Remise à neuf · {{ money(maintenance.overhaulCost(line)) }}</button>
-          </div>
-        </details>
-
-        <details>
-          <summary>Contrôle & fraude</summary>
-          <div class="sub-card">
-            <div class="sub-card__head"><strong>{{ line.inspectionMode === 'AUTO' ? 'Contrôle automatique' : 'Contrôle manuel' }}</strong><button type="button" :disabled="!canManageOperations" :title="operationsLockedReason || undefined" @click="canManageOperations && inspection.setMode(line.id, line.inspectionMode === 'AUTO' ? 'CUSTOM' : 'AUTO')">Basculer</button></div>
-            <div v-if="line.inspectionMode === 'CUSTOM'" class="counter"><button type="button" aria-label="Retirer un contrôleur" :disabled="!canManageOperations" :title="operationsLockedReason || undefined" @click="changeControllerCount(line, -1)">−</button><b>{{ line.controllerCount }}</b><button type="button" aria-label="Ajouter un contrôleur" :disabled="!canManageOperations" :title="operationsLockedReason || undefined" @click="changeControllerCount(line, 1)">+</button><span>contrôleurs</span></div>
-            <div class="metrics-grid compact">
-              <div><span>Fraudeurs estimés</span><strong>{{ integer(lineReport(line)?.fraudPassengers ?? 0) }}</strong></div>
-              <div><span>Contrôlés verbalisés</span><strong>{{ integer(lineReport(line)?.detectedFraudPassengers ?? 0) }}</strong></div>
-              <div><span>Amende payée</span><strong>{{ integer(lineReport(line)?.finePayingPassengers ?? 0) }}</strong></div>
-              <div><span>Montant amende</span><strong>{{ GAME_FINE_AMOUNT }} €</strong></div>
-              <div><span>Amendes encaissées</span><strong>{{ money(lineReport(line)?.fineRevenue ?? 0) }}</strong></div>
-              <div><span>Coût contrôle</span><strong>{{ money(lineReport(line)?.controlCost ?? 0) }}</strong></div>
-              <div><span>Perte fraude</span><strong>{{ money(lineReport(line)?.fraudRevenueLoss ?? 0) }}</strong></div>
+          </section>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Aménagement des stations</h3>
+            <p class="cu-section__hint">Simple : économique, peu capacitaire. Aménagée : l’équilibre. Pôle : grande capacité et accessibilité pour les correspondances.</p>
+            <div class="cu-facts">
+              <div v-for="station in (network.editDraft.value?.id === activeLine.id ? allLineStations(network.editDraft.value) : allLineStations(activeLine))" :key="station.id" class="cu-fact network-station">
+                <button type="button" class="network-station__main" @click="selection.selectStation(activeLine.id, station.id)">
+                  <b data-i18n-skip>{{ station.name }}</b>
+                  <small>{{ stations.facilityDefinition(station).label }} · {{ integer(stations.dailyCapacity(activeLine, station)) }} voy./jour · {{ stations.interchangeLineCount(activeLine, station) }} correspondance(s)</small>
+                </button>
+                <span class="cu-actions">
+                  <button type="button" class="cu-btn cu-btn--sm cu-btn--quiet" title="Localiser sur la carte" aria-label="Localiser sur la carte" @click="showStationOnMap(activeLine, station)"><CuIcon name="map-pin" :size="16" /></button>
+                  <template v-if="network.editDraft.value?.id === activeLine.id">
+                    <button type="button" class="cu-btn cu-btn--sm" @click="network.requestInsertAfter(station.id)">Dévier après</button>
+                    <button type="button" class="cu-btn cu-btn--sm" @click="network.requestMoveStation(station.id)">Déplacer</button>
+                    <button type="button" class="cu-btn cu-btn--sm" :disabled="!network.canRemoveDraftStation(station.id)" @click="removeDraftStation(station.id)">Retirer</button>
+                  </template>
+                  <button v-else-if="stations.nextLevel(station)" type="button" class="cu-btn cu-btn--sm" :disabled="!canManageStations || stations.isUpgradePending(activeLine.id, station.id)" :title="stationLockedReason || nextStationLevelDescription(station)" @click="canManageStations && stations.upgradeStation(activeLine.id, station.id)">{{ stations.isUpgradePending(activeLine.id, station.id) ? 'Amélioration…' : `Améliorer · ${money(stations.upgradeCost(activeLine, station))}` }}</button>
+                </span>
+              </div>
             </div>
-          </div>
-        </details>
+          </section>
+        </template>
 
-        <details>
-          <summary>Stations & pôles</summary>
-          <p class="muted">Simple = économique mais peu capacitaire · Aménagée = équilibre standard · Pôle = forte capacité/accessibilité pour les correspondances, avec un coût supérieur.</p>
-          <div class="station-list">
-            <div v-for="station in (network.editDraft.value?.id === line.id ? allLineStations(network.editDraft.value) : allLineStations(line))" :key="station.id" class="station-row">
-              <button class="station-main" type="button" @click="selection.selectStation(line.id, station.id)">
-                <strong data-i18n-skip>{{ station.name }}</strong>
-                <small>{{ stations.facilityDefinition(station).label }} · cap. {{ integer(stations.dailyCapacity(line, station)) }} · {{ stations.interchangeLineCount(line, station) }} correspondance(s)</small>
-              </button>
-              <button type="button" title="Localiser sur la carte" @click="showStationOnMap(line, station)">◎</button>
-              <template v-if="network.editDraft.value?.id === line.id">
-                <button type="button" @click="network.requestInsertAfter(station.id)">Dévier après</button>
-                <button type="button" @click="network.requestMoveStation(station.id)">Déplacer</button>
-                <button type="button" :disabled="!network.canRemoveDraftStation(station.id)" @click="removeDraftStation(station.id)">Retirer</button>
-              </template>
-              <template v-else>
-                <button v-if="stations.nextLevel(station)" type="button" :disabled="!canManageStations || stations.isUpgradePending(line.id, station.id)" :title="stationLockedReason || nextStationLevelDescription(station)" @click="canManageStations && stations.upgradeStation(line.id, station.id)">{{ stations.isUpgradePending(line.id, station.id) ? 'Amélioration…' : `Améliorer · ${money(stations.upgradeCost(line, station))}` }}</button>
-              </template>
+        <!-- Contrôle -->
+        <template v-else-if="lineTab === 'CONTROL'">
+          <section class="cu-section">
+            <h3 class="cu-section__title">Contrôle des titres</h3>
+            <div class="cu-segment" role="group">
+              <button type="button" :disabled="!canManageOperations" :aria-pressed="activeLine.inspectionMode === 'AUTO'" @click="canManageOperations && activeLine.inspectionMode !== 'AUTO' && inspection.setMode(activeLine.id, 'AUTO')">Automatique</button>
+              <button type="button" :disabled="!canManageOperations" :aria-pressed="activeLine.inspectionMode === 'CUSTOM'" @click="canManageOperations && activeLine.inspectionMode !== 'CUSTOM' && inspection.setMode(activeLine.id, 'CUSTOM')">Manuel</button>
             </div>
+            <div v-if="activeLine.inspectionMode === 'CUSTOM'" class="network-counter">
+              <button type="button" class="cu-btn cu-btn--sm" aria-label="Retirer un contrôleur" :disabled="!canManageOperations" @click="changeControllerCount(activeLine, -1)">−</button>
+              <strong>{{ activeLine.controllerCount }}</strong>
+              <button type="button" class="cu-btn cu-btn--sm" aria-label="Ajouter un contrôleur" :disabled="!canManageOperations" @click="changeControllerCount(activeLine, 1)">+</button>
+              <span>contrôleur(s) sur la ligne</span>
+            </div>
+          </section>
+          <div class="cu-facts">
+            <div class="cu-fact"><span>Fraudeurs estimés</span><strong>{{ integer(lineReport(activeLine)?.fraudPassengers ?? 0) }}</strong></div>
+            <div class="cu-fact"><span>Verbalisés</span><strong>{{ integer(lineReport(activeLine)?.detectedFraudPassengers ?? 0) }}</strong></div>
+            <div class="cu-fact"><span>Amendes payées</span><strong>{{ integer(lineReport(activeLine)?.finePayingPassengers ?? 0) }} × {{ GAME_FINE_AMOUNT }} €</strong></div>
+            <div class="cu-fact"><span>Amendes encaissées</span><strong>{{ money(lineReport(activeLine)?.fineRevenue ?? 0) }}</strong></div>
+            <div class="cu-fact"><span>Coût du contrôle</span><strong>{{ money(lineReport(activeLine)?.controlCost ?? 0) }}</strong></div>
+            <div class="cu-fact"><span>Perte due à la fraude</span><strong>{{ money(lineReport(activeLine)?.fraudRevenueLoss ?? 0) }}</strong></div>
           </div>
-        </details>
+        </template>
 
-        <section class="line-auto-reading">
-<div v-if="lineReport(line)?.diagnostics?.length" class="diagnostic-list">
-          <strong class="diagnostic-title">Lecture automatique de la ligne</strong>
-          <article
-            v-for="diagnostic in lineReport(line)?.diagnostics"
-            :key="diagnostic.code"
-            class="diagnostic-card"
-            :class="`diag-${diagnostic.severity.toLowerCase()}`"
-          >
-            <div><strong>{{ diagnostic.label }}</strong><span>{{ diagnostic.description }}</span></div>
-            <small>{{ diagnostic.recommendation }}</small>
-          </article>
-        </div>
-        <div v-else-if="lineReport(line)?.topDemandConstraints?.length" class="explain-box">
-          <strong>Ce qui limite actuellement la ligne</strong>
-          <span>{{ lineReport(line)?.topDemandConstraints?.join(' · ') ?? '' }}</span>
-        </div>
-        </section>
-      </div>
-      </article>
-    </template>
-  </section>
+        <!-- Identité -->
+        <template v-else>
+          <section class="cu-section">
+            <h3 class="cu-section__title">Identité de la ligne</h3>
+            <div class="network-identity">
+              <label class="cu-field network-identity__name"><span>Nom</span><input :value="lineNameDraft(activeLine)" @input="updateNameDraft(activeLine.id, $event)"></label>
+              <label class="cu-field"><span>Indice</span><input :value="lineCodeDraft(activeLine)" maxlength="4" @input="updateCodeDraft(activeLine.id, $event)"></label>
+              <label class="cu-field"><span>Couleur</span><input class="network-color" type="color" :value="lineColorDraft(activeLine)" @input="updateColorDraft(activeLine.id, $event)"></label>
+            </div>
+            <div class="network-logo">
+              <span class="cu-badge cu-badge--lg" :style="{ '--badge': lineColorDraft(activeLine), '--badge-ink': badgeInk(lineColorDraft(activeLine)) }"><img v-if="lineLogoDraft(activeLine)" :src="lineLogoDraft(activeLine)" :alt="activeLine.name"><template v-else>{{ lineCodeDraft(activeLine) }}</template></span>
+              <span class="cu-text">Logo personnalisé facultatif. Sans image, CLU affiche l’indice dans la couleur de la ligne.</span>
+              <span class="cu-actions">
+                <label class="cu-btn cu-btn--sm">Importer une image<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden @change="importLineLogo(activeLine, $event)"></label>
+                <button v-if="lineLogoDraft(activeLine)" type="button" class="cu-btn cu-btn--sm cu-btn--quiet" @click="removeLineLogo(activeLine)">Retirer</button>
+              </span>
+            </div>
+            <div class="cu-actions">
+              <button type="button" class="cu-btn cu-btn--primary" :disabled="!canModifyLines" :title="modifyLineLockedReason || undefined" @click="applyIdentity(activeLine)">Appliquer</button>
+              <button type="button" class="cu-btn cu-btn--quiet" @click="cancelIdentity(activeLine)">Annuler</button>
+            </div>
+          </section>
+        </template>
+      </template>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.network-panel{display:grid;gap:24px}.section-head,.line-summary,.project-bar,.sub-card__head,.create-row,.button-row,.counter,.toggle-row,.scope-row{display:flex;align-items:center;gap:10px}.section-head,.line-summary,.project-bar,.sub-card__head{justify-content:space-between}.eyebrow{font-size:calc(11px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.12em;opacity:.55}.section-head h2{margin:2px 0 0;font-size:calc(24px * var(--clu-text-scale,1))}.pill{padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.08);font-size:calc(12px * var(--clu-text-scale,1))}.map-hint,.project-bar,.create-card,.line-card,.explain-box,.sub-card,.network-overview{border:1px solid rgba(255,255,255,.09);background:rgba(13,20,26,.78);border-radius:14px}.map-hint{padding:10px 12px;color:#9ee8ef}.network-overview{padding:16px;display:grid;gap:14px}.scope-row{flex-wrap:wrap;margin-bottom:0}.scope-row button{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.045);color:inherit;border-radius:8px;padding:6px 9px;cursor:pointer}.scope-row button.active{border-color:rgba(80,210,220,.48);background:rgba(80,210,220,.15)}.scope-row i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}.overview-metrics{margin-bottom:0}.project-bar,.create-card{padding:12px}.project-bar small{display:block;opacity:.6;margin-top:3px}.mode-grid,.choice-row{display:flex;gap:6px;flex-wrap:wrap}.mode-button,.choice-row button,.button-row button,.counter button,.station-row>button,.sub-card button{border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:7px 10px;cursor:pointer}.mode-button.active,.choice-row button.active,.primary{background:rgba(80,210,220,.18)!important;border-color:rgba(80,210,220,.5)!important}.mode-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}.create-row{margin-top:10px}.create-row input{flex:1}.line-card{overflow:hidden}.line-card.selected{border-color:rgba(80,210,220,.35)}.line-summary-row{display:flex;align-items:stretch}.line-summary{flex:1;min-width:0;width:100%;border:0;background:transparent;color:inherit;padding:15px 8px 15px 14px;text-align:left;cursor:pointer}.line-delete-button{flex:none;align-self:center;width:34px;height:34px;margin-right:10px;border:1px solid rgba(255,105,105,.28);border-radius:9px;background:rgba(180,50,50,.08);color:#ff7e88;font-size:calc(14px * var(--clu-text-scale,1));display:grid;place-items:center;cursor:pointer;opacity:1}.line-delete-button:hover,.line-delete-button:focus-visible{color:#ffb0b6;border-color:rgba(255,105,105,.5);background:rgba(180,50,50,.16)}.line-badge{width:38px;height:38px;display:grid;grid-template-columns:auto auto;place-content:center;gap:2px;color:#081014;font-weight:800;flex:none}.line-badge b{font-size:calc(12px * var(--clu-text-scale,1))}.line-emblem{font-size:calc(9px * var(--clu-text-scale,1));line-height:1;opacity:.72}.badge-circle{border-radius:50%}.badge-rounded{border-radius:10px}.badge-square{border-radius:3px}.badge-diamond{transform:rotate(45deg);border-radius:4px}.badge-diamond>*{transform:rotate(-45deg)}.line-title{display:grid;flex:1}.line-title small{opacity:.6;margin-top:2px}.line-kpis{display:grid;text-align:right}.line-kpis small{opacity:.55}.chevron{font-size:calc(20px * var(--clu-text-scale,1));opacity:.6}.line-actions{display:flex;gap:8px;padding:0 12px 12px}.line-actions button{border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:7px 10px;cursor:pointer}.line-details{padding:10px 14px 30px;display:grid;gap:28px}.metrics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}.metrics-grid.compact{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics-grid>div{padding:12px;border-radius:9px;background:rgba(255,255,255,.04);display:grid;gap:3px}.metrics-grid span{font-size:calc(10px * var(--clu-text-scale,1));opacity:.55}.metrics-grid strong{font-size:calc(13px * var(--clu-text-scale,1))}.metrics-grid .wide{grid-column:span 2}.explain-box{padding:10px;display:grid;gap:4px}.explain-box span,.muted{font-size:calc(12px * var(--clu-text-scale,1));opacity:.65}.line-diagram{padding:14px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.025)}.diagram-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:11px}.diagram-head small{font-size:calc(10px * var(--clu-text-scale,1));opacity:.5;text-align:right}.diagram-stations{display:grid}.diagram-branch{margin-top:10px;padding:9px 9px 5px;border-radius:9px;background:rgba(255,255,255,.025);border-left:2px solid rgba(255,255,255,.13)}.branch-label{display:block;margin:0 0 5px 4px;font-size:calc(9px * var(--clu-text-scale,1));opacity:.5}.diagram-stop{border:0;background:transparent;color:inherit;display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,140px);align-items:center;min-height:38px;text-align:left;cursor:pointer;padding:0}.diagram-rail{align-self:stretch;position:relative;display:grid;place-items:center}.diagram-rail:before{content:'';position:absolute;top:0;bottom:0;width:3px;background:rgba(255,255,255,.14)}.diagram-stop:first-child .diagram-rail:before{top:50%}.diagram-stop:last-child .diagram-rail:before{bottom:50%}.diagram-rail i{position:relative;z-index:1;width:10px;height:10px;border:3px solid;border-radius:50%;box-shadow:0 0 0 2px #0e171d}.diagram-copy{display:grid;gap:1px;min-width:0;padding:5px 0}.diagram-copy strong{font-size:calc(11px * var(--clu-text-scale,1));overflow-wrap:anywhere}.diagram-copy small{font-size:calc(8px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.08em;opacity:.45}.diagram-connections{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;align-content:center;max-width:140px}.diagram-badge,.diagram-badge img,.diagram-badge b{width:25px;height:25px;border-radius:7px;display:grid;place-items:center}.diagram-badge{border:0;padding:0;background:transparent;cursor:pointer}.diagram-badge img{object-fit:contain;background:#fff}.diagram-badge b{font-size:calc(8px * var(--clu-text-scale,1));color:#081014}.diagnostic-list{display:grid;gap:9px}.diagnostic-title{font-size:calc(12px * var(--clu-text-scale,1));margin-bottom:2px}.diagnostic-card{padding:11px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);display:grid;gap:7px}.diagnostic-card>div{display:grid;gap:3px}.diagnostic-card span,.diagnostic-card small{font-size:calc(10px * var(--clu-text-scale,1));line-height:1.45;opacity:.62}.diagnostic-card small{padding-top:6px;border-top:1px solid rgba(255,255,255,.06);opacity:.78}.fleet-adjuster{display:grid;grid-template-columns:auto minmax(120px,1fr) auto auto;align-items:center;gap:7px;margin-top:10px}.fleet-adjuster>span{font-size:calc(10px * var(--clu-text-scale,1));opacity:.62}.fleet-adjuster .counter{margin:0}.fleet-adjuster input{width:62px;min-width:0;text-align:center;background:#121c23;color:inherit;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:7px}.fleet-adjuster>button{white-space:nowrap}.diag-critical{border-color:rgba(235,91,91,.32);background:rgba(180,50,50,.055)}.diag-warning{border-color:rgba(231,171,74,.24);background:rgba(177,118,40,.045)}.diag-good{border-color:rgba(77,208,138,.2);background:rgba(48,159,102,.045)}details{border-top:1px solid rgba(255,255,255,.07);padding-top:23px;margin-top:8px}details+details{margin-top:10px}summary{cursor:pointer;font-weight:700;margin-bottom:18px}.choice-row{margin-bottom:12px}.choice-row+.muted{margin:0 0 18px;line-height:1.55}.form-grid+.muted{margin:13px 0 0;line-height:1.55}.button-row{margin-top:14px}.toggle-row{margin:17px 0 14px}.service-profile{margin-bottom:17px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.form-grid label{display:grid;gap:4px;font-size:calc(11px * var(--clu-text-scale,1));opacity:.75}.form-grid input,.form-grid select,.create-row input{background:#121c23;color:#edf6f7;color-scheme:dark;border:1px solid rgba(255,255,255,.12);color:inherit;border-radius:8px;padding:8px}.sub-card{padding:16px;margin-top:18px}.sub-card p{font-size:calc(12px * var(--clu-text-scale,1));opacity:.65;line-height:1.55;margin:10px 0 14px}.counter b{min-width:24px;text-align:center}.station-list{display:grid;gap:11px;margin-top:14px}.station-row{display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.035)}.station-main{flex:1!important;text-align:left;display:grid}.station-main small{opacity:.55;margin-top:3px}.line-badge img{width:100%;height:100%;object-fit:contain;background:rgba(255,255,255,.9)}.wide-field{grid-column:1/-1}.logo-upload{display:grid;gap:7px;font-size:calc(11px * var(--clu-text-scale,1));color:#edf6f7}.logo-upload>span{opacity:.75}.logo-upload-row{display:flex;align-items:center;gap:8px}.logo-preview{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;overflow:hidden;color:#081014}.logo-preview img{width:100%;height:100%;object-fit:contain;background:rgba(255,255,255,.9)}.file-button,.logo-upload-row>button{border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:8px 10px;cursor:pointer}.file-button input{display:none}.logo-upload small{opacity:.5;line-height:1.4}.danger{color:#ff9c9c!important}.empty{padding:18px;text-align:center;opacity:.6}.network-pulse{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;border-radius:11px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025)}.network-pulse>div{display:grid;gap:3px}.network-pulse span{font-size:calc(9px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.08em;opacity:.5}.network-pulse strong{font-size:calc(13px * var(--clu-text-scale,1))}.network-pulse small{font-size:calc(10px * var(--clu-text-scale,1));line-height:1.4;opacity:.58}.pulse-critical{border-color:rgba(236,91,91,.32);background:rgba(191,53,53,.08)}.pulse-warning{border-color:rgba(233,174,75,.25);background:rgba(192,130,40,.06)}.pulse-good{border-color:rgba(82,211,143,.22);background:rgba(44,160,103,.06)}.priority-line{border-left:1px solid rgba(255,255,255,.08);padding-left:12px}.trend-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.trend-row>span{display:grid;gap:2px;padding:9px;border-radius:9px;background:rgba(255,255,255,.035)}.trend-row small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.5}.trend-row b{font-size:calc(12px * var(--clu-text-scale,1))}.rolling-kpis{margin:12px 0 2px}.upgrade-card,.regulation-card{margin-top:14px}.upgrade-list{display:grid;gap:9px}.upgrade-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;border-radius:10px;background:rgba(255,255,255,.035)}.upgrade-row>div{display:grid;gap:4px}.upgrade-row strong{font-size:calc(11px * var(--clu-text-scale,1))}.upgrade-row small{font-size:calc(9px * var(--clu-text-scale,1));line-height:1.45;opacity:.56}.upgrade-row button{white-space:nowrap}.upgrade-row button:disabled,.regulation-counter button:disabled{opacity:.38;cursor:not-allowed}.regulation-counter{margin-top:13px;flex-wrap:wrap}.regulation-counter span{font-size:calc(10px * var(--clu-text-scale,1));opacity:.6}
-.my-lines-heading{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:calc(10px * var(--clu-text-scale,1));font-weight:800;text-transform:uppercase;letter-spacing:.12em;opacity:.8}.my-lines-heading>i{height:1px;flex:1;background:rgba(255,255,255,.08)}.line-groups-actions{display:flex;gap:5px}.line-groups-actions button{border:1px solid rgba(255,255,255,.09);border-radius:7px;background:rgba(255,255,255,.035);color:inherit;padding:4px 7px;font-size:calc(8px * var(--clu-text-scale,1));cursor:pointer;text-transform:none;letter-spacing:0}.line-mode-heading{width:100%;display:flex;align-items:center;gap:8px;margin:6px 2px -10px;padding:7px 2px 2px;border:0;background:transparent;color:inherit;cursor:pointer;text-align:left;font-size:calc(10px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.09em}.line-mode-heading:hover strong{color:#a8f5f8}.line-mode-heading strong{font-size:inherit}.line-mode-heading>span:not(.line-mode-dot):not(.line-mode-chevron){min-width:20px;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,.07);text-align:center;font-size:calc(9px * var(--clu-text-scale,1));opacity:.68}.line-mode-heading i{height:1px;flex:1;background:rgba(255,255,255,.07)}.line-mode-chevron{width:14px;flex:none;text-align:center;opacity:.6}.line-mode-dot{width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.06)}.line-finance-card{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:11px;background:rgba(255,255,255,.025)}.line-finance-card>div{display:grid;gap:3px}.line-finance-card span{font-size:calc(9px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.06em;opacity:.5}.line-finance-card strong{font-size:calc(12px * var(--clu-text-scale,1))}.line-finance-card>small{grid-column:1/-1;font-size:calc(9px * var(--clu-text-scale,1));opacity:.55;line-height:1.4}.line-finance-card.finance-positive{border-color:rgba(82,211,143,.2)}.line-finance-card.finance-warning{border-color:rgba(233,174,75,.28)}.line-actions{flex-wrap:wrap}.identity-editor{margin:0 12px 6px;padding:14px;border:1px solid rgba(79,211,220,.18);border-radius:12px;background:rgba(79,211,220,.04);display:grid;gap:13px}.identity-editor__head{display:flex;align-items:end;justify-content:space-between;gap:12px}.identity-editor__head>div{display:grid;gap:2px}.identity-editor__head small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.55}.identity-editor__actions{display:flex;justify-content:flex-end;gap:8px}.identity-editor__actions button{border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:8px 11px;cursor:pointer}.identity-editor__actions .primary{background:rgba(80,210,220,.18)!important;border-color:rgba(80,210,220,.5)!important}
-.scope-large-network-hint{display:block;margin:-3px 0 8px;font-size:calc(9px * var(--clu-text-scale,1));line-height:1.4;opacity:.46}.visible-count{font-size:calc(8px * var(--clu-text-scale,1));padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.06);letter-spacing:0}.line-browser{display:grid;gap:8px;margin:0 0 5px;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.022)}.line-search{height:36px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px;padding:0 9px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:#111b22}.line-search>span{opacity:.5}.line-search input{min-width:0;border:0;outline:0;background:transparent;color:inherit;font-size:calc(10px * var(--clu-text-scale,1))}.line-search button{border:0;background:transparent;color:inherit;opacity:.5;cursor:pointer;font-size:16px}.line-filter-row{display:flex;gap:5px;flex-wrap:wrap}.line-filter-row button{border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(255,255,255,.035);color:inherit;padding:6px 8px;font-size:calc(8px * var(--clu-text-scale,1));cursor:pointer}.line-filter-row button.active{border-color:rgba(79,211,220,.34);background:rgba(79,211,220,.12);color:#c7fbff}.pinned-lines{display:flex;align-items:center;gap:5px;min-width:0;padding:2px 2px 5px;overflow-x:auto;scrollbar-width:thin}.pinned-lines>span{flex:none;margin-right:2px;font-size:calc(8px * var(--clu-text-scale,1));font-weight:850;text-transform:uppercase;letter-spacing:.1em;opacity:.45}.pinned-lines button{flex:none;display:flex;align-items:center;gap:5px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(255,255,255,.035);color:inherit;padding:5px 7px;cursor:pointer}.pinned-lines i{width:7px;height:7px;border-radius:50%}.pinned-lines b{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(9px * var(--clu-text-scale,1))}.filtered-empty{display:grid;gap:8px}.filtered-empty button{justify-self:center;border:1px solid rgba(79,211,220,.25);background:rgba(79,211,220,.08);color:inherit;border-radius:8px;padding:6px 9px;cursor:pointer}.line-pin-button{width:34px;flex:none;border:0!important;background:transparent!important;color:#d7e3e6!important;font-size:17px!important;opacity:.5;cursor:pointer}.line-pin-button.active{color:#ffd972!important;opacity:1}.line-actions button.active{border-color:rgba(79,211,220,.35)!important;background:rgba(79,211,220,.12)!important}.line-summary-row{align-items:stretch}
-
-@media(max-width:640px){.line-finance-card{grid-template-columns:repeat(2,minmax(0,1fr))}.line-groups-actions{display:none}.fleet-adjuster{grid-template-columns:1fr 1fr}.fleet-adjuster>span{grid-column:1/-1}.upgrade-row{grid-template-columns:1fr}.upgrade-row button{width:100%}.metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid{grid-template-columns:1fr}.station-row{flex-wrap:wrap}}
-
-/* Refonte compacte : essentiel d'abord, détails à la demande. */
-.network-panel{gap:13px}.section-head h2{font-size:calc(19px * var(--clu-text-scale,1))}.section-head .eyebrow{font-size:calc(8px * var(--clu-text-scale,1))}.network-overview--simple{padding:10px;gap:9px;border-radius:10px;background:rgba(255,255,255,.018)}.network-pulse.compact{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:0;background:transparent;border:0}.network-pulse.compact>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.network-pulse.compact span{font-size:calc(8px * var(--clu-text-scale,1));opacity:.45}.network-pulse.compact strong{font-size:calc(11px * var(--clu-text-scale,1))}.network-pulse.compact>small{font-size:calc(8px * var(--clu-text-scale,1));line-height:1.35;opacity:.45}.overview-metrics--essential{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.overview-metrics--essential>div{padding:7px 8px;background:rgba(255,255,255,.025)}.network-analysis-details{border-top:1px solid rgba(255,255,255,.055);padding-top:7px}.network-analysis-details>summary{margin:0;font-size:calc(8.5px * var(--clu-text-scale,1));opacity:.58}.network-analysis-details[open]>summary{margin-bottom:8px}.my-lines-heading{margin-top:0}.line-browser{gap:6px}.line-filter-row{gap:4px}.line-filter-row button{padding:5px 7px;font-size:calc(7.5px * var(--clu-text-scale,1))}.line-card{border-radius:10px}.line-summary{padding:9px 6px 9px 10px}.line-actions{padding:0 9px 9px;gap:5px}.line-actions button{padding:6px 8px;font-size:calc(8px * var(--clu-text-scale,1))}.line-details{padding:8px 10px 18px;gap:16px}.sub-card,.explain-box{border-radius:10px}.metrics-grid{gap:6px}.metrics-grid>div{padding:8px}.metrics-grid span{font-size:calc(8px * var(--clu-text-scale,1))}.metrics-grid strong{font-size:calc(10px * var(--clu-text-scale,1))}@media(max-width:520px){.overview-metrics--essential{grid-template-columns:repeat(2,minmax(0,1fr))}}
-
-/* Finalisation réseau : moins de cartes, informations regroupées. */
-.analysis-rows{display:grid;border-top:1px solid rgba(255,255,255,.055)}.analysis-rows>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.045);background:transparent}.analysis-rows span{font-size:calc(8px * var(--clu-text-scale,1));opacity:.58}.analysis-rows strong{font-size:calc(9.5px * var(--clu-text-scale,1));white-space:nowrap}.analysis-rows small{font-size:calc(7.5px * var(--clu-text-scale,1));opacity:.42;text-align:right}.compact-scope{gap:4px;margin-bottom:6px}.compact-scope button{padding:4px 6px;font-size:calc(7.5px * var(--clu-text-scale,1))}.compact-trends{display:flex;align-items:center;gap:12px;margin-top:6px;padding:0 2px}.compact-trends>span{display:flex;align-items:baseline;gap:4px;padding:0;background:transparent;border:0;border-radius:0}.compact-trends small{font-size:calc(7.5px * var(--clu-text-scale,1));opacity:.42}.compact-trends b{font-size:calc(8px * var(--clu-text-scale,1))}.line-core-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.line-core-metrics>div{min-height:44px}.line-core-metrics small{font-size:calc(7.5px * var(--clu-text-scale,1));line-height:1.3;opacity:.45}.line-core-metrics .passenger-summary,.line-core-metrics .bottleneck-summary{grid-column:1/-1;min-height:0}.passenger-summary{position:relative;margin-top:9px;border-left:2px solid rgba(79,211,220,.42)}.passenger-summary::before{content:'';position:absolute;left:-2px;right:0;top:-8px;height:1px;background:rgba(255,255,255,.07)}.bottleneck-summary{background:rgba(236,170,73,.035)!important;border-left:2px solid rgba(236,170,73,.35)}.line-auto-reading{padding-top:4px;border-top:1px solid rgba(255,255,255,.06)}.line-auto-reading .diagnostic-list{gap:6px}.line-auto-reading .diagnostic-title{font-size:calc(9px * var(--clu-text-scale,1));opacity:.62}.line-auto-reading .diagnostic-card{padding:8px;border-radius:8px}.line-auto-reading .diagnostic-card span,.line-auto-reading .diagnostic-card small{font-size:calc(8px * var(--clu-text-scale,1));line-height:1.35}
-@media(max-width:560px){.line-core-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.line-core-metrics .passenger-summary,.line-core-metrics .bottleneck-summary{grid-column:1/-1}}
-
-
-
-/* Responsive interne du module Réseau : le panneau peut être étroit même sur un grand écran. */
-.network-panel{container-type:inline-size;min-width:0;width:100%;max-width:100%}
-.network-panel :is(.line-card,.line-summary-row,.line-summary,.line-details,details,.sub-card,.explain-box,.network-overview,.metrics-grid,.form-grid,.fleet-adjuster,.upgrade-list,.upgrade-row,.regulation-card,.line-finance-card,.analysis-rows,.identity-editor){min-width:0;max-width:100%;box-sizing:border-box}
-.network-panel :is(.line-details,details,.sub-card,.explain-box) :is(p,small,strong,b,span,label){overflow-wrap:anywhere}
-.network-panel :is(button,input,select){max-width:100%;box-sizing:border-box}
-.sub-card__head>*{min-width:0}
-
-@container (max-width:620px){
-  .line-finance-card{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .fleet-adjuster{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  .fleet-adjuster>span{grid-column:1/-1}
-  .fleet-adjuster .counter{min-width:0;width:100%}
-  .fleet-adjuster .counter input{flex:1;width:auto;min-width:48px}
-  .fleet-adjuster>button{min-width:0;white-space:normal}
-  .upgrade-row{grid-template-columns:minmax(0,1fr)}
-  .upgrade-row button{width:100%;white-space:normal}
-  .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .form-grid{grid-template-columns:minmax(0,1fr)}
-  .station-row{flex-wrap:wrap}
-  .sub-card__head{align-items:flex-start;flex-wrap:wrap}
-  .sub-card__head>b{max-width:100%;text-align:right}
-  .identity-editor__head{align-items:flex-start;flex-direction:column}
-  .identity-editor__actions{flex-wrap:wrap;justify-content:flex-start}
-  .analysis-rows>div{grid-template-columns:minmax(0,1fr) auto}
-  .analysis-rows small{grid-column:1/-1;text-align:left}
-  .line-core-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .line-core-metrics .passenger-summary,.line-core-metrics .bottleneck-summary{grid-column:1/-1}
-}
-
-@container (max-width:460px){
-  .overview-metrics--essential,.metrics-grid,.metrics-grid.compact,.line-core-metrics{grid-template-columns:minmax(0,1fr)}
-  .metrics-grid .wide,.line-core-metrics .passenger-summary,.line-core-metrics .bottleneck-summary{grid-column:1}
-  .fleet-adjuster{grid-template-columns:minmax(0,1fr)}
-  .fleet-adjuster>span,.fleet-adjuster>.counter,.fleet-adjuster>button{grid-column:1;width:100%}
-  .fleet-adjuster .counter{justify-content:stretch}
-  .fleet-adjuster .counter button{flex:none}
-  .fleet-adjuster .counter input{flex:1;width:100%}
-  .sub-card__head{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
-  .sub-card__head>b{text-align:left}
-  .choice-row button,.button-row button{white-space:normal}
-  .diagram-head{align-items:flex-start;flex-direction:column}
-  .diagram-head small{text-align:left}
-  .diagram-stop{grid-template-columns:22px minmax(0,1fr)}
-  .diagram-connections{grid-column:2;justify-content:flex-start;max-width:none;padding-bottom:5px}
-  .compact-trends{flex-wrap:wrap}
-}
-
-.network-panel :is(button,input,select):disabled{cursor:not-allowed;filter:saturate(.35);opacity:.48}
+.network-split{--cu-list-width:300px;height:100%}
+.network-search{display:flex;align-items:center;gap:8px;margin:10px 4px 6px;padding:0 10px;height:40px;border:1px solid var(--cu-line-strong);border-radius:var(--cu-r-m);background:var(--cu-raised);color:var(--cu-text-3)}
+.network-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--cu-text);font:inherit;font-size:calc(14px * var(--cu-s));outline:none}
+.network-search button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--cu-text-3);cursor:pointer}
+.network-filters{display:flex;flex-wrap:wrap;gap:4px;margin:0 4px 4px}
+.network-filters button,.network-scope button{min-height:28px;padding:0 10px;border:1px solid var(--cu-line);border-radius:999px;background:transparent;color:var(--cu-text-2);font:inherit;font-size:calc(12.5px * var(--cu-s));font-weight:600;cursor:pointer}
+.network-filters button[aria-pressed='true'],.network-scope button[aria-pressed='true']{border-color:var(--cu-accent-line);background:var(--cu-accent-soft);color:var(--cu-text)}
+.network-scope{display:flex;flex-wrap:wrap;gap:6px}
+.network-scope i{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%}
+.network-group{display:flex;align-items:center;gap:8px;width:calc(100% - 8px);margin-left:4px;margin-right:4px;padding:0;border:0;background:transparent;font:inherit;font-size:calc(12.5px * var(--cu-s));font-weight:600;color:var(--cu-text-3);text-align:left;cursor:pointer}
+.network-group__dot{width:8px;height:8px;border-radius:50%}
+.network-group__count{margin-left:auto;font-family:var(--cu-font-display);font-variant-numeric:tabular-nums}
+.network-group__chevron{display:grid;transition:transform .15s ease}
+.network-group__chevron.open{transform:rotate(90deg)}
+.network-health{width:9px;height:9px;border-radius:50%;background:var(--cu-line-strong)}
+.network-health.is-good{background:var(--cu-green)}
+.network-health.is-warn{background:var(--cu-amber)}
+.network-health.is-bad{background:var(--cu-rose);box-shadow:0 0 0 4px var(--cu-rose-soft)}
+.network-line-hero{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px}
+.network-line-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.network-counter{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.network-counter strong{min-width:36px;text-align:center;font-family:var(--cu-font-display);font-size:calc(22px * var(--cu-s))}
+.network-counter span{color:var(--cu-text-2);font-size:calc(13.5px * var(--cu-s))}
+.network-counter__input{width:90px!important;height:34px!important;text-align:center}
+.network-upgrade>span{display:grid;gap:2px}
+.network-upgrade small,.network-station small{color:var(--cu-text-3);font-size:calc(12.5px * var(--cu-s))}
+.network-station{align-items:center!important}
+.network-station__main{display:grid;gap:2px;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.network-station__main b{font-weight:600;font-size:calc(14.5px * var(--cu-s))}
+.network-diagram{position:relative;display:grid;gap:0;margin:0;padding:0 0 0 4px;list-style:none}
+.network-diagram>li{position:relative}
+.network-diagram>li::before{content:'';position:absolute;left:11px;top:0;bottom:0;width:6px;background:var(--line)}
+.network-diagram>li:first-child::before{top:50%}
+.network-diagram>li:last-child::before{bottom:50%}
+.network-diagram>li:only-child::before{display:none}
+.network-diagram__stop{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:42px;padding:4px 8px 4px 0;border:0;border-radius:var(--cu-r-s);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.network-diagram__stop:hover{background:var(--cu-hover)}
+.network-diagram__dot{justify-self:center;width:14px;height:14px;border-radius:50%;background:var(--cu-panel-solid);border:3px solid var(--line);z-index:1}
+.network-diagram>li.terminus .network-diagram__dot{width:18px;height:18px;background:var(--line);border-color:var(--cu-panel-solid);box-shadow:0 0 0 3px var(--line)}
+.network-diagram__name{font-size:calc(14.5px * var(--cu-s));font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.network-diagram>li.terminus .network-diagram__name{font-family:var(--cu-font-display);font-weight:700}
+.network-diagram__links{display:flex;gap:4px}
+.network-diagram__badge{min-width:24px;height:24px;font-size:12px;border-radius:7px;cursor:pointer}
+.network-branch{display:grid;gap:6px;padding-left:24px}
+.network-identity{display:grid;grid-template-columns:minmax(0,1fr) 110px 110px;gap:12px}
+.network-color{padding:4px!important;cursor:pointer}
+.network-logo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:12px 14px;border-radius:var(--cu-r-l);background:var(--cu-raised)}
+@container (max-width:560px){.network-identity{grid-template-columns:1fr 1fr}.network-identity__name{grid-column:1/-1}.network-logo{grid-template-columns:auto 1fr}.network-logo .cu-actions{grid-column:1/-1}}
+.network-inline-link{padding:0;border:0;background:none;color:var(--cu-accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 </style>

@@ -7,7 +7,7 @@ export const GAME_HELP_CATEGORY_LABELS: Record<GameHelpCategory, string> = {
   FINANCES: 'Finances',
   TERRITOIRE: 'Territoire & communes',
   PROGRESSION: 'Progression',
-  DEFIS: 'Défis',
+  CARRIERE: 'Carrière',
   SAUVEGARDES: 'Sauvegardes & export',
 }
 
@@ -266,11 +266,20 @@ export const GAME_WIKI_ARTICLES: GameWikiArticle[] = [
   },
 
   {
-    id: 'defi-du-jour', category: 'DEFIS', title: 'Défi du jour',
-    summary: 'Une épreuve quotidienne identique pour tous avec règles imposées.',
-    keywords: ['défi', 'quotidien', 'chrono', 'score'],
-    paragraphs: ['Le défi est déterministe à partir de la date. La carte, le capital, les contraintes et les objectifs sont fixés pour la journée.', 'Le chrono continue après rechargement et la partie devient en lecture seule une fois terminée.'],
-    bullets: ['Pas de triche.', 'Fin manuelle possible.', 'Durée maximale encadrée.', 'Sauvegardes de défi séparées des parties libres.'],
+    id: 'mode-carriere', category: 'CARRIERE', title: 'Mode carrière',
+    summary: 'Un personnage, des contrats dans de vraies villes, une réputation qui ouvre de plus grands réseaux.',
+    keywords: ['carrière', 'contrat', 'personnage', 'signature', 'poste'],
+    paragraphs: ['Vous créez votre personnage une fois : nom, nationalité, parcours d’origine et signature. Il commence stagiaire et reçoit des propositions de contrat dans de vraies villes.', 'Chaque contrat fixe une ville, un budget, une durée, des modes autorisés et trois objectifs obligatoires, plus deux bonus. Vous le lisez, vous le signez, puis vous prenez votre poste : la partie s’ouvre dans la ville du contrat.'],
+    bullets: ['Un seul contrat en cours à la fois.', 'Déclarez le contrat terminé dès que les trois objectifs sont atteints, ou allez chercher les bonus.', 'Le rapport de fin donne les étoiles, le salaire, la prime et la réputation.', 'Après le rapport, la ville peut continuer en partie libre.'],
+    related: ['carriere-reputation', 'objectifs', 'sauvegardes'],
+  },
+  {
+    id: 'carriere-reputation', category: 'CARRIERE', title: 'Réputation, grades et salaire',
+    summary: 'Ce que rapporte un contrat rempli, et ce que coûte un échec.',
+    keywords: ['réputation', 'grade', 'salaire', 'prime', 'licenciement', 'étoiles'],
+    paragraphs: ['Une étoile si les trois objectifs obligatoires sont atteints à la fin du contrat, deux avec un bonus, trois avec les deux. Les étoiles et le score font monter la réputation.', 'La réputation fait passer de Stagiaire à Directeur·rice général·e, puis par échelons, sans fin. Chaque grade ouvre un niveau de contrat : villes plus grandes, budgets plus gros, meilleurs salaires.'],
+    bullets: ['Objectifs manqués : salaire versé, sans prime, réputation en baisse.', 'Résiliation : salaire au prorata, réputation en baisse.', 'Faillite du réseau : fin immédiate du contrat.', 'Trois échecs d’affilée : licenciement et perte d’un grade.', 'Le patrimoine cumule salaires et primes.'],
+    related: ['mode-carriere'],
   },
   {
     id: 'mode-en-ligne', category: 'PRISE_EN_MAIN', title: 'Mode En ligne',
@@ -285,7 +294,7 @@ export const GAME_WIKI_ARTICLES: GameWikiArticle[] = [
     summary: 'Parties locales, import/export et migrations de version.',
     keywords: ['sauvegarde', 'save', 'import', 'export', 'backup'],
     paragraphs: ['Les parties sont stockées localement dans IndexedDB. Le format .clumetro permet d’exporter une sauvegarde et de la réimporter plus tard.', 'Les migrations protègent les anciennes parties lorsque le format du jeu évolue. Une sauvegarde d’une version future est refusée proprement.'],
-    bullets: ['Les parties libres n’expirent pas.', 'Les sauvegardes de défi sont séparées.', 'Une miniature de la carte peut être stockée séparément pour l’accueil.'],
+    bullets: ['Les parties libres n’expirent pas.', 'Les contrats de carrière ont leur propre dossier.', 'Une miniature de la carte peut être stockée séparément pour l’accueil.'],
   },
   {
     id: 'export-reseau', category: 'SAUVEGARDES', title: 'Exporter le réseau',

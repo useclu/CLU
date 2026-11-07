@@ -18,6 +18,7 @@ export const TRANSILIEN_LINES: IndexChoice<BuiltinLineIndex>[] = [
   { value: { mode: 'TRAIN', $builtinLineIndex: { index: 'N' } }, label: 'Transilien N', color: TURQUOISE.value },
   { value: { mode: 'TRAIN', $builtinLineIndex: { index: 'P' } }, label: 'Transilien P', color: ORANGE.value },
   { value: { mode: 'TRAIN', $builtinLineIndex: { index: 'R' } }, label: 'Transilien R', color: ROSE.value },
+  { value: { mode: 'TRAIN', $builtinLineIndex: { index: 'S' } }, label: 'Transilien S', color: '#0d4f38' },
   { value: { mode: 'TRAIN', $builtinLineIndex: { index: 'U' } }, label: 'Transilien U', color: ROUGE_FRAMBOISE.value },
   { value: { mode: 'TRAIN', $builtinLineIndex: { index: 'V' } }, label: 'Transilien V', color: OLIVE_FONCE.value },
   { value: { mode: 'TRAIN', $builtinLineIndex: { index: 'Y' } }, label: 'Transilien Y', color: BLEU_FONCE.value },

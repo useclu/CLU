@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "line": {
+    "mode": "BUS",
+    "index": {
+      "mode": "BUS",
+      "$builtinLineIndex": {
+        "index": "est-eclair"
+      }
+    },
+    "color": "#77859B",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 15,
+    "topology": [
+      {
+        "id": "defa82eb-013d-44a2-91f3-06fef03eea70",
+        "$lineSection": {
+          "elements": []
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {}
+  },
+  "presetBased": false,
+  "customIndices": []
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { currentGameLocale, translateGameText, formatGameNumber } from '../../config/i18n'
 import {
+  computed,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -57,9 +58,13 @@ import { generateGeneratedTerritory, normalizeGeneratedTerritorySettings } from 
 import { generateWorldTerritory, normalizeWorldTerritorySettings } from '../../engine/territory/world'
 import { WORLD_MAP_STYLE_URLS } from '../../config/worldMap'
 import { getRealTerritoryMunicipalityFallback } from '../../engine/territory/realTerritories'
-import { buildSmartRoutingGraph, routeThroughWaypoints, snapPointToSmartGraph, type SmartRouteCoordinate, type SmartRoutingGraph } from '../../engine/network/smartRouting'
+import { buildSmartRoutingGraph, openMapTilesRoadKind, routeThroughWaypoints, snapPointToSmartGraph, type SmartRouteCoordinate, type SmartRoutingGraph } from '../../engine/network/smartRouting'
+import { routeRailThroughWaypoints, snapPointToRailGraph, type RailGraph } from '../../engine/network/railNetwork'
+import { detailRailRoute, extendWorldRailNetwork, loadWorldRailNetwork, requestDetailRailCorridor, worldRailCoverageHas, type WorldRailNetworkGraphs } from '../../utils/worldRailNetwork'
+import { clearPlaceTileSource, lookupWorldPlaceContext, setLocalVectorTileReader, setWorldVectorTileTemplate } from '../../utils/worldGazetteer'
 import { getSegmentCoordinates } from '../../engine/network/pathGeometry'
 import { registerGameMapInstance } from '../../utils/mapBridge'
+import { buildCinemaRoutes, sampleCinemaVehicle, sampleCinemaPath, cinemaVehicleCars, cinemaVehicleLamps, cinemaSceneAt, cinemaSmoothStep, CINEMA_INTRO_SECONDS, CINEMA_SCENE_SECONDS, type CinemaRoute, type CinemaVehicle } from '../../engine/cinematic'
 
 interface GameMapDraftAnchor {
   longitude: number
@@ -77,6 +82,7 @@ interface GameJourneyHighlight {
 
 const props = defineProps<{
   lines: GameLine[]
+  cinematic?: boolean
   dimmedLineIds?: string[]
   activeLineId: string | null
   selectedLineId?: string | null
@@ -86,6 +92,8 @@ const props = defineProps<{
   worldTerritory?: GameWorldTerritorySettings | null
   draftAnchor?: GameMapDraftAnchor | null
   draftGuidePoints?: Array<[number, number]>
+  /** Mode de tracé de chaque tronçon menant à un point guide (outil changé en route). */
+  draftGuideModes?: GameLineRoutingMode[]
   routingMode?: GameLineRoutingMode
   building: boolean
   interchanges?: GameInterchangeLink[]
@@ -99,6 +107,8 @@ const props = defineProps<{
   municipalityInsights?: GameMapMunicipalityInsight[]
   lineReports?: GameLineDailySimulation[]
   insightMode?: GameMapInsightMode
+  /** V2 : le panneau « Lecture du territoire » affiche déjà la légende. */
+  hideInsightLegend?: boolean
   projectMunicipalityCodes?: string[]
   operationsDisruptions?: GameManualDisruption[]
   substitutionServices?: GameBusSubstitutionService[]
@@ -221,15 +231,39 @@ function worldPoiLevel() {
 function worldPoiClasses(level = worldPoiLevel()) {
   if (level === 'MINIMUM') return ['hospital', 'university', 'mall', 'airport', 'station', 'stadium']
   if (level === 'MEDIUM') return ['hospital', 'school', 'college', 'university', 'stadium', 'park', 'museum', 'mall', 'supermarket', 'airport', 'station']
+  // V2 : carte lisible — les grands repères seulement (plus de boutiques,
+  // bureaux, crèches ni hôtels qui noyaient la ville sous les points).
   return [
+    'hospital', 'school', 'college', 'university',
+    'stadium', 'park', 'attraction', 'museum', 'library', 'town_hall', 'theatre',
+    'mall', 'airport', 'station',
+  ]
+}
+
+/** Analyse (attractivité, contexte des stations) : tous les équipements, même non affichés. */
+function worldAnalysisPoiFilter(): any {
+  const classes = [
     'hospital', 'school', 'college', 'university', 'kindergarten',
     'stadium', 'park', 'attraction', 'museum', 'library',
     'shop', 'mall', 'supermarket', 'commercial', 'business', 'office', 'hotel', 'airport', 'station',
   ]
+  return ['all', ['has', 'name'], ['in', ['get', 'class'], ['literal', classes]]]
 }
 
 function worldPoiFilter(level = worldPoiLevel()): any {
   return ['all', ['has', 'name'], ['in', ['get', 'class'], ['literal', worldPoiClasses(level)]]]
+}
+
+/**
+ * V2 — lisibilité : les écoles et crèches gardent leur point mais n'affichent
+ * leur nom qu'au zoom de rue ; les grands repères restent nommés plus tôt.
+ */
+function worldPoiLabelFilter(level = worldPoiLevel()): any {
+  return ['all', worldPoiFilter(level), ['!=', ['get', 'class'], 'school']]
+}
+
+function worldMinorPoiLabelFilter(level = worldPoiLevel()): any {
+  return ['all', worldPoiFilter(level), ['==', ['get', 'class'], 'school']]
 }
 
 function fallbackPoiFilter(level = worldPoiLevel()): any {
@@ -245,11 +279,12 @@ function applyWorldPoiDisplay() {
   if (!map || props.territoryId !== 'WORLD') return
   const level = worldPoiLevel()
   const hidden = level === 'OFF'
-  const pointMinZoom = level === 'MINIMUM' ? 13.6 : level === 'MEDIUM' ? 12.4 : 11.2
-  const labelMinZoom = level === 'MINIMUM' ? 14.2 : level === 'MEDIUM' ? 13.2 : 12.2
+  const pointMinZoom = level === 'MINIMUM' ? 13.6 : level === 'MEDIUM' ? 12.6 : 12
+  const labelMinZoom = level === 'MINIMUM' ? 14.6 : level === 'MEDIUM' ? 14 : 13.4
   for (const [id, minZoom, filter] of [
     ['clu-world-poi-points', pointMinZoom, worldPoiFilter(level)],
-    ['clu-world-poi-labels', labelMinZoom, worldPoiFilter(level)],
+    ['clu-world-poi-labels', labelMinZoom, worldPoiLabelFilter(level)],
+    ['clu-world-poi-labels-minor', Math.max(labelMinZoom, 15.6), worldMinorPoiLabelFilter(level)],
     ['world-clu-fallback-poi-points', pointMinZoom, fallbackPoiFilter(level)],
     ['world-clu-fallback-poi-labels', labelMinZoom, fallbackPoiFilter(level)],
   ] as const) {
@@ -342,6 +377,80 @@ function installWorldVisualLayers() {
     },
   }, firstTransportLayer)
 
+  // V2 — voies ferrées visibles comme sur la carte Île-de-France. Le style
+  // OpenFreeMap ne les dessine qu'à partir du zoom 13 : on les affiche dès
+  // l'échelle régionale (les données existent depuis le zoom 8), en pointillé
+  // CLU, sous les étiquettes. Les tunnels restent discrets.
+  for (const id of ['railway', 'railway_dashline', 'railway_service', 'railway_service_dashline']) {
+    try { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none') }
+    catch { /* style fournisseur différent */ }
+  }
+  const firstLabelLayer = baseLayers.find(layer => (layer as any).type === 'symbol')?.id
+  const railFilter: any = ['all',
+    ['==', ['get', 'class'], 'rail'],
+    ['!', ['has', 'service']],
+    ['!=', ['get', 'subclass'], 'funicular'],
+  ]
+  safeAddWorldLayer({
+    id: 'clu-world-rail-tunnel',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    minzoom: 8,
+    filter: ['all', railFilter, ['==', ['get', 'brunnel'], 'tunnel']],
+    paint: {
+      'line-color': light ? '#9aa1a6' : '#59636b',
+      'line-opacity': .55,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, .4, 11, .8, 14, 1.4],
+      'line-dasharray': [1, 2],
+    },
+  }, firstLabelLayer)
+  // Symbole classique des cartes ferroviaires : un trait plein et des
+  // traverses claires, immédiatement distinct des routes.
+  const surfaceRail: any = ['all', railFilter, ['!=', ['coalesce', ['get', 'brunnel'], ''], 'tunnel']]
+  safeAddWorldLayer({
+    id: 'clu-world-rail',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    minzoom: 7,
+    filter: surfaceRail,
+    layout: { 'line-join': 'round' },
+    paint: {
+      'line-color': light ? '#5d666d' : '#bdc7ce',
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 7, .55, 10, .85, 13, .95],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 7, .7, 10, 1.7, 13, 3, 16, 4.4],
+    },
+  }, firstLabelLayer)
+  safeAddWorldLayer({
+    id: 'clu-world-rail-ties',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    minzoom: 9.5,
+    filter: surfaceRail,
+    paint: {
+      'line-color': light ? '#f3f5f2' : '#0e171b',
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0, 10.5, .9],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, .7, 13, 1.4, 16, 2.2],
+      'line-dasharray': [2.4, 2.4],
+    },
+  }, firstLabelLayer)
+  safeAddWorldLayer({
+    id: 'clu-world-urban-rail',
+    type: 'line',
+    source: 'openmaptiles',
+    'source-layer': 'transportation',
+    minzoom: 13,
+    filter: ['all', ['==', ['get', 'class'], 'transit'], ['!', ['has', 'service']], ['!=', ['coalesce', ['get', 'brunnel'], ''], 'tunnel']],
+    paint: {
+      'line-color': light ? '#8b8f9a' : '#6f7884',
+      'line-opacity': .6,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 13, .6, 16, 1.4],
+      'line-dasharray': [1.2, 1.2],
+    },
+  }, firstLabelLayer)
+
   // Une couche d'analyse transparente conserve tous les POI disponibles pour la
   // simulation et les suggestions de stations, même si le joueur réduit ou masque
   // leur affichage dans les paramètres.
@@ -351,7 +460,7 @@ function installWorldVisualLayers() {
     source: 'openmaptiles',
     'source-layer': 'poi',
     minzoom: 0,
-    filter: worldPoiFilter('FULL'),
+    filter: worldAnalysisPoiFilter(),
     paint: {
       'circle-radius': 1,
       'circle-opacity': 0,
@@ -391,12 +500,33 @@ function installWorldVisualLayers() {
     },
   })
   safeAddWorldLayer({
+    id: 'clu-world-poi-labels-minor',
+    type: 'symbol',
+    source: 'openmaptiles',
+    'source-layer': 'poi',
+    minzoom: 15.6,
+    filter: worldMinorPoiLabelFilter(),
+    layout: {
+      'text-field': ['coalesce', ['get', `name:${currentGameLocale()}`], ['get', 'name']],
+      'text-size': 10,
+      'text-offset': [0, 1],
+      'text-anchor': 'top',
+      'text-max-width': 10,
+      'text-optional': true,
+    },
+    paint: {
+      'text-color': light ? '#4a6266' : '#a9c4c6',
+      'text-halo-color': light ? 'rgba(244,248,246,.9)' : 'rgba(5,12,16,.9)',
+      'text-halo-width': 1,
+    },
+  })
+  safeAddWorldLayer({
     id: 'clu-world-poi-labels',
     type: 'symbol',
     source: 'openmaptiles',
     'source-layer': 'poi',
     minzoom: worldPoiLevel() === 'MINIMUM' ? 14.2 : worldPoiLevel() === 'MEDIUM' ? 13.2 : 12.2,
-    filter: poiFilter,
+    filter: worldPoiLabelFilter(),
     layout: {
       'text-field': ['coalesce', ['get', `name:${currentGameLocale()}`], ['get', 'name']],
       'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9, 15, 11],
@@ -424,7 +554,26 @@ function haversineWorldKm(a: { longitude: number; latitude: number }, b: { longi
   return 6371.0088 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)))
 }
 
-function installWorldFallbackPoisIfNeeded() {
+let worldFallbackPoiCheck: Promise<boolean> | null = null
+
+/**
+ * V2 : les repères de secours (« Université X », « Hôpital X ») sont des lieux
+ * inventés. On ne les affiche plus que si le fond de carte n'a réellement aucun
+ * équipement nommé autour du centre du territoire — vérifié sur la tuile
+ * détaillée, et non plus sur les seules tuiles affichées au zoom courant.
+ */
+async function worldHasRealLandmarks() {
+  const settings = normalizeWorldTerritorySettings(props.worldTerritory)
+  if (!settings) return false
+  try {
+    const context = await lookupWorldPlaceContext(settings.longitude, settings.latitude, 2500)
+    if (!context) return false
+    return context.landmarks.length + context.stops.length + context.quarters.length >= 3
+  }
+  catch { return false }
+}
+
+async function installWorldFallbackPoisIfNeeded() {
   if (!map || props.territoryId !== 'WORLD' || map.getSource('world-clu-fallback-poi')) return
   let realPoiCount = 0
   try {
@@ -433,6 +582,9 @@ function installWorldFallbackPoisIfNeeded() {
   }
   catch { /* provider change : fallback ci-dessous */ }
   if (realPoiCount >= 12) return
+  worldFallbackPoiCheck ??= worldHasRealLandmarks()
+  if (await worldFallbackPoiCheck) return
+  if (!map || map.getSource('world-clu-fallback-poi')) return
 
   const runtime = worldTerritoryRuntime()
   if (!runtime) return
@@ -627,6 +779,8 @@ function worldStationContext(point: { x: number; y: number }): GameStationUrbanC
   }
 
   for (const feature of features) {
+    // Les repères de secours sont inventés : jamais utilisés pour nommer.
+    if (String(feature?.source ?? feature?.layer?.source ?? '') === 'world-clu-fallback-poi') continue
     const layer = String(feature?.sourceLayer ?? feature?.layer?.['source-layer'] ?? '')
     const props = feature?.properties ?? {}
     const name = props.name
@@ -696,6 +850,8 @@ const selectedCommune =
   ref<SelectedCommune | null>(null)
 
 watch(selectedCommune, value => emit('overlayChange', Boolean(value)))
+// Début d'un tracé : la fiche de commune ouverte se referme, la carte reste libre.
+watch(() => props.building, building => { if (building) selectedCommune.value = null })
 
 let map:
   MapLibreMap | null =
@@ -712,6 +868,16 @@ let removePmtilesProtocol:
 let maplibreApi: typeof import('maplibre-gl') | null = null
 let resizeObserver: ResizeObserver | null = null
 let startupTimeout: number | null = null
+/* V2 : chargement lent ≠ échec. On prévient, puis on n'abandonne qu'au-delà d'un vrai délai. */
+let startupSlowNotice: number | null = null
+const STARTUP_SLOW_NOTICE_MS = 18_000
+const STARTUP_HARD_TIMEOUT_MS = 120_000
+
+/* V2 : réseau ferré persistant du territoire mondial (indépendant du zoom). */
+let worldRailGraphs: WorldRailNetworkGraphs | null = null
+let worldRailUnmounted = false
+const worldRailStatus = ref<{ state: 'IDLE' | 'LOADING' | 'READY' | 'FAILED'; progress: number; km: number; visible: boolean; extending?: boolean }>({ state: 'IDLE', progress: 0, km: 0, visible: false })
+let worldRailHideTimer: number | null = null
 let lastMapRuntimeError: string | null = null
 let previousProjectMunicipalityCodes = new Set<string>()
 
@@ -748,11 +914,19 @@ function setLoading(message: string, progress: number) {
   emit('loadingProgress', message, Math.max(0, Math.min(100, progress)))
 }
 
-function failMap(error: unknown, fallback = 'Impossible de charger la carte.') {
+function clearStartupTimers() {
   if (startupTimeout !== null) {
     window.clearTimeout(startupTimeout)
     startupTimeout = null
   }
+  if (startupSlowNotice !== null) {
+    window.clearTimeout(startupSlowNotice)
+    startupSlowNotice = null
+  }
+}
+
+function failMap(error: unknown, fallback = 'Impossible de charger la carte.') {
+  clearStartupTimers()
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
   mapError.value = message || fallback
   emit('loadError', mapError.value)
@@ -1229,6 +1403,16 @@ Promise<GeoJsonCollection> {
   return { type: 'FeatureCollection', features: allFeatures }
 }
 
+const INSIGHT_RAMPS: Partial<Record<GameMapInsightMode, string[]>> = {
+  POPULATION: ['#172129', '#275a63', '#3c9ca5', '#72e5ea'],
+  ACCESSIBILITY: ['#8c4a51', '#b6934a', '#75a95e', '#4ac889'],
+  GROWTH: ['#8d5260', '#35434a', '#477a62', '#61ce8c'],
+  POTENTIAL: ['#1f2a30', '#55513c', '#a8733e', '#f3b65f'],
+  FLOW: ['#435866', '#6fa7c9', '#72e5ea', '#f3b65f'],
+  SATURATION: ['#72d5a0', '#d7d46f', '#efb75f', '#ef7373'],
+}
+const insightRamp = computed(() => `linear-gradient(90deg, ${(INSIGHT_RAMPS[props.insightMode ?? 'NONE'] ?? ['#435866', '#72e5ea']).join(', ')})`)
+
 function networkInsightColor(score: number, mode: GameMapInsightMode | undefined, fallback: string) {
   if (mode === 'FLOW') {
     if (score >= .78) return '#f3b65f'
@@ -1515,12 +1699,7 @@ function worldRoutingCorridorFilter(): any {
 }
 
 function openMapTilesTransportationKind(properties: Record<string, unknown>) {
-  const value = String(properties.class ?? properties.subclass ?? '').toLowerCase()
-  if (value === 'rail' || value === 'transit' || value === 'subway' || value === 'tram' || value === 'light_rail') return 'rail'
-  if (value === 'motorway' || value === 'trunk') return 'highway'
-  if (value === 'primary' || value === 'secondary' || value === 'tertiary') return 'major_road'
-  if (value === 'minor' || value === 'service' || value === 'track') return 'minor_road'
-  return 'street'
+  return openMapTilesRoadKind(properties)
 }
 
 function refreshRoutingCorridors() {
@@ -1616,6 +1795,158 @@ function smartRoutingGraph(mode: GameTransportMode, routingMode: GameLineRouting
 const STRICT_RAIL_SNAP_METERS = 850
 const STRICT_EXISTING_STATION_SNAP_METERS = 220
 
+/**
+ * V2 : sur la carte du monde, les lignes ferroviaires suivent le réseau ferré
+ * persistant du territoire (toutes les voies, quel que soit le zoom). Tant
+ * qu'il n'est pas prêt, l'ancien moteur basé sur les tuiles affichées sert de
+ * secours.
+ */
+function worldRailGraphFor(mode: GameTransportMode, routingMode: GameLineRoutingMode): RailGraph | null {
+  if (props.territoryId !== 'WORLD' || !worldRailGraphs || mode === 'FERRY' || routingMode === 'FREE') return null
+  const nativeRail = isNativeRailMode(mode)
+  if (isRailAutoRouting(mode, routingMode)) return (nativeRail ? worldRailGraphs.rail : worldRailGraphs.urban) ?? null
+  if (nativeRail) return worldRailGraphs.rail ?? null
+  return null
+}
+
+function scheduleWorldRailStatusHide(delay = 4200) {
+  if (worldRailHideTimer !== null) window.clearTimeout(worldRailHideTimer)
+  worldRailHideTimer = window.setTimeout(() => {
+    worldRailHideTimer = null
+    worldRailStatus.value = { ...worldRailStatus.value, visible: false }
+  }, delay)
+}
+
+function startWorldRailNetwork() {
+  if (!map || props.territoryId !== 'WORLD' || worldRailStatus.value.state === 'LOADING' || worldRailStatus.value.state === 'READY') return
+  const settings = normalizeWorldTerritorySettings(props.worldTerritory)
+  const source = map.getSource('openmaptiles') as { tiles?: string[] } | undefined
+  const template = source?.tiles?.[0]
+  if (!settings || !template) return
+  // Même source pour les noms réels des stations (gares, quartiers…).
+  setWorldVectorTileTemplate(template)
+  worldRailStatus.value = { state: 'LOADING', progress: 0, km: 0, visible: true }
+  void loadWorldRailNetwork(settings, template, progress => {
+    if (worldRailUnmounted) return
+    worldRailStatus.value = {
+      ...worldRailStatus.value,
+      progress: Math.round((progress.loadedTiles / Math.max(1, progress.totalTiles)) * 100),
+    }
+  })
+    .then(graphs => {
+      if (worldRailUnmounted) return
+      if (!graphs?.rail) {
+        worldRailStatus.value = { state: 'FAILED', progress: 100, km: 0, visible: false }
+        return
+      }
+      worldRailGraphs = graphs
+      worldRailStatus.value = { state: 'READY', progress: 100, km: Math.round(graphs.totalKm), visible: !graphs.fromCache }
+      if (!graphs.fromCache) scheduleWorldRailStatusHide()
+      scheduleDraftPreviewRefresh()
+    })
+    .catch(() => {
+      if (!worldRailUnmounted) worldRailStatus.value = { state: 'FAILED', progress: 100, km: 0, visible: false }
+    })
+}
+
+/*
+ * V2 — le réseau ferré suit le joueur. Quand le tracé sort de la zone déjà
+ * chargée, les voies manquantes sont lues autour du couloir (anchor → curseur)
+ * puis le graphe est reconstruit : plus besoin de point guide à la frontière.
+ */
+let worldRailExtension: Promise<boolean> | null = null
+let worldRailPendingPoints: SmartRouteCoordinate[] | null = null
+
+function railCoverageRelevant() {
+  if (props.territoryId !== 'WORLD' || worldRailStatus.value.state !== 'READY' || !worldRailGraphs) return false
+  const line = activeDraftLine()
+  if (!line) return false
+  const routingMode = props.routingMode ?? line.routingMode ?? 'ASSISTED'
+  return Boolean(worldRailGraphFor(line.mode, routingMode))
+}
+
+function railCoverageMissing(points: SmartRouteCoordinate[]) {
+  const settings = normalizeWorldTerritorySettings(props.worldTerritory)
+  if (!settings) return false
+  return points.some(point => !worldRailCoverageHas(settings, point[0], point[1]))
+}
+
+function requestWorldRailCoverage(points: SmartRouteCoordinate[]): Promise<boolean> {
+  const settings = normalizeWorldTerritorySettings(props.worldTerritory)
+  if (!settings || !points.length) return Promise.resolve(false)
+  if (worldRailExtension) {
+    worldRailPendingPoints = points
+    return worldRailExtension
+  }
+  worldRailStatus.value = { ...worldRailStatus.value, extending: true, visible: true }
+  if (worldRailHideTimer !== null) window.clearTimeout(worldRailHideTimer)
+  const job = extendWorldRailNetwork(settings, points.map(point => [point[0], point[1]] as [number, number]))
+    .then(graphs => {
+      if (worldRailUnmounted || !graphs?.rail) return false
+      worldRailGraphs = graphs
+      worldRailStatus.value = { ...worldRailStatus.value, km: Math.round(graphs.totalKm) }
+      scheduleDraftPreviewRefresh()
+      return true
+    })
+    .catch(() => false)
+    .finally(() => {
+      worldRailExtension = null
+      const next = worldRailPendingPoints
+      worldRailPendingPoints = null
+      if (next && railCoverageMissing(next)) void requestWorldRailCoverage(next)
+      else {
+        worldRailStatus.value = { ...worldRailStatus.value, extending: false }
+        scheduleWorldRailStatusHide(2600)
+      }
+    })
+  worldRailExtension = job
+  return job
+}
+
+/*
+ * Lot 3 — un tronçon sans chemin au zoom 11 est relu en détail (zoom 13) :
+ * tunnels, ponts et raccordements simplifiés par la carte réapparaissent.
+ */
+let lastRailMissingLegs: Array<[SmartRouteCoordinate, SmartRouteCoordinate]> = []
+
+function railGraphIsUrban(graph: RailGraph) {
+  return Boolean(worldRailGraphs && graph === worldRailGraphs.urban && worldRailGraphs.urban !== worldRailGraphs.rail)
+}
+
+function routeRailLegs(graph: RailGraph, points: SmartRouteCoordinate[]) {
+  const urban = railGraphIsUrban(graph)
+  const route: SmartRouteCoordinate[] = []
+  const missing: Array<[SmartRouteCoordinate, SmartRouteCoordinate]> = []
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const from = points[index]!
+    const to = points[index + 1]!
+    let leg = routeRailThroughWaypoints(graph, [from, to], { maxSnapMeters: STRICT_RAIL_SNAP_METERS }) as SmartRouteCoordinate[]
+    if (leg.length < 2) {
+      const detail = detailRailRoute(from, to, urban, STRICT_RAIL_SNAP_METERS)
+      if (detail && detail.length >= 2) leg = detail as SmartRouteCoordinate[]
+      else {
+        if (detail === undefined) missing.push([from, to])
+        return { route: [] as SmartRouteCoordinate[], missing, urban }
+      }
+    }
+    route.push(...(route.length ? leg.slice(1) : leg))
+  }
+  return { route, missing, urban }
+}
+
+function requestDetailRailLegs(legs: Array<[SmartRouteCoordinate, SmartRouteCoordinate]>, urban: boolean) {
+  const settings = normalizeWorldTerritorySettings(props.worldTerritory)
+  const leg = legs[0]
+  if (!settings || !leg) return Promise.resolve(false)
+  worldRailStatus.value = { ...worldRailStatus.value, extending: true, visible: true }
+  return requestDetailRailCorridor(settings, [leg[0][0], leg[0][1]], [leg[1][0], leg[1][1]], urban)
+    .finally(() => {
+      worldRailStatus.value = { ...worldRailStatus.value, extending: false }
+      scheduleWorldRailStatusHide(2600)
+      scheduleDraftPreviewRefresh()
+    })
+}
+
 function strictRailAutoContext() {
   const line = activeDraftLine()
   const mode = line?.mode ?? 'METRO'
@@ -1631,11 +1962,46 @@ function snapStrictRailPoint(
 ) {
   const context = strictRailAutoContext()
   if (!context.strict) return [longitude, latitude] as SmartRouteCoordinate
+  const railGraph = worldRailGraphFor(context.mode, context.routingMode)
+  if (railGraph) return snapPointToRailGraph(railGraph, [longitude, latitude], maxDistanceMeters) as SmartRouteCoordinate | null
   return snapPointToSmartGraph(
     smartRoutingGraph(context.mode, context.routingMode),
     [longitude, latitude],
     maxDistanceMeters,
   )
+}
+
+/** Un tronçon de l'aperçu, tracé avec son propre mode. */
+function routeDraftLeg(mode: GameTransportMode, routingMode: GameLineRoutingMode, from: SmartRouteCoordinate, to: SmartRouteCoordinate) {
+  if (mode === 'FERRY' || routingMode === 'FREE') return routeThroughWaypoints(null, [from, to], false) as SmartRouteCoordinate[]
+  const railGraph = worldRailGraphFor(mode, routingMode)
+  if (railGraph) {
+    const { route, missing, urban } = routeRailLegs(railGraph, [from, to])
+    if (missing.length) {
+      lastRailMissingLegs = [...lastRailMissingLegs, ...missing]
+      if (props.territoryId === 'WORLD') void requestDetailRailLegs(missing, urban)
+    }
+    if (route.length >= 2 || isRailAutoRouting(mode, routingMode)) return route
+  }
+  return routeThroughWaypoints(smartRoutingGraph(mode, routingMode), [from, to], true) as SmartRouteCoordinate[]
+}
+
+/**
+ * Aperçu d'un tracé dont les tronçons n'ont pas tous le même mode. Un tronçon
+ * qu'on ne sait pas suivre devient une ligne droite plutôt que d'effacer tout
+ * le tracé : le joueur garde la main sur ce qu'il a déjà dessiné.
+ */
+function routeMixedDraftLegs(mode: GameTransportMode, points: SmartRouteCoordinate[], legModes: GameLineRoutingMode[]) {
+  lastRailMissingLegs = []
+  const route: SmartRouteCoordinate[] = []
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const from = points[index]!
+    const to = points[index + 1]!
+    let leg = routeDraftLeg(mode, legModes[index] ?? 'ASSISTED', from, to)
+    if (leg.length < 2) leg = [from, to]
+    route.push(...(route.length ? leg.slice(1) : leg))
+  }
+  return route
 }
 
 function buildDraftPreviewCoordinates(cursor?: { longitude: number; latitude: number } | null) {
@@ -1645,8 +2011,19 @@ function buildDraftPreviewCoordinates(cursor?: { longitude: number; latitude: nu
   const mode = line?.mode ?? 'METRO'
   const routingMode = props.routingMode ?? line?.routingMode ?? 'ASSISTED'
   const strictRail = isRailAutoRouting(mode, routingMode)
+  const railGraph = worldRailGraphFor(mode, routingMode)
+  if (railGraph && railCoverageRelevant()) {
+    const corridor: SmartRouteCoordinate[] = [
+      [anchor.longitude, anchor.latitude],
+      ...(props.draftGuidePoints ?? []).map(point => [point[0], point[1]] as SmartRouteCoordinate),
+      [cursor.longitude, cursor.latitude],
+    ]
+    if (railCoverageMissing(corridor)) void requestWorldRailCoverage(corridor)
+  }
   const snappedCursor = strictRail
-    ? snapPointToSmartGraph(smartRoutingGraph(mode, routingMode), [cursor.longitude, cursor.latitude], STRICT_RAIL_SNAP_METERS)
+    ? (railGraph
+        ? snapPointToRailGraph(railGraph, [cursor.longitude, cursor.latitude], STRICT_RAIL_SNAP_METERS) as SmartRouteCoordinate | null
+        : snapPointToSmartGraph(smartRoutingGraph(mode, routingMode), [cursor.longitude, cursor.latitude], STRICT_RAIL_SNAP_METERS))
     : [cursor.longitude, cursor.latitude] as SmartRouteCoordinate
   if (!snappedCursor) return [] as SmartRouteCoordinate[]
   const points: SmartRouteCoordinate[] = [
@@ -1654,7 +2031,19 @@ function buildDraftPreviewCoordinates(cursor?: { longitude: number; latitude: nu
     ...(props.draftGuidePoints ?? []).map(point => [point[0], point[1]] as SmartRouteCoordinate),
     snappedCursor,
   ]
+  // Outil changé en cours de tracé : chaque tronçon suit le mode avec lequel
+  // il a été dessiné (Rail auto jusqu'au point guide, puis Libre, etc.).
+  const legModes = [...(props.draftGuidePoints ?? []).map((_, index) => props.draftGuideModes?.[index] ?? routingMode), routingMode]
+  if (legModes.some(item => item !== routingMode)) return routeMixedDraftLegs(mode, points, legModes)
   if (mode === 'FERRY' || routingMode === 'FREE') return routeThroughWaypoints(null, points, false)
+  if (railGraph) {
+    const { route: railRoute, missing, urban } = routeRailLegs(railGraph, points)
+    lastRailMissingLegs = missing
+    // Un tronçon introuvable : lecture fine de son couloir, puis nouvel aperçu.
+    if (missing.length && props.territoryId === 'WORLD') void requestDetailRailLegs(missing, urban)
+    // Rail auto : sans itinéraire sur les voies, le placement est refusé.
+    if (railRoute.length >= 2 || strictRail) return railRoute
+  }
   return routeThroughWaypoints(smartRoutingGraph(mode, routingMode), points, true)
 }
 
@@ -1737,7 +2126,7 @@ function rejectInvalidRailAutoPlacement(kind: 'SNAP' | 'PATH') {
     'buildRejected',
     kind === 'SNAP'
       ? 'Rail auto : cliquez plus près d’une voie ferrée existante, ou passez sur Aide légère / Libre.'
-      : 'Rail auto : aucune continuité ferroviaire n’a été trouvée entre ces points. Passez sur Aide légère / Libre pour créer une nouvelle emprise.',
+      : 'Rail auto : pas de voie continue entre ces deux points, même en lisant la carte en détail. Posez un point guide sur la voie juste après le trou, ou passez ce tronçon en Aide légère.',
   )
 }
 
@@ -2040,6 +2429,7 @@ function updateInterchangeMarkerVisibility(force = false) {
     const label = item.element.querySelector<HTMLElement>('[data-interchange-name]')
     if (label) label.style.display = 'block'
   }
+  if (visible) requestAnimationFrame(() => resolveInterchangeMarkerCollisions())
 }
 
 function scheduleInterchangeMarkerRebuild() {
@@ -2103,9 +2493,26 @@ async function rebuildInterchangeMarkers() {
     addStation(link.toLineId, link.toStationId, link.fromLineId)
   }
 
-  for (const group of groups.values()) {
+  // V2 : les pôles très proches à l'écran (correspondances piétonnes, quais
+  // voisins) forment une seule étiquette au lieu de pastilles empilées.
+  const merged: Array<{ name: string; longitude: number; latitude: number; lineIds: Set<string>; lineId: string; stationId: string; stationIds: Map<string, string> }> = []
+  for (const group of [...groups.values()].sort((a, b) => b.lineIds.size - a.lineIds.size)) {
     if (group.lineIds.size < 2) continue
     if (!bounds.contains([group.longitude, group.latitude])) continue
+    const point = map.project([group.longitude, group.latitude])
+    const host = merged.find(candidate => {
+      const other = map!.project([candidate.longitude, candidate.latitude])
+      return Math.hypot(other.x - point.x, other.y - point.y) < 34
+    })
+    if (host) {
+      for (const lineId of group.lineIds) host.lineIds.add(lineId)
+      for (const [lineId, stationId] of group.stationIds) if (!host.stationIds.has(lineId)) host.stationIds.set(lineId, stationId)
+      continue
+    }
+    merged.push({ ...group, lineIds: new Set(group.lineIds), stationIds: new Map(group.stationIds) })
+  }
+
+  for (const group of merged) {
     const element = document.createElement('div')
     element.className = 'clu-interchange-marker'
     element.dataset.i18nSkip = '1'
@@ -2163,6 +2570,40 @@ async function rebuildInterchangeMarkers() {
     interchangeMarkers.push({ marker, element })
   }
   updateInterchangeMarkerVisibility(true)
+}
+
+/**
+ * V2 : aucune étiquette de correspondance ne doit en recouvrir une autre.
+ * Les pôles les plus importants (le plus de lignes) gardent leur nom ; les
+ * suivants passent en version compacte (pastilles seules), puis s'effacent
+ * s'il n'y a vraiment pas la place.
+ */
+function resolveInterchangeMarkerCollisions() {
+  if (!interchangeMarkers.length) return
+  const items = interchangeMarkers
+    .filter(item => item.element.style.display !== 'none')
+    .map(item => ({
+      item,
+      weight: (item.element.dataset.lineIds ?? '').split(',').filter(Boolean).length,
+      label: item.element.querySelector<HTMLElement>('[data-interchange-name]'),
+    }))
+    .sort((a, b) => b.weight - a.weight)
+  const placed: DOMRect[] = []
+  const overlaps = (rect: DOMRect) => placed.some(other => !(rect.right + 3 < other.left || rect.left - 3 > other.right || rect.bottom + 3 < other.top || rect.top - 3 > other.bottom))
+  for (const entry of items) {
+    entry.item.element.style.visibility = 'visible'
+    if (entry.label) entry.label.style.display = 'block'
+    let rect = entry.item.element.getBoundingClientRect()
+    if (overlaps(rect) && entry.label) {
+      entry.label.style.display = 'none'
+      rect = entry.item.element.getBoundingClientRect()
+    }
+    if (overlaps(rect)) {
+      entry.item.element.style.visibility = 'hidden'
+      continue
+    }
+    placed.push(rect)
+  }
 }
 
 function raiseNetworkPointLayers() {
@@ -2285,11 +2726,75 @@ function refreshDepotLayer() {
   if (hasSetData(source)) source.setData(getDepotCollection())
 }
 
+/*
+ * V2 — rames qui glissent au lieu de sauter. Les positions calculées toutes
+ * les ~2,5 s sont interpolées image par image vers leur nouvelle position.
+ */
+let vehicleTweenFrame: number | null = null
+let vehicleDisplayed = new Map<string, [number, number]>()
+let vehicleLastRefreshAt = 0
+
+function stopVehicleTween() {
+  if (vehicleTweenFrame !== null) cancelAnimationFrame(vehicleTweenFrame)
+  vehicleTweenFrame = null
+}
+
 function refreshVehicleLayer() {
   if (!map || !mapReady.value) return
   const vehicleSource = map.getSource('game-network-vehicles')
-  const visible = props.showVehicleAnimations !== false && map.getZoom() >= detailZoom('VEHICLES') - .35
-  if (hasSetData(vehicleSource)) vehicleSource.setData(visible ? getVehicleCollection() : { type: 'FeatureCollection', features: [] })
+  const visible = !props.cinematic && props.showVehicleAnimations !== false && map.getZoom() >= detailZoom('VEHICLES') - .35
+  if (!hasSetData(vehicleSource)) return
+  stopVehicleTween()
+  if (!visible) {
+    vehicleDisplayed = new Map()
+    vehicleSource.setData({ type: 'FeatureCollection', features: [] })
+    return
+  }
+  const target = getVehicleCollection()
+  const features = target.features as Array<{ properties: { id: string }; geometry: { coordinates: [number, number] } }>
+  const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const starts = features.map(feature => {
+    const previous = vehicleDisplayed.get(feature.properties.id)
+    const end = feature.geometry.coordinates
+    if (!previous) return end
+    // Saut trop grand (retour au terminus, nouvelle course) : pas d'interpolation.
+    const dx = (end[0] - previous[0]) * 111_320 * Math.cos((end[1] * Math.PI) / 180)
+    const dy = (end[1] - previous[1]) * 110_574
+    return Math.hypot(dx, dy) > 4_000 ? end : previous
+  })
+  const ends = features.map(feature => feature.geometry.coordinates)
+  if (reduceMotion || features.length > 700 || document.hidden) {
+    vehicleDisplayed = new Map(features.map((feature, index) => [feature.properties.id, ends[index]!] as const))
+    vehicleSource.setData(target)
+    return
+  }
+  const startedAt = performance.now()
+  // La durée suit la cadence réelle des mises à jour (0,5 s à 2,5 s) : la rame
+  // arrive à sa position au moment où la suivante est calculée, sans retard cumulé.
+  const tweenMs = Math.max(250, Math.min(2_500, vehicleLastRefreshAt ? startedAt - vehicleLastRefreshAt : 2_400))
+  vehicleLastRefreshAt = startedAt
+  let lastPaint = 0
+  const step = (now: number) => {
+    if (!map) return
+    const t = Math.min(1, (now - startedAt) / tweenMs)
+    if (now - lastPaint >= 33 || t >= 1) {
+      lastPaint = now
+      const eased = t
+      const displayed = new Map<string, [number, number]>()
+      features.forEach((feature, index) => {
+        const a = starts[index]!
+        const b = ends[index]!
+        const point: [number, number] = [a[0] + (b[0] - a[0]) * eased, a[1] + (b[1] - a[1]) * eased]
+        feature.geometry.coordinates = point
+        displayed.set(feature.properties.id, point)
+      })
+      vehicleDisplayed = displayed
+      const source = map.getSource('game-network-vehicles')
+      if (hasSetData(source)) source.setData(target)
+    }
+    vehicleTweenFrame = t < 1 ? requestAnimationFrame(step) : null
+  }
+  vehicleTweenFrame = requestAnimationFrame(step)
 }
 
 
@@ -2359,7 +2864,7 @@ function scheduleDraftPreviewRefresh() {
 function refreshVisualPreferences() {
   if (!map || !mapReady.value) return
   try {
-    const buildings3DVisible = props.showBuildings2D5 !== false && resolvedGraphicsQuality() !== 'ECO'
+    const buildings3DVisible = props.cinematic || (props.showBuildings2D5 !== false && resolvedGraphicsQuality() !== 'ECO')
     const localRuntime = localTerritoryRuntime()
     const buildingLayer = localRuntime ? 'generated-buildings' : 'base-buildings'
     const building3DLayer = localRuntime ? 'generated-buildings-3d' : 'base-buildings-3d'
@@ -2375,7 +2880,7 @@ function refreshVisualPreferences() {
     for (const layerId of ['game-network-vehicles-halo', 'game-network-vehicles']) {
       if (map.getLayer(layerId)) {
         map.setLayerZoomRange(layerId, detailZoom('VEHICLES'), 24)
-        map.setLayoutProperty(layerId, 'visibility', props.showVehicleAnimations === false ? 'none' : 'visible')
+        map.setLayoutProperty(layerId, 'visibility', props.cinematic || props.showVehicleAnimations === false ? 'none' : 'visible')
       }
     }
     for (const layerId of ['game-station-crowds-halo', 'game-station-crowds-symbol']) {
@@ -2384,7 +2889,7 @@ function refreshVisualPreferences() {
         map.setLayoutProperty(layerId, 'visibility', resolvedGraphicsQuality() === 'ECO' ? 'none' : 'visible')
       }
     }
-    if (map.getLayer(building3DLayer)) map.setPaintProperty(building3DLayer, 'fill-extrusion-opacity', props.building ? .24 : .42)
+    if (map.getLayer(building3DLayer)) map.setPaintProperty(building3DLayer, 'fill-extrusion-opacity', props.cinematic ? .63 : props.building ? .24 : .42)
   }
   catch {
     // Les préférences peuvent arriver pendant le chargement du style : le
@@ -2692,7 +3197,13 @@ watch(
 
 watch(
   () => props.insightMode,
-  () => scheduleMapRefresh('LINE_STATION', 'METRICS', 'VISUAL'),
+  () => {
+    // V2 : la couche des communes change immédiatement de lecture (avant, elle
+    // n'était repeinte qu'au jour suivant et gardait un mode de retard).
+    refreshMunicipalityInsights()
+    refreshMunicipalityInsightStyle()
+    scheduleMapRefresh('LINE_STATION', 'METRICS', 'VISUAL')
+  },
 )
 
 watch(
@@ -2729,6 +3240,7 @@ watch(
     () => props.draftAnchor?.latitude ?? null,
     () => props.draftAnchor?.stationId ?? null,
     () => JSON.stringify(props.draftGuidePoints ?? []),
+    () => JSON.stringify(props.draftGuideModes ?? []),
     () => props.routingMode,
   ],
   () => {
@@ -2755,7 +3267,7 @@ watch(
 )
 
 watch(
-  [() => props.graphicsQuality, () => props.showVehicleAnimations, () => props.showBuildings2D5],
+  [() => props.graphicsQuality, () => props.showVehicleAnimations, () => props.showBuildings2D5, () => props.cinematic],
   () => {
     lastStationRenderDensityKey = stationRenderDensityKey()
     scheduleMapRefresh('VISUAL', 'VEHICLES', 'STATIONS')
@@ -2782,6 +3294,23 @@ watch(
     if (!map || props.territoryId !== 'WORLD') return
     const source = map.getSource('world-place-anchors-hit') as any
     if (source && typeof source.setData === 'function') source.setData(worldAnchorHitCollection() as any)
+    // Les vraies localités viennent d'être lues : le jeu a regénéré ses
+    // communes (noms, limites, codes). La carte doit dessiner les mêmes, sinon
+    // une demande ou une fiche de commune désigne un autre endroit.
+    const communes = map.getSource('territory-communes') as any
+    if (!communes || typeof communes.setData !== 'function') return
+    try {
+      const runtime = simulationTerritoryRuntime()
+      if (!runtime) return
+      try { map.removeFeatureState({ source: 'territory-communes' }) } catch {}
+      communes.setData(runtime.municipalityGeoJson as any)
+      loadedCommunes.value = runtime.municipalities.length
+      selectedCommune.value = null
+      clearCommuneHover()
+      refreshMunicipalityInsights()
+      refreshMunicipalityInsightStyle()
+    }
+    catch { /* La carte garde ses limites précédentes si la génération échoue. */ }
   },
 )
 
@@ -3017,6 +3546,590 @@ function generatedBaseStyleLayers() {
   ] as any[]
 }
 
+/**
+ * Réalisation V5 : la carte devient une vidéo d'ambiance. Panneau discret,
+ * suivi de ligne avec correspondances, plans drone variés, poursuites,
+ * approches de gare et transitions fluides.
+ */
+type CinemaCamera = { center: [number, number]; zoom: number; pitch: number; bearing: number }
+interface CinematicOverlayStation {
+  id: string
+  name: string
+  active: boolean
+  passed: boolean
+  terminal: boolean
+  connections: Array<{ code: string; color: string }>
+}
+interface CinematicOverlayState {
+  color: string
+  shortCode: string
+  name: string
+  modeLabel: string
+  description: string
+  termini: [string, string]
+  stations: CinematicOverlayStation[]
+}
+const cinematicOverlay = ref<CinematicOverlayState | null>(null)
+let cinematicFrame: number | null = null
+let cinematicSeconds = 0
+let cinematicLastFrame = 0
+let cinematicLastDraw = 0
+let cinematicLastCameraTime = 0
+let cinematicRoutes: CinemaRoute[] = []
+let cinematicOriginalCamera: CinemaCamera | null = null
+let cinematicIntroCamera: { center: [number, number]; zoom: number } | null = null
+let cinematicCamera: CinemaCamera | null = null
+let cinematicSceneSequence = -2
+let cinematicFocusVehicleIndex = 0
+let cinematicRouteOverview: { center: [number, number]; zoom: number } | null = null
+let cinematicRouteSignature = ''
+let cinematicStopSignature = ''
+let cinematicOverlaySignature = ''
+let cinematicLastStopPulse = 0
+const cinematicCurtainRef = ref<HTMLDivElement | null>(null)
+
+const cinematicGeoJson = (features: unknown[]) => ({ type: 'FeatureCollection', features })
+const cinemaLerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+function cinematicBlendCamera(a: CinemaCamera, b: CinemaCamera, t: number): CinemaCamera {
+  return {
+    center: [cinemaLerp(a.center[0], b.center[0], t), cinemaLerp(a.center[1], b.center[1], t)],
+    zoom: cinemaLerp(a.zoom, b.zoom, t),
+    pitch: cinemaLerp(a.pitch, b.pitch, t),
+    bearing: interpolateBearing(a.bearing, b.bearing, t),
+  }
+}
+
+function interpolateBearing(a: number, b: number, t: number) {
+  const delta = ((b - a + 540) % 360) - 180
+  return a + delta * t
+}
+
+function cinemaOffset(point: [number, number], heading: number, meters: number): [number, number] {
+  const rad = heading * Math.PI / 180
+  return [
+    point[0] + Math.sin(rad) * meters / (111_320 * Math.max(.15, Math.cos(point[1] * Math.PI / 180))),
+    point[1] + Math.cos(rad) * meters / 111_195,
+  ]
+}
+
+
+function cinematicConnectionBadges(route: CinemaRoute, stopId: string): Array<{ code: string; color: string }> {
+  const connections = new Map<string, { code: string; color: string }>()
+  for (const link of props.interchanges ?? []) {
+    let otherLineId: string | null = null
+    if (link.fromLineId === route.lineId && link.fromStationId === stopId) otherLineId = link.toLineId
+    else if (link.toLineId === route.lineId && link.toStationId === stopId) otherLineId = link.fromLineId
+    if (!otherLineId || otherLineId === route.lineId) continue
+    const otherLine = props.lines.find(line => line.id === otherLineId && line.status === 'OPERATIONAL')
+    if (!otherLine) continue
+    connections.set(otherLine.id, {
+      code: otherLine.shortCode?.trim() || otherLine.name.slice(0, 3).toUpperCase(),
+      color: /^#[0-9a-f]{6}$/i.test(otherLine.color) ? otherLine.color : '#80aabe',
+    })
+  }
+  return [...connections.values()].slice(0, 5)
+}
+
+function cinematicForwardCoordinates(route: CinemaRoute): [number, number][] {
+  const forwardLegCount = Math.max(1, Math.floor(route.legs.length / 2))
+  const coordinates: [number, number][] = []
+  for (const [legIndex, leg] of route.legs.slice(0, forwardLegCount).entries()) {
+    for (const [pointIndex, point] of leg.points.entries()) {
+      if (legIndex > 0 && pointIndex === 0) continue
+      coordinates.push([point[0], point[1]])
+    }
+  }
+  return coordinates
+}
+
+function cinematicWindowStations(route: CinemaRoute, vehicle: CinemaVehicle | null): CinematicOverlayStation[] {
+  if (!route.stops.length) return []
+  const stops = vehicle?.returning ? [...route.stops].reverse() : route.stops
+  const currentIndex = Math.max(0, stops.findIndex(stop => stop.id === vehicle?.nextStop.id))
+  const start = Math.max(0, currentIndex - 2)
+  const end = Math.min(stops.length, Math.max(currentIndex + 4, Math.min(6, stops.length)))
+  return stops.slice(start, end).map((stop, index) => ({
+    id: stop.id,
+    name: stop.name,
+    active: start + index === currentIndex,
+    passed: start + index < currentIndex,
+    terminal: stop.id === route.stops[0]?.id || stop.id === route.stops[route.stops.length - 1]?.id,
+    connections: cinematicConnectionBadges(route, stop.id),
+  }))
+}
+
+function cinematicSceneDescription(route: CinemaRoute, vehicle: CinemaVehicle | null, age: number) {
+  const nextStopName = vehicle?.nextStop.name ?? route.stops[0]?.name ?? 'Terminus'
+  if (vehicle?.stopped) return `À quai • ${nextStopName}`
+  if ((vehicle?.metersToStop ?? Infinity) < 90) return `Entrée en station • ${nextStopName}`
+  if (age < 5.5) return `Découverte de la ligne • ${route.stops[0]?.name ?? route.name}`
+  if (age < 17.5) return `Suivi de rame • prochain arrêt ${nextStopName}`
+  return `Approche de gare • ${nextStopName}`
+}
+
+function cinematicUpdateOverlay(route: CinemaRoute | null, focus: CinemaVehicle | null, age = 0) {
+  if (!route) {
+    if (cinematicOverlay.value) cinematicOverlay.value = null
+    cinematicOverlaySignature = ''
+    return
+  }
+  const description = cinematicSceneDescription(route, focus, age)
+  const signature = `${route.id}:${focus?.nextStop.id ?? ''}:${focus?.returning ?? false}:${description}`
+  if (signature === cinematicOverlaySignature) return
+  cinematicOverlaySignature = signature
+  const sourceLine = props.lines.find(line => line.id === route.lineId)
+  const modeLabel = getTransportModeDefinition(route.mode).label
+  const shortCode = sourceLine?.shortCode?.trim() || route.name.slice(0, 3).toUpperCase()
+  const termini: [string, string] = [route.stops[0]?.name ?? route.name, route.stops[route.stops.length - 1]?.name ?? route.name]
+  cinematicOverlay.value = {
+    color: route.color,
+    shortCode,
+    name: sourceLine?.name?.trim() || route.name,
+    modeLabel,
+    description,
+    termini,
+    stations: cinematicWindowStations(route, focus),
+  }
+}
+
+/** Route GeoJSON is static during a shot; only the stop halo animates slowly. */
+function cinematicDrawRoute(route: CinemaRoute | null, focus: CinemaVehicle | null, seconds: number) {
+  if (!map) return
+  const lineSource = map.getSource('clu-cinema-route-focus')
+  const stopSource = map.getSource('clu-cinema-route-stops')
+  const routeKey = route?.id ?? ''
+  if (routeKey !== cinematicRouteSignature) {
+    cinematicRouteSignature = routeKey
+    if (hasSetData(lineSource)) lineSource.setData(cinematicGeoJson(route ? [{
+      type: 'Feature', properties: { color: route.color },
+      geometry: { type: 'LineString', coordinates: cinematicForwardCoordinates(route) },
+    }] : []))
+  }
+  const stopKey = `${routeKey}:${focus?.nextStop.id ?? ''}`
+  if (stopKey === cinematicStopSignature && seconds - cinematicLastStopPulse < .22) return
+  cinematicStopSignature = stopKey
+  cinematicLastStopPulse = seconds
+  if (!route) {
+    if (hasSetData(stopSource)) stopSource.setData(cinematicGeoJson([]))
+    return
+  }
+  const activeStopId = focus?.nextStop.id ?? route.stops[0]?.id ?? null
+  const pulse = .72 + .28 * Math.sin(seconds * 3.4)
+  const stopFeatures = route.stops.map((stop, index) => ({
+    type: 'Feature',
+    properties: {
+      color: route.color,
+      active: stop.id === activeStopId ? 1 : 0,
+      pulse: stop.id === activeStopId ? pulse : .22,
+      terminal: index === 0 || index === route.stops.length - 1 ? 1 : 0,
+    },
+    geometry: { type: 'Point', coordinates: stop.point },
+  }))
+  if (hasSetData(stopSource)) stopSource.setData(cinematicGeoJson(stopFeatures))
+}
+
+/** Choisit une rame susceptible d'atteindre un quai pendant le plan. */
+function cinematicChooseFocus(route: CinemaRoute, sequence: number) {
+  const sceneStart = CINEMA_INTRO_SECONDS + sequence * CINEMA_SCENE_SECONDS
+  let bestIndex = 0
+  let bestScore = Infinity
+  for (let i = 0; i < route.count; i++) {
+    const nearArrival = sampleCinemaVehicle(route, sceneStart + 24, i)
+    const midway = sampleCinemaVehicle(route, sceneStart + 13, i)
+    // Priorité aux scènes comprenant un arrêt et à la variété des directions.
+    const score = (nearArrival.stopped ? -800 : nearArrival.metersToStop)
+      + Math.min(400, midway.metersToStop) * .05
+      + (i === (sequence % route.count) ? -30 : 0)
+    if (score < bestScore) { bestScore = score; bestIndex = i }
+  }
+  return bestIndex
+}
+
+function cinematicBeginSequence(sequence: number) {
+  cinematicSceneSequence = sequence
+  cinematicCamera = null // cut during blackout; never glide across distant cities
+  cinematicRouteOverview = null
+  if (!map || sequence < 0 || !cinematicRoutes.length) return
+  const route = cinematicRoutes[sequence % cinematicRoutes.length]!
+  cinematicFocusVehicleIndex = cinematicChooseFocus(route, sequence)
+  const [southwest, northeast] = route.bounds
+  const routeCenter: [number, number] = [(southwest[0] + northeast[0]) / 2, (southwest[1] + northeast[1]) / 2]
+  try {
+    const camera = map.cameraForBounds([southwest, northeast], { padding: 150, maxZoom: 13.05 })
+    cinematicRouteOverview = { center: routeCenter, zoom: camera?.zoom ?? 12.1 }
+  }
+  catch {
+    cinematicRouteOverview = { center: routeCenter, zoom: 12.1 }
+  }
+}
+
+function cinematicTargetCamera(seconds: number): CinemaCamera | null {
+  if (!map) return null
+  const scene = cinemaSceneAt(seconds, cinematicRoutes.length)
+  if (scene.intro) {
+    const base = cinematicIntroCamera ?? { center: [map.getCenter().lng, map.getCenter().lat] as [number, number], zoom: 10 }
+    const offset = Math.min(seconds, CINEMA_INTRO_SECONDS) / CINEMA_INTRO_SECONDS
+    return {
+      center: base.center,
+      zoom: Math.max(5.15, base.zoom - 1.05 + 1.2 * cinemaSmoothStep(offset)),
+      pitch: 35 + 26 * cinemaSmoothStep(offset),
+      bearing: -40 + 44 * offset,
+    }
+  }
+  const route = cinematicRoutes[scene.routeIndex]!
+  const vehicle = sampleCinemaVehicle(route, seconds, cinematicFocusVehicleIndex)
+  const variant = scene.sequence % 8
+  const secondsInto = scene.age
+  const angle = vehicle.heading
+  const lookAhead = sampleCinemaPath(route, vehicle.pathAtFront + 85)
+  // Every shot is anchored near the actual train, not an unrelated map center.
+  const drone: CinemaCamera = {
+    center: cinemaOffset(vehicle.point, angle + (variant % 2 ? -65 : 65), 235),
+    zoom: variant % 3 === 0 ? 13.05 : 13.65,
+    pitch: variant % 3 === 0 ? 48 : 57,
+    bearing: angle + (variant % 2 ? -38 : 28) + 6 * Math.sin(secondsInto * .09),
+  }
+  const flyover: CinemaCamera = {
+    center: cinemaOffset(lookAhead.point, angle, 35),
+    zoom: 14.35,
+    pitch: 69,
+    bearing: angle + (variant % 2 ? 15 : -12),
+  }
+  const chase: CinemaCamera = {
+    center: cinemaOffset(vehicle.point, angle, vehicle.stopped ? 22 : 90),
+    zoom: 15.25,
+    pitch: 73,
+    bearing: angle + (variant % 2 ? 14 : -14),
+  }
+  const side: CinemaCamera = {
+    center: cinemaOffset(vehicle.point, angle + (variant % 2 ? 90 : -90), 72),
+    zoom: 15.0,
+    pitch: 64,
+    bearing: angle + (variant % 2 ? -83 : 83),
+  }
+  const front: CinemaCamera = {
+    center: cinemaOffset(vehicle.point, angle + 180, 76),
+    zoom: 15.25,
+    pitch: 69,
+    bearing: angle + 172,
+  }
+  const overhead: CinemaCamera = {
+    center: cinemaOffset(vehicle.point, angle, 18),
+    zoom: 15.25,
+    pitch: 78,
+    bearing: angle - 8,
+  }
+  const stopVisible = vehicle.metersToStop < 680 || vehicle.stopped
+  const platform: CinemaCamera = {
+    center: stopVisible ? cinemaOffset(vehicle.nextStop.point, angle - 155, 30) : cinemaOffset(vehicle.point, angle, 50),
+    zoom: stopVisible ? 15.75 : 15.05,
+    pitch: 61,
+    bearing: angle + (variant % 2 ? -40 : 37),
+  }
+  // Deterministic shot grammar: alternating drone, track-follow, platform,
+  // front and overhead. No rapid 360° spins or crossings between cities.
+  const middle = [chase, side, flyover, front, overhead, chase, side, flyover][variant]!
+  const late = [side, chase, front, overhead, side, flyover, chase, front][variant]!
+  const midMix = cinemaSmoothStep((scene.age - 3.3) / 7.0)
+  const lateMix = cinemaSmoothStep((scene.age - 12.6) / 5.0)
+  const platformMix = cinemaSmoothStep((scene.age - 21.2) / 4.2) * (stopVisible ? 1 : .45)
+  return cinematicBlendCamera(cinematicBlendCamera(cinematicBlendCamera(drone, middle, midMix), late, lateMix), platform, platformMix)
+}
+
+/** Dessine des voitures séparées, une toiture, des fanaux et les quais proches. */
+function cinematicDrawVehicles(vehicles: CinemaVehicle[], focus: CinemaVehicle | null) {
+  if (!map) return
+  const bodySource = map.getSource('clu-cinema-vehicle-bodies')
+  const roofSource = map.getSource('clu-cinema-vehicle-roofs')
+  const lampSource = map.getSource('clu-cinema-vehicle-lights')
+  const platformSource = map.getSource('clu-cinema-platform-glow')
+  const bodies: unknown[] = []
+  const roofs: unknown[] = []
+  const lamps: unknown[] = []
+  const platforms: unknown[] = []
+  for (const vehicle of vehicles) {
+    const rail = !['BUS', 'CAR', 'BRT', 'CABLE', 'FERRY'].includes(vehicle.mode)
+    const height = rail ? 4.1 : 2.9
+    for (const points of cinemaVehicleCars(vehicle)) {
+      bodies.push({
+        type: 'Feature', properties: { color: vehicle.color, height },
+        geometry: { type: 'Polygon', coordinates: [points] },
+      })
+      // Une surface claire, légèrement rentrée, laisse voir les voitures disjointes.
+      const shell = points.slice(0, 4)
+      const centroid: [number, number] = [
+        shell.reduce((sum, point) => sum + point[0]!, 0) / 4,
+        shell.reduce((sum, point) => sum + point[1]!, 0) / 4,
+      ]
+      const roof = points.map(point => [
+        centroid[0] + (point[0] - centroid[0]) * .86,
+        centroid[1] + (point[1] - centroid[1]) * .86,
+      ])
+      roofs.push({
+        type: 'Feature', properties: { base: height, top: height + .26 },
+        geometry: { type: 'Polygon', coordinates: [roof] },
+      })
+    }
+    for (const lamp of cinemaVehicleLamps(vehicle)) {
+      lamps.push({
+        type: 'Feature', properties: { color: lamp.rear ? '#ff5755' : '#f5fbff', rear: lamp.rear ? 1 : 0 },
+        geometry: { type: 'Point', coordinates: lamp.point },
+      })
+    }
+    if (vehicle.stopped || vehicle.metersToStop < 100) {
+      platforms.push({
+        type: 'Feature', properties: { color: vehicle.color, intensity: vehicle.stopped ? .9 : .5 },
+        geometry: { type: 'Point', coordinates: vehicle.nextStop.point },
+      })
+    }
+  }
+  if (focus && focus.metersToStop < 600) {
+    platforms.push({
+      type: 'Feature', properties: { color: focus.color, intensity: .92 },
+      geometry: { type: 'Point', coordinates: focus.nextStop.point },
+    })
+  }
+  if (hasSetData(bodySource)) bodySource.setData(cinematicGeoJson(bodies))
+  if (hasSetData(roofSource)) roofSource.setData(cinematicGeoJson(roofs))
+  if (hasSetData(lampSource)) lampSource.setData(cinematicGeoJson(lamps))
+  if (hasSetData(platformSource)) platformSource.setData(cinematicGeoJson(platforms))
+}
+
+function cinematicNearbyVehicles(focus: CinemaVehicle | null, selectedRoute: CinemaRoute | null, quality: 'ECO' | 'BALANCED' | 'HIGH') {
+  const limit = quality === 'ECO' ? 12 : quality === 'BALANCED' ? 20 : 30
+  const vehicles: CinemaVehicle[] = []
+  if (selectedRoute) {
+    for (let i = 0; i < selectedRoute.count && vehicles.length < limit; i++) {
+      vehicles.push(sampleCinemaVehicle(selectedRoute, cinematicSeconds, i))
+    }
+  }
+  for (const route of cinematicRoutes) {
+    if (vehicles.length >= limit) break
+    if (route.id === selectedRoute?.id) continue
+    if (focus) {
+      const [sw, ne] = route.bounds
+      const latitudePadding = .075
+      const longitudePadding = .075 / Math.max(.25, Math.cos(focus.point[1] * Math.PI / 180))
+      if (focus.point[0] < sw[0] - longitudePadding || focus.point[0] > ne[0] + longitudePadding
+        || focus.point[1] < sw[1] - latitudePadding || focus.point[1] > ne[1] + latitudePadding) continue
+    }
+    for (let i = 0; i < route.count && vehicles.length < limit; i++) {
+      const v = sampleCinemaVehicle(route, cinematicSeconds, i)
+      if (!focus || Math.hypot((v.point[0] - focus.point[0]) * Math.cos(focus.point[1] * Math.PI / 180), v.point[1] - focus.point[1]) < .08) vehicles.push(v)
+    }
+  }
+  if (focus && !vehicles.some(v => v.id === focus.id)) vehicles.push(focus)
+  return vehicles
+}
+
+function cinematicStep(now: number) {
+  if (!map || !props.cinematic) return
+  // Hidden tabs do not advance demo time; no giant jump on return.
+  const elapsed = cinematicLastFrame ? Math.min(.05, (now - cinematicLastFrame) / 1000) : 0
+  cinematicLastFrame = now
+  if (!document.hidden) {
+    cinematicSeconds += elapsed
+    const scene = cinemaSceneAt(cinematicSeconds, cinematicRoutes.length)
+    if (scene.sequence !== cinematicSceneSequence) cinematicBeginSequence(scene.sequence)
+    if (cinematicCurtainRef.value) cinematicCurtainRef.value.style.opacity = String(scene.curtain)
+
+    const quality = resolvedGraphicsQuality()
+    // HIGH: rAF on a 60 Hz screen, not a fixed 30 FPS camera timer.
+    const cameraInterval = quality === 'ECO' ? 48 : quality === 'BALANCED' ? 24 : 0
+    if (cameraInterval === 0 || now - cinematicLastCameraTime >= cameraInterval) {
+      const target = cinematicTargetCamera(cinematicSeconds)
+      if (target) {
+        const cameraElapsed = cinematicLastCameraTime ? Math.min(.08, (now - cinematicLastCameraTime) / 1000) : elapsed || 1 / 60
+        const smoothing = 1 - Math.exp(-cameraElapsed * (scene.intro ? 1.6 : 3.8))
+        cinematicCamera = cinematicCamera ? cinematicBlendCamera(cinematicCamera, target, smoothing) : target
+        map.jumpTo(cinematicCamera)
+      }
+      cinematicLastCameraTime = now
+    }
+    const drawInterval = quality === 'ECO' ? 100 : quality === 'BALANCED' ? 32 : 16
+    if (now - cinematicLastDraw >= drawInterval) {
+      cinematicLastDraw = now
+      const selectedRoute = scene.intro ? null : cinematicRoutes[scene.routeIndex] ?? null
+      const focus = selectedRoute ? sampleCinemaVehicle(selectedRoute, cinematicSeconds, cinematicFocusVehicleIndex) : null
+      const vehicles = cinematicNearbyVehicles(focus, selectedRoute, quality)
+      cinematicDrawRoute(selectedRoute, focus, cinematicSeconds)
+      cinematicUpdateOverlay(selectedRoute, focus, scene.age)
+      cinematicDrawVehicles(vehicles, focus)
+    }
+  }
+  cinematicFrame = requestAnimationFrame(cinematicStep)
+}
+
+function startCinematic() {
+  if (!map || !mapReady.value || cinematicFrame !== null) return
+  cinematicRoutes = buildCinemaRoutes(props.lines)
+  cinematicSeconds = 0
+  cinematicLastFrame = 0
+  cinematicLastDraw = 0
+  cinematicLastCameraTime = 0
+  cinematicSceneSequence = -2
+  cinematicRouteSignature = ''
+  cinematicStopSignature = ''
+  cinematicOverlaySignature = ''
+  cinematicLastStopPulse = 0
+  cinematicOriginalCamera = {
+    center: [map.getCenter().lng, map.getCenter().lat],
+    zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(),
+  }
+  cinematicCamera = null
+  const stations = props.lines.filter(line => line.status === 'OPERATIONAL')
+    .flatMap(line => getLineAllStations(line))
+  if (stations.length) {
+    let west = Infinity; let east = -Infinity; let south = Infinity; let north = -Infinity
+    for (const station of stations) {
+      west = Math.min(west, station.longitude)
+      east = Math.max(east, station.longitude)
+      south = Math.min(south, station.latitude)
+      north = Math.max(north, station.latitude)
+    }
+    const bounds: [[number, number], [number, number]] = [
+      [west - .001, south - .001], [east + .001, north + .001],
+    ]
+    const camera = map.cameraForBounds(bounds, { padding: 110, maxZoom: 11.2 })
+    cinematicIntroCamera = {
+      center: [(west + east) / 2, (south + north) / 2], zoom: camera?.zoom ?? 10,
+    }
+  }
+  else {
+    cinematicIntroCamera = { center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() }
+  }
+  try {
+    map.addSource('clu-cinema-route-focus', { type: 'geojson', data: cinematicGeoJson([]) as any })
+    map.addLayer({
+      id: 'clu-cinema-route-focus-glow', type: 'line', source: 'clu-cinema-route-focus',
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 8, 12, 12, 15, 18],
+        'line-opacity': .16,
+        'line-blur': 1.2,
+      },
+    })
+    map.addLayer({
+      id: 'clu-cinema-route-focus', type: 'line', source: 'clu-cinema-route-focus',
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.2, 12, 4.4, 15, 7.2],
+        'line-opacity': .86,
+      },
+    })
+    map.addSource('clu-cinema-route-stops', { type: 'geojson', data: cinematicGeoJson([]) as any })
+    map.addLayer({
+      id: 'clu-cinema-route-stops-halo', type: 'circle', source: 'clu-cinema-route-stops',
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'active'], 1], ['*', ['interpolate', ['linear'], ['zoom'], 10, 8, 15, 15], ['get', 'pulse']], ['case', ['==', ['get', 'terminal'], 1], 4.8, 3.4]],
+        'circle-color': ['get', 'color'],
+        'circle-opacity': ['case', ['==', ['get', 'active'], 1], ['*', .38, ['get', 'pulse']], .12],
+        'circle-blur': .72,
+      },
+    })
+    map.addLayer({
+      id: 'clu-cinema-route-stops', type: 'circle', source: 'clu-cinema-route-stops',
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'active'], 1], ['interpolate', ['linear'], ['zoom'], 10, 4.1, 15, 7.2], ['case', ['==', ['get', 'terminal'], 1], 3.2, 2.5]],
+        'circle-color': '#f4fbff',
+        'circle-stroke-color': ['get', 'color'],
+        'circle-stroke-width': ['case', ['==', ['get', 'active'], 1], 2, 1.2],
+        'circle-opacity': .96,
+      },
+    })
+    map.addSource('clu-cinema-vehicle-bodies', { type: 'geojson', data: cinematicGeoJson([]) as any })
+    map.addLayer({
+      id: 'clu-cinema-vehicle-bodies', type: 'fill-extrusion', source: 'clu-cinema-vehicle-bodies',
+      minzoom: 11.2,
+      paint: {
+        'fill-extrusion-color': ['get', 'color'],
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': .6,
+        'fill-extrusion-opacity': .95,
+      },
+    })
+    map.addSource('clu-cinema-vehicle-roofs', { type: 'geojson', data: cinematicGeoJson([]) as any })
+    map.addLayer({
+      id: 'clu-cinema-vehicle-roofs', type: 'fill-extrusion', source: 'clu-cinema-vehicle-roofs',
+      minzoom: 11.2,
+      paint: {
+        'fill-extrusion-color': '#d9e4ef',
+        'fill-extrusion-height': ['get', 'top'],
+        'fill-extrusion-base': ['get', 'base'],
+        'fill-extrusion-opacity': .93,
+      },
+    })
+    map.addSource('clu-cinema-platform-glow', { type: 'geojson', data: cinematicGeoJson([]) as any })
+    map.addLayer({
+      id: 'clu-cinema-platform-glow', type: 'circle', source: 'clu-cinema-platform-glow',
+      minzoom: 12.5,
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 5, 15, 11, 17, 17],
+        'circle-color': ['get', 'color'], 'circle-opacity': .15,
+        'circle-stroke-width': 1.5, 'circle-stroke-color': '#d7f4ff', 'circle-stroke-opacity': .6,
+        'circle-blur': .55,
+      },
+    })
+    map.addSource('clu-cinema-vehicle-lights', { type: 'geojson', data: cinematicGeoJson([]) as any })
+    map.addLayer({
+      id: 'clu-cinema-vehicle-lights', type: 'circle', source: 'clu-cinema-vehicle-lights',
+      minzoom: 11.5,
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 1.7, 14, 2.8, 16, 3.8],
+        'circle-color': ['get', 'color'],
+        'circle-blur': .2, 'circle-opacity': .95,
+        'circle-stroke-color': '#17202b', 'circle-stroke-opacity': .28, 'circle-stroke-width': .65,
+      },
+    })
+    for (const layer of ['game-network-vehicles', 'game-network-vehicles-halo']) {
+      if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', 'none')
+    }
+  }
+  catch (error) {
+    console.warn('[CLU] Décor cinématique indisponible, caméra seule :', error)
+  }
+  refreshVisualPreferences()
+  cinematicFrame = requestAnimationFrame(cinematicStep)
+}
+
+function stopCinematic(restoreCamera = true) {
+  if (cinematicFrame !== null) cancelAnimationFrame(cinematicFrame)
+  cinematicFrame = null
+  cinematicLastFrame = 0
+  cinematicLastCameraTime = 0
+  cinematicSceneSequence = -2
+  cinematicRouteSignature = ''
+  cinematicStopSignature = ''
+  cinematicOverlaySignature = ''
+  if (cinematicCurtainRef.value) cinematicCurtainRef.value.style.opacity = '0'
+  if (!map) return
+  cinematicOverlay.value = null
+  for (const layer of ['clu-cinema-vehicle-lights', 'clu-cinema-platform-glow', 'clu-cinema-vehicle-roofs', 'clu-cinema-vehicle-bodies', 'clu-cinema-route-stops', 'clu-cinema-route-stops-halo', 'clu-cinema-route-focus', 'clu-cinema-route-focus-glow']) {
+    if (map.getLayer(layer)) map.removeLayer(layer)
+  }
+  for (const source of ['clu-cinema-vehicle-lights', 'clu-cinema-platform-glow', 'clu-cinema-vehicle-roofs', 'clu-cinema-vehicle-bodies', 'clu-cinema-route-stops', 'clu-cinema-route-focus']) {
+    if (map.getSource(source)) map.removeSource(source)
+  }
+  for (const layer of ['game-network-vehicles', 'game-network-vehicles-halo']) {
+    if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', props.showVehicleAnimations === false ? 'none' : 'visible')
+  }
+  if (restoreCamera && cinematicOriginalCamera) {
+    map.easeTo({ ...cinematicOriginalCamera, duration: 1150, essential: true })
+  }
+  cinematicOriginalCamera = null
+  cinematicIntroCamera = null
+  cinematicCamera = null
+  cinematicRouteOverview = null
+  cinematicRoutes = []
+  if (restoreCamera) refreshVisualPreferences()
+}
+
+watch([() => props.cinematic, mapReady], ([cinematic, ready]) => {
+  if (cinematic && ready) startCinematic()
+  else if (!cinematic) stopCinematic()
+})
+
 onMounted(async () => {
   if (!mapContainer.value) {
     return
@@ -3067,10 +4180,35 @@ onMounted(async () => {
     const world = worldTerritoryRuntime()
     const basemapUrl = resolvedBasemapUrl
 
+    // V2 : noms réels des stations. Le Monde branche sa source quand le style
+    // est prêt ; les territoires réels lisent directement leur archive PMTiles.
+    clearPlaceTileSource()
+    if (!world && !generated && basemapUrl) {
+      try {
+        const archive = new pmtiles.PMTiles(basemapUrl)
+        protocol.add(archive)
+        void archive.getHeader()
+          .then(header => setLocalVectorTileReader(
+            basemapUrl,
+            async tile => (await archive.getZxy(tile.z, tile.x, tile.y))?.data ?? null,
+            header.maxZoom,
+          ))
+          .catch(() => { /* archive illisible : noms de repli */ })
+      }
+      catch { /* noms de repli */ }
+    }
+
+    // Un appareil lent ou une première visite (tuiles non mises en cache) peut
+    // dépasser 18 s : on le dit au joueur au lieu d'interrompre la partie.
+    startupSlowNotice = window.setTimeout(() => {
+      startupSlowNotice = null
+      if (mapReady.value || mapError.value) return
+      setLoading('La carte met plus de temps que prévu à se charger… encore un instant.', 46)
+    }, STARTUP_SLOW_NOTICE_MS)
     startupTimeout = window.setTimeout(() => {
       if (mapReady.value || mapError.value) return
-      failMap(lastMapRuntimeError ?? `Le chargement de ${definition.label} a dépassé le délai normal. Réessayez sans actualiser la page.`)
-    }, 18_000)
+      failMap(`Le chargement de ${definition.label} n'a pas abouti après deux minutes. Vérifiez la connexion puis réessayez.${lastMapRuntimeError ? ` (Dernière erreur : ${lastMapRuntimeError})` : ''}`)
+    }, STARTUP_HARD_TIMEOUT_MS)
 
     map =
       new maplibre.Map({
@@ -3483,6 +4621,9 @@ onMounted(async () => {
         zoom: definition.initialZoom,
         minZoom: 5,
         maxZoom: 16,
+        // Les prises de vue cinématiques peuvent incliner la caméra
+        // beaucoup plus bas que la navigation cartographique classique.
+        maxPitch: 78,
 
         maxBounds: [
           [definition.worldBounds.west, definition.worldBounds.south],
@@ -4195,9 +5336,11 @@ onMounted(async () => {
           type: 'circle',
           source: 'game-journey-points',
           paint: {
-            'circle-radius': ['case',
-              ['==', ['get', 'kind'], 'STOP'], ['interpolate', ['linear'], ['zoom'], 5, 3.3, 11, 4.6, 15, 6.3],
-              ['interpolate', ['linear'], ['zoom'], 5, 6.5, 11, 9.5, 15, 12],
+            // Le zoom doit rester au premier niveau de l'expression (règle MapLibre).
+            'circle-radius': ['interpolate', ['linear'], ['zoom'],
+              5, ['case', ['==', ['get', 'kind'], 'STOP'], 3.3, 6.5],
+              11, ['case', ['==', ['get', 'kind'], 'STOP'], 4.6, 9.5],
+              15, ['case', ['==', ['get', 'kind'], 'STOP'], 6.3, 12],
             ],
             'circle-color': '#ffffff',
             'circle-opacity': .98,
@@ -4210,9 +5353,10 @@ onMounted(async () => {
           type: 'circle',
           source: 'game-journey-points',
           paint: {
-            'circle-radius': ['case',
-              ['==', ['get', 'kind'], 'STOP'], ['interpolate', ['linear'], ['zoom'], 5, 1.3, 11, 2.1, 15, 3],
-              ['interpolate', ['linear'], ['zoom'], 5, 2.8, 11, 4, 15, 5.2],
+            'circle-radius': ['interpolate', ['linear'], ['zoom'],
+              5, ['case', ['==', ['get', 'kind'], 'STOP'], 1.3, 2.8],
+              11, ['case', ['==', ['get', 'kind'], 'STOP'], 2.1, 4],
+              15, ['case', ['==', ['get', 'kind'], 'STOP'], 3, 5.2],
             ],
             'circle-color': ['case', ['==', ['get', 'kind'], 'ORIGIN'], '#69e0e7', ['==', ['get', 'kind'], 'DESTINATION'], '#f2c95d', ['==', ['get', 'kind'], 'STOP'], '#12252d', '#ffffff'],
             'circle-opacity': 1,
@@ -4456,6 +5600,9 @@ onMounted(async () => {
         })
         map.on('click', 'game-network-lines-hit', event => {
           if (props.building) return
+          // Une station posée sur la ligne a priorité : le clic ouvre sa fiche,
+          // pas la fenêtre Réseau qui la recouvrirait.
+          if (map?.getLayer('game-network-stations-hit') && map.queryRenderedFeatures(event.point, { layers: ['game-network-stations-hit'] }).length) return
           event.originalEvent?.preventDefault?.()
           const lineId = event.features?.[0]?.properties?.id
           if (lineId) emit('lineClick', String(lineId))
@@ -4493,15 +5640,18 @@ onMounted(async () => {
         map.on('mouseleave', 'game-network-stations-hit', () => updateCursor())
 
         map.on('click', 'game-network-vehicles', event => {
+          // Pendant un tracé, le clic sur un véhicule sert à poser l'arrêt.
+          if (props.building) return
           const id = event.features?.[0]?.properties?.id
           const vehicle = (props.vehicles ?? []).find(item => item.id === id)
           if (vehicle) emit('vehicleClick', vehicle)
         })
-        map.on('mouseenter', 'game-network-vehicles', () => { if (map) map.getCanvas().style.cursor = 'pointer' })
+        map.on('mouseenter', 'game-network-vehicles', () => { if (map && !props.building) map.getCanvas().style.cursor = 'pointer' })
         map.on('mouseleave', 'game-network-vehicles', () => updateCursor())
         map.on('zoom', () => updateInterchangeMarkerVisibility())
-        map.on('zoomend', scheduleInterchangeMarkerRebuild)
+        map.on('zoomend', () => { if (!props.cinematic) scheduleInterchangeMarkerRebuild() })
         map.on('moveend', () => {
+          if (props.cinematic) return // caméra animée : pas de reconstruction géographique à chaque image
           const refreshKinds: DeferredMapRefresh[] = ['LINE_STATION', 'OPERATIONS', 'INTERCHANGES', 'DEPOTS', 'VEHICLES']
           if (props.insightMode === 'FLOW' || (resolvedGraphicsQuality() !== 'ECO' && (map?.getZoom() ?? 0) >= detailZoom('CROWDS') - .35)) refreshKinds.push('METRICS')
           scheduleMapRefresh(...refreshKinds)
@@ -4660,10 +5810,12 @@ onMounted(async () => {
           if (map && !props.building) map.getCanvas().style.cursor = ''
         })
         map.on('click', 'game-world-signals-symbol', event => {
+          if (props.building) return
           const code = String(event.features?.[0]?.properties?.code ?? '')
           if (code) selectWorldSignal(code)
         })
         map.on('click', 'game-world-signals-halo', event => {
+          if (props.building) return
           const code = String(event.features?.[0]?.properties?.code ?? '')
           if (code) selectWorldSignal(code)
         })
@@ -4700,11 +5852,32 @@ onMounted(async () => {
             selectedCommune.value =
               null
 
+            // Hors de la zone déjà chargée : on lit d'abord les voies du couloir,
+            // puis on place la station sur le vrai réseau ferré.
+            if (railCoverageRelevant()) {
+              const corridor: SmartRouteCoordinate[] = [
+                ...(props.draftAnchor ? [[props.draftAnchor.longitude, props.draftAnchor.latitude] as SmartRouteCoordinate] : []),
+                ...(props.draftGuidePoints ?? []).map(point => [point[0], point[1]] as SmartRouteCoordinate),
+                [event.lngLat.lng, event.lngLat.lat],
+              ]
+              if (railCoverageMissing(corridor)) {
+                const replay = { lngLat: event.lngLat, point: event.point }
+                void requestWorldRailCoverage(corridor).then(() => {
+                  if (props.building) placeDraftClick(replay.lngLat.lng, replay.lngLat.lat, replay.point)
+                })
+                return
+              }
+            }
+            placeDraftClick(event.lngLat.lng, event.lngLat.lat, event.point)
+          },
+        )
+
+        function placeDraftClick(clickLongitude: number, clickLatitude: number, clickPoint: { x: number; y: number }, detailTried = false) {
             const strictRail = strictRailAutoContext().strict
-            const snapped = snapStrictRailPoint(event.lngLat.lng, event.lngLat.lat)
+            const snapped = snapStrictRailPoint(clickLongitude, clickLatitude)
             if (strictRail && !snapped) { rejectInvalidRailAutoPlacement('SNAP'); return }
-            const targetLongitude = snapped?.[0] ?? event.lngLat.lng
-            const targetLatitude = snapped?.[1] ?? event.lngLat.lat
+            const targetLongitude = snapped?.[0] ?? clickLongitude
+            const targetLatitude = snapped?.[1] ?? clickLatitude
             if (props.draftAnchor) {
               draftPreviewCoordinates = buildDraftPreviewCoordinates({ longitude: targetLongitude, latitude: targetLatitude })
             }
@@ -4714,7 +5887,19 @@ onMounted(async () => {
             const routeCoordinates = draftPreviewCoordinates.length >= 2 ? [...draftPreviewCoordinates] : undefined
             // Rail auto est désormais strict : sans chemin ferré connecté, on ne
             // transforme jamais silencieusement le clic en segment libre.
-            if (strictRail && props.draftAnchor && !routeCoordinates) { rejectInvalidRailAutoPlacement('PATH'); return }
+            if (strictRail && props.draftAnchor && !routeCoordinates) {
+              // Avant de refuser : lecture fine du tronçon introuvable, puis nouvel essai.
+              const graph = worldRailGraphFor(strictRailAutoContext().mode, strictRailAutoContext().routingMode)
+              if (!detailTried && graph && lastRailMissingLegs.length && props.territoryId === 'WORLD') {
+                const replay = { lng: clickLongitude, lat: clickLatitude, point: clickPoint }
+                void requestDetailRailLegs(lastRailMissingLegs, railGraphIsUrban(graph)).then(() => {
+                  if (props.building) placeDraftClick(replay.lng, replay.lat, replay.point, true)
+                })
+                return
+              }
+              rejectInvalidRailAutoPlacement('PATH')
+              return
+            }
             if (
               activeDraftLine()?.mode === 'FERRY'
               && !ferryPlacementIsValid(targetLongitude, targetLatitude, routeCoordinates)
@@ -4727,10 +5912,10 @@ onMounted(async () => {
               targetLongitude,
               targetLatitude,
               routeCoordinates,
-              worldStationContext(event.point),
+              // Après une lecture des voies, la carte a pu bouger : point recalculé.
+              worldStationContext(map ? map.project([clickLongitude, clickLatitude]) : clickPoint),
             )
-          },
-        )
+        }
 
         /* ================================================
            INITIALISATION
@@ -4757,10 +5942,7 @@ onMounted(async () => {
                 setLoading('Finalisation de la simulation visuelle…', 94)
                 mapReady.value = true
                 mapError.value = null
-                if (startupTimeout !== null) {
-                  window.clearTimeout(startupTimeout)
-                  startupTimeout = null
-                }
+                clearStartupTimers()
 
                 refreshNetworkLayers()
                 refreshInterchangeLayers(false)
@@ -4771,6 +5953,9 @@ onMounted(async () => {
                 refreshRoutingCorridors()
                 updateCursor()
                 if (world) {
+                  // V2 : le réseau ferré complet du territoire se prépare en tâche
+                  // de fond (une seule fois, puis depuis le cache local).
+                  startWorldRailNetwork()
                   // Les localités sont lues depuis les tuiles déjà chargées : aucune
                   // requête géocodage supplémentaire et aucun watcher lourd.
                   try {
@@ -4810,7 +5995,11 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  if (startupTimeout !== null) { window.clearTimeout(startupTimeout); startupTimeout = null }
+  stopCinematic(false)
+  clearStartupTimers()
+  stopVehicleTween()
+  worldRailUnmounted = true
+  if (worldRailHideTimer !== null) { window.clearTimeout(worldRailHideTimer); worldRailHideTimer = null }
   if (draftPreviewFrame !== null) { window.cancelAnimationFrame(draftPreviewFrame); draftPreviewFrame = null }
   if (deferredMapRefreshFrame !== null) { window.cancelAnimationFrame(deferredMapRefreshFrame); deferredMapRefreshFrame = null }
   if (interchangeMarkerFrame !== null) { window.cancelAnimationFrame(interchangeMarkerFrame); interchangeMarkerFrame = null }
@@ -4834,11 +6023,50 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-shell" :class="{ 'journey-map-active': Boolean(props.journeyHighlight) }">
+  <div class="map-shell" :class="{ 'journey-map-active': Boolean(props.journeyHighlight), 'cinematic-mode': props.cinematic }">
     <div
       ref="mapContainer"
       class="map-container"
     />
+    <div v-if="props.cinematic" ref="cinematicCurtainRef" class="cinematic-curtain" aria-hidden="true" />
+    <aside v-if="props.cinematic && cinematicOverlay" class="cinematic-overlay" aria-live="polite">
+      <span class="cinematic-overlay__eyebrow">Ligne suivie</span>
+      <div class="cinematic-overlay__header">
+        <span class="cinematic-overlay__badge" :style="{ '--line-color': cinematicOverlay.color }">{{ cinematicOverlay.shortCode }}</span>
+        <div class="cinematic-overlay__title">
+          <strong>{{ cinematicOverlay.name }}</strong>
+          <span>{{ cinematicOverlay.modeLabel }}</span>
+        </div>
+      </div>
+      <p class="cinematic-overlay__status">{{ cinematicOverlay.description }}</p>
+      <div class="cinematic-overlay__terminals">
+        <span>{{ cinematicOverlay.termini[0] }}</span>
+        <span aria-hidden="true">↔</span>
+        <span>{{ cinematicOverlay.termini[1] }}</span>
+      </div>
+      <ul class="cinematic-overlay__stations">
+        <li
+          v-for="station in cinematicOverlay.stations"
+          :key="station.id"
+          :style="{ '--line-color': cinematicOverlay.color }"
+          :class="{ 'is-active': station.active, 'is-passed': station.passed, 'is-terminal': station.terminal }"
+        >
+          <span class="cinematic-overlay__station-dot" aria-hidden="true" />
+          <div class="cinematic-overlay__station-copy">
+            <span>{{ station.name }}</span>
+            <small v-if="station.connections.length" class="cinematic-overlay__station-links">
+              <span>Corr.</span>
+              <span
+                v-for="connection in station.connections"
+                :key="`${station.id}:${connection.code}`"
+                class="cinematic-overlay__connection"
+                :style="{ '--connection-color': connection.color }"
+              >{{ connection.code }}</span>
+            </small>
+          </div>
+        </li>
+      </ul>
+    </aside>
 
     <div
       v-if="
@@ -4882,6 +6110,32 @@ onBeforeUnmount(() => {
     >
       ◎
     </button>
+
+    <Transition name="rail-status">
+      <div
+        v-if="mapReady && worldRailStatus.visible && worldRailStatus.state !== 'IDLE'"
+        class="rail-network-status"
+        :class="`is-${worldRailStatus.state.toLowerCase()}`"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="rail-network-status__icon" aria-hidden="true" />
+        <span v-if="worldRailStatus.state === 'LOADING'">
+          Cartographie du réseau ferré · {{ worldRailStatus.progress }} %
+        </span>
+        <span v-else-if="worldRailStatus.extending">
+          Lecture des voies plus loin…
+        </span>
+        <span v-else-if="worldRailStatus.state === 'READY'">
+          Réseau ferré prêt · {{ formatGameNumber(worldRailStatus.km) }} km de voies
+        </span>
+        <span
+          v-if="worldRailStatus.state === 'LOADING'"
+          class="rail-network-status__bar"
+          :style="{ '--progress': `${worldRailStatus.progress}%` }"
+        />
+      </div>
+    </Transition>
 
     <Transition name="commune">
       <section
@@ -4963,7 +6217,7 @@ onBeforeUnmount(() => {
 
           <div>
             <span>{{ translateGameText('Réseau', currentGameLocale()) }}</span>
-            <strong>{{ selectedCommune.lineCount ?? 0 }} {{ translateGameText('ligne(s)', currentGameLocale()) }} · {{ selectedCommune.stationCount ?? 0 }} {{ translateGameText('station(s)', currentGameLocale()) }}</strong>
+            <strong>{{ selectedCommune.lineCount ?? 0 }} {{ translateGameText((selectedCommune.lineCount ?? 0) > 1 ? 'lignes' : 'ligne', currentGameLocale()) }} · {{ selectedCommune.stationCount ?? 0 }} {{ translateGameText((selectedCommune.stationCount ?? 0) > 1 ? 'stations' : 'station', currentGameLocale()) }}</strong>
           </div>
 
           <div v-if="selectedCommune.urbanProjectTitle" class="commune-live-item">
@@ -4986,7 +6240,8 @@ onBeforeUnmount(() => {
       </section>
     </Transition>
 
-    <div v-if="insightMode && insightMode !== 'NONE'" class="map-insight-legend">
+    <div v-if="insightMode && insightMode !== 'NONE' && !hideInsightLegend" class="map-insight-legend">
+      <i class="map-insight-ramp" :style="{ background: insightRamp }" aria-hidden="true" />
       <strong>{{ translateGameText(insightMode === 'POPULATION' ? 'Population' : insightMode === 'ACCESSIBILITY' ? 'Accessibilité TC' : insightMode === 'GROWTH' ? 'Croissance' : insightMode === 'FLOW' ? 'Flux voyageurs' : insightMode === 'SATURATION' ? 'Saturation réseau' : 'Besoin de desserte', currentGameLocale()) }}</strong>
       <span>{{ translateGameText(insightMode === 'POPULATION' ? 'Clair = bassin plus peuplé' : insightMode === 'ACCESSIBILITY' ? 'Rouge = peu desservi · vert = bien relié' : insightMode === 'GROWTH' ? 'Vert = progression · rouge = recul' : insightMode === 'FLOW' ? 'Épaisseur et taille = volume réellement routé par Voyageurs 2.0' : insightMode === 'SATURATION' ? 'Vert = fluide · orange = chargé · rouge = capacité dépassée' : 'Plus la zone est vive, plus le potentiel de nouvelle desserte est important', currentGameLocale()) }}</span>
     </div>
@@ -5283,8 +6538,12 @@ onBeforeUnmount(() => {
 }
 
 /* Phase 12 : la légende territoriale ne se place plus derrière recherche/horloge. */
-.map-insight-legend{left:auto!important;right:12px!important;top:86px!important;bottom:auto!important;max-width:min(320px,calc(100vw - 24px))!important;z-index:24!important;padding:9px 11px!important}
-@media(max-width:760px){.map-insight-legend{top:76px!important;right:8px!important;left:8px!important;max-width:none!important}}
+/* V2 — légende de calque : au-dessus de la barre de journée, avec sa rampe de couleurs. */
+.map-insight-legend{left:504px!important;right:auto!important;top:auto!important;bottom:74px!important;width:min(400px,calc(100vw - 600px))!important;max-width:none!important;z-index:24!important;padding:10px 14px!important;gap:5px!important;border:1px solid var(--cu-line,rgba(255,255,255,.1))!important;border-radius:14px!important;background:var(--cu-panel,rgba(7,13,18,.88))!important;box-shadow:var(--cu-shadow,0 8px 24px rgba(0,0,0,.24))!important;font-family:var(--cu-font-body,inherit)}
+.map-insight-legend .map-insight-ramp{display:block;height:8px;border-radius:99px}
+.map-insight-legend strong{font-family:var(--cu-font-display,inherit);font-size:14px!important;font-weight:700;color:var(--cu-text,#dff9fa)!important}
+.map-insight-legend span{font-size:12px!important;line-height:1.4;color:var(--cu-text-2,inherit);opacity:1!important}
+@media(max-width:1080px){.map-insight-legend{left:12px!important;width:min(380px,calc(100vw - 24px))!important;bottom:132px!important}}
 
 .commune-build-action{width:100%;margin-top:4px;padding:9px 10px;border:1px solid rgba(79,211,220,.28);border-radius:10px;background:rgba(79,211,220,.11);color:#d8fbfd;font-weight:850;cursor:pointer;text-align:center}.commune-build-action:hover{background:rgba(79,211,220,.17)}
 
@@ -5296,4 +6555,146 @@ onBeforeUnmount(() => {
 .journey-map-active :deep(.clu-terminus-marker),
 .journey-map-active :deep(.clu-interchange-marker){opacity:.12!important;filter:saturate(.35);transition:opacity .15s ease}
 
+
+/* V2 — état du réseau ferré persistant (carte du monde). */
+.rail-network-status {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 1.1rem;
+  transform: translateX(-50%);
+
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+
+  padding: .5rem .85rem;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 999px;
+
+  background: rgb(10 20 26 / 72%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 .6rem 1.6rem rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 8%);
+  color: rgb(232 244 246 / 92%);
+
+  font-size: .74rem;
+  font-weight: 650;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rail-network-status__icon {
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: #69e0e7;
+  box-shadow: 0 0 0 .2rem rgb(105 224 231 / 18%);
+}
+
+.rail-network-status.is-loading .rail-network-status__icon {
+  animation: rail-status-pulse 1.1s ease-in-out infinite;
+}
+
+.rail-network-status.is-ready .rail-network-status__icon {
+  background: #7ee2a8;
+  box-shadow: 0 0 0 .2rem rgb(126 226 168 / 18%);
+}
+
+.rail-network-status__bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--progress, 0%);
+  background: linear-gradient(90deg, #69e0e7, #7ee2a8);
+  transition: width .3s ease;
+}
+
+.rail-status-enter-active,
+.rail-status-leave-active {
+  transition: opacity .3s ease, transform .4s cubic-bezier(.22, 1, .36, 1);
+}
+
+.rail-status-enter-from,
+.rail-status-leave-to {
+  opacity: 0;
+  transform: translate(-50%, .5rem);
+}
+
+@keyframes rail-status-pulse {
+  50% { transform: scale(.7); opacity: .6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-network-status.is-loading .rail-network-status__icon { animation: none; }
+}
+</style>
+
+<style scoped>
+/* Durant la projection, la carte ne reçoit plus de clics ni de glissements.
+   L'attribution reste accessible conformément à la licence des fonds. */
+.map-shell.cinematic-mode > :not(.map-container):not(.map-loading):not(.map-error):not(.map-attribution):not(.cinematic-curtain):not(.cinematic-overlay) { display: none !important; }
+.map-shell.cinematic-mode .map-container { pointer-events: none; }
+.cinematic-curtain { position: absolute; inset: 0; z-index: 20; background: #050b13; pointer-events: none; opacity: 0; will-change: opacity; }
+
+.map-shell.cinematic-mode :deep(.maplibregl-control-container) { display: none !important; }
+.map-shell.cinematic-mode .map-attribution { opacity: .42; }
+.cinematic-overlay {
+  position: absolute;
+  z-index: 26;
+  top: max(82px, calc(env(safe-area-inset-top) + 82px));
+  left: max(18px, calc(env(safe-area-inset-left) + 18px));
+  width: min(328px, calc(100vw - 36px));
+  padding: 14px 14px 13px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(5, 12, 19, .76) 0%, rgba(5, 12, 19, .62) 100%);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .22);
+  color: #f5fbff;
+  backdrop-filter: blur(16px);
+  pointer-events: none;
+  max-height: min(64vh, 560px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.cinematic-overlay__eyebrow { display: block; margin-bottom: 9px; color: rgba(213, 231, 240, .66); font: 600 10px/1.2 Inter, system-ui, sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+.cinematic-overlay__header { display: flex; align-items: center; gap: 12px; }
+.cinematic-overlay__badge { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; border-radius: 13px; background: color-mix(in srgb, var(--line-color) 78%, rgba(255,255,255,.12)); color: #fff; font: 800 16px/1 Inter, system-ui, sans-serif; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 10px 24px rgba(0,0,0,.18); }
+.cinematic-overlay__title { display: flex; flex-direction: column; min-width: 0; }
+.cinematic-overlay__title strong { font: 700 16px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cinematic-overlay__title span { color: rgba(221, 235, 243, .74); font: 500 12px/1.25 Inter, system-ui, sans-serif; }
+.cinematic-overlay__status { margin: 12px 0 10px; color: #f4fbff; font: 600 13px/1.35 Inter, system-ui, sans-serif; }
+.cinematic-overlay__terminals { display: flex; align-items: center; gap: 8px; color: rgba(209, 225, 235, .72); font: 500 11px/1.3 Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cinematic-overlay__terminals span:first-child, .cinematic-overlay__terminals span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.cinematic-overlay__stations { display: grid; gap: 7px; margin: 14px 0 0; padding: 0; list-style: none; }
+.cinematic-overlay__stations li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; color: rgba(214, 228, 236, .72); font: 500 13px/1.25 Inter, system-ui, sans-serif; }
+.cinematic-overlay__station-copy { display: grid; gap: 2px; min-width: 0; }
+.cinematic-overlay__station-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cinematic-overlay__station-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: rgba(176, 213, 232, .78); font: 600 10.5px/1.25 Inter, system-ui, sans-serif; letter-spacing: .01em; }
+.cinematic-overlay__station-links > span:first-child { margin-right: 3px; }
+.cinematic-overlay__connection { display: inline-flex; justify-content: center; align-items: center; min-width: 20px; height: 17px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--connection-color) 72%, #12212e); color: #fff; font: 750 10px/1 Inter, system-ui, sans-serif; }
+.cinematic-overlay__stations li.is-active { color: #ffffff; font-weight: 700; }
+.cinematic-overlay__stations li.is-passed { color: rgba(172, 188, 197, .46); }
+.cinematic-overlay__station-dot { width: 10px; height: 10px; flex: none; border-radius: 999px; background: rgba(255,255,255,.22); border: 2px solid rgba(255,255,255,.12); }
+.cinematic-overlay__stations li.is-terminal .cinematic-overlay__station-dot { width: 11px; height: 11px; border-radius: 4px; }
+.cinematic-overlay__stations li.is-active .cinematic-overlay__station-dot { background: var(--line-color, #5bdae5); border-color: rgba(255,255,255,.52); box-shadow: 0 0 0 4px rgba(255,255,255,.08), 0 0 24px color-mix(in srgb, var(--line-color, #5bdae5) 55%, transparent); }
+@media (max-width: 740px) {
+  .cinematic-overlay { top: max(86px, calc(env(safe-area-inset-top) + 86px)); width: min(280px, calc(100vw - 32px)); }
+  .cinematic-overlay__title strong { font-size: 15px; }
+}
+</style>
+
+<style scoped>
+/* Vignettage de cinéma : décor uniquement, aucun bouton supplémentaire. */
+.map-shell.cinematic-mode::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(5, 11, 19, .31) 0%, transparent 18%, transparent 82%, rgba(5, 11, 19, .39) 100%);
+}
 </style>

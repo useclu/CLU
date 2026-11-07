@@ -80,6 +80,19 @@ function selectCity(result: GameWorldCitySearchResult) {
   })
 }
 
+function isSelected(result: GameWorldCitySearchResult) {
+  const current = selected.value
+  return Boolean(current
+    && current.countryCode === result.countryCode
+    && current.cityName === result.cityName
+    && Math.abs(current.latitude - result.latitude) < .01
+    && Math.abs(current.longitude - result.longitude) < .01)
+}
+
+function compactPopulation(value: number) {
+  return new Intl.NumberFormat(currentGameLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+}
+
 watch(query, value => {
   clearDebounce()
   const normalized = value.trim()
@@ -98,38 +111,51 @@ onBeforeUnmount(clearDebounce)
 
 <template>
   <section class="world-picker">
-    <div class="world-picker__search">
-      <label>
-        <span>{{ i18n.t('Ville de départ') }}</span>
-        <div class="world-picker__input-wrap">
-          <input v-model="query" type="search" maxlength="120" :placeholder="i18n.t('Rechercher une ville')" autocomplete="off" spellcheck="false">
-          <span v-if="busy" class="world-picker__busy" aria-hidden="true">…</span>
-        </div>
-      </label>
-    </div>
+    <label class="cu-field world-picker__search">
+      <span>{{ i18n.t('Ville de départ') }}</span>
+      <div class="world-picker__input-wrap">
+        <span class="world-picker__glass" aria-hidden="true" />
+        <input v-model="query" type="search" maxlength="120" :placeholder="i18n.t('Rechercher une ville')" autocomplete="off" spellcheck="false">
+        <span v-if="busy" class="world-picker__busy" aria-hidden="true" />
+      </div>
+    </label>
 
     <div v-if="results.length" class="world-picker__results" role="listbox" :aria-label="i18n.t('Résultats de recherche')">
       <button
         v-for="result in results"
         :key="`${result.countryCode}:${result.cityName}:${result.adminName ?? ''}:${result.latitude.toFixed(4)}:${result.longitude.toFixed(4)}`"
         type="button"
-        :class="{ selected: selected?.countryCode === result.countryCode && selected?.cityName === result.cityName && Math.abs((selected?.latitude ?? 999) - result.latitude) < .01 && Math.abs((selected?.longitude ?? 999) - result.longitude) < .01 }"
+        class="cu-row"
+        role="option"
+        :aria-selected="isSelected(result)"
         @click="selectCity(result)"
       >
         <span class="world-picker__flag"><CountryFlag :code="result.countryCode" /></span>
-        <span class="world-picker__result-copy">
-          <strong>{{ result.cityName }}</strong>
-          <small>{{ [result.adminName, result.countryName].filter(Boolean).join(' · ') }}</small>
+        <span class="cu-row__copy">
+          <span class="cu-row__title">{{ result.cityName }}</span>
+          <span class="cu-row__sub">{{ [result.adminName, result.countryName].filter(Boolean).join(', ') }}</span>
         </span>
-        <b v-if="selected?.countryCode === result.countryCode && selected?.cityName === result.cityName && Math.abs((selected?.latitude ?? 999) - result.latitude) < .01 && Math.abs((selected?.longitude ?? 999) - result.longitude) < .01">✓</b>
+        <span v-if="result.estimatedPopulation" class="cu-row__meta">{{ compactPopulation(result.estimatedPopulation) }}</span>
       </button>
     </div>
 
-    <p v-else-if="error" class="world-picker__error">{{ error }}</p>
-    <p v-else-if="searched && !busy" class="world-picker__empty">{{ i18n.t('Aucun résultat exploitable.') }}</p>
-
+    <p v-else-if="error" class="cu-note cu-note--danger">{{ error }}</p>
+    <p v-else-if="searched && !busy" class="cu-text world-picker__hint">{{ i18n.t('Aucun résultat exploitable.') }}</p>
+    <p v-else-if="!searched" class="cu-text world-picker__hint">{{ i18n.t('Tapez au moins deux lettres : Rennes, Lyon, Montréal, Tokyo…') }}</p>
   </section>
 </template>
 
 <style scoped>
-.world-picker{display:grid;gap:10px;min-height:0}.world-picker__search{display:grid;gap:6px;padding:4px}.world-picker__search label{display:grid;gap:5px}.world-picker__search label>span{font-size:8px;font-weight:900;text-transform:uppercase;letter-spacing:.1em;color:rgba(225,239,248,.48)}.world-picker__input-wrap{position:relative}.world-picker__search input{width:100%;min-width:0;height:38px;border:1px solid rgba(255,255,255,.09);border-radius:11px;background:rgba(4,16,27,.72);color:#edfaff;padding:0 34px 0 10px;outline:none}.world-picker__search input:focus{border-color:rgba(78,228,241,.45);box-shadow:0 0 0 3px rgba(66,214,228,.08)}.world-picker__busy{position:absolute;right:11px;top:50%;transform:translateY(-56%);color:#92f3fa;font-size:18px;font-weight:900;pointer-events:none}.world-picker__results{display:grid;gap:4px;max-height:300px;overflow:auto;padding:1px 3px 1px 1px;scrollbar-width:thin}.world-picker__results>button{width:100%;min-height:54px;display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 8px;border:1px solid transparent;border-radius:13px;background:rgba(255,255,255,.018);color:inherit;text-align:left;cursor:pointer}.world-picker__results>button:hover{background:rgba(255,255,255,.045)}.world-picker__results>button.selected{border-color:rgba(73,225,239,.34);background:rgba(48,178,192,.11)}.world-picker__flag{width:36px;height:32px;display:grid;place-items:center;border-radius:9px;background:rgba(255,255,255,.035)}.world-picker__flag :deep(.country-flag){width:25px;height:17px}.world-picker__result-copy{display:grid;gap:2px;min-width:0}.world-picker__result-copy strong{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.world-picker__result-copy small{font-size:7.5px;color:rgba(225,239,248,.44);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.world-picker__results b{color:#79edf5}.world-picker__error,.world-picker__empty{margin:0;padding:8px 9px;border-radius:10px;font-size:8px;line-height:1.35}.world-picker__error{background:rgba(219,75,75,.08);color:#ffb4b4}.world-picker__empty{color:rgba(225,239,248,.44)}</style>
+.world-picker{display:grid;align-content:start;gap:12px;min-height:0;padding:4px 2px}
+.world-picker__input-wrap{position:relative}
+.world-picker__input-wrap input{padding-left:40px!important;padding-right:40px!important;height:48px!important}
+.world-picker__glass{position:absolute;left:15px;top:50%;width:14px;height:14px;margin-top:-8px;border:2px solid var(--cu-text-3);border-radius:50%;pointer-events:none}
+.world-picker__glass::after{content:'';position:absolute;right:-6px;bottom:-5px;width:7px;height:2px;border-radius:2px;background:var(--cu-text-3);transform:rotate(45deg)}
+.world-picker__busy{position:absolute;right:14px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;border:2px solid var(--cu-line-strong);border-top-color:var(--cu-accent);animation:world-picker-spin .8s linear infinite}
+@keyframes world-picker-spin{to{transform:rotate(360deg)}}
+.world-picker__results{display:grid;gap:2px}
+.world-picker__flag{width:38px;height:30px;display:grid;place-items:center;border-radius:8px;background:var(--cu-raised)}
+.world-picker__flag :deep(.country-flag){width:26px;height:18px}
+.world-picker__hint{padding:2px 4px}
+@media (prefers-reduced-motion: reduce){.world-picker__busy{animation:none}}
+</style>

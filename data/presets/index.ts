@@ -1,3 +1,5 @@
+import * as BusPresets from '~/data/presets/bus'
+
 import * as Metros from '~/data/presets/metro'
 
 import * as Rers from '~/data/presets/rer'
@@ -8,11 +10,89 @@ import * as Trams from '~/data/presets/tram'
 
 import { isCustom } from '~/utils/types'
 
+// Les quatre JSON préparés par l'utilisateur sont facultatifs dans le dépôt.
+// Ils sont découverts à la compilation dès qu'ils sont copiés aux chemins
+// data/presets/{val,cable,funicular}/*.json ; aucun plan fictif n'est généré.
+const optionalSpecialPresets = import.meta.glob('./{val,cable,funicular}/*.json', {
+  eager: true,
+  import: 'default',
+}) as Record<string, unknown>
+
+const specialPresetPaths: Record<'VAL' | 'CABLE' | 'FUNICULAR', Record<string, string>> = {
+  VAL: {
+    cdgval: './val/val_cdg.json',
+    orlyval: './val/val_orly.json',
+  },
+  CABLE: {
+    '1': './cable/cable_c1.json',
+  },
+  FUNICULAR: {
+    montmartre: './funicular/funicular_montmartre.json',
+  },
+}
+
+function getOptionalSpecialPreset(
+  mode: 'VAL' | 'CABLE' | 'FUNICULAR',
+  index: BuiltinLineIndex,
+): Project | null {
+  const filePath = specialPresetPaths[mode][index.$builtinLineIndex.index]
+  const raw = filePath ? optionalSpecialPresets[filePath] : null
+  if (!raw || typeof raw !== 'object' || !('line' in raw)) return null
+
+  const project = raw as Project
+  if (!project.line || !Array.isArray(project.line.topology)) return null
+
+  // L'indice et le mode viennent de la catégorie sélectionnée : un JSON
+  // exporté sous un ancien mode ne change pas l'identité de la nouvelle ligne.
+  return {
+    ...project,
+    line: {
+      ...project.line,
+      mode,
+      index: { mode, $builtinLineIndex: { index: index.$builtinLineIndex.index } },
+    },
+  }
+}
+
+
 export function getPreset(mode: Mode, index: LineIndex): Project | null {
 
   if (isCustom(index)) return null
 
   switch (mode) {
+
+    case 'VAL':
+    case 'CABLE':
+    case 'FUNICULAR':
+      return getOptionalSpecialPreset(mode, index as BuiltinLineIndex)
+
+
+    case 'BUS':
+      switch (index.$builtinLineIndex.index) {
+        case 'tvm': return BusPresets.BUS_TVM as unknown as Project
+        case '393': return BusPresets.BUS_393 as unknown as Project
+        case 'tzen1': return BusPresets.BUS_TZEN1 as unknown as Project
+        case 'tzen4': return BusPresets.BUS_TZEN4 as unknown as Project
+        case '1620': return BusPresets.BUS_1620 as unknown as Project
+        case '3702': return BusPresets.BUS_3702 as unknown as Project
+        case '9111': return BusPresets.BUS_9111 as unknown as Project
+        case 'orlybus': return BusPresets.BUS_ORLYBUS as unknown as Project
+        case '9517': return BusPresets.BUS_9517 as unknown as Project
+        case 'tzen2': return BusPresets.BUS_TZEN2 as unknown as Project
+        case 'tzen3': return BusPresets.BUS_TZEN3 as unknown as Project
+        case 'tzen5': return BusPresets.BUS_TZEN5 as unknown as Project
+        case 'bords-de-marne': return BusPresets.BUS_BORDS_DE_MARNE as unknown as Project
+        case 'entre-seine': return BusPresets.BUS_ENTRE_SEINE as unknown as Project
+        case 'eve': return BusPresets.BUS_EVE as unknown as Project
+        case 'altival': return BusPresets.BUS_ALTIVAL as unknown as Project
+        case 'senia-orly': return BusPresets.BUS_SENIA_ORLY as unknown as Project
+        case 'mantois': return BusPresets.BUS_MANTOIS as unknown as Project
+        // Canevas sans arrêts inventés ; ce ne sont PAS des plans officiels.
+        case 'est-eclair': return BusPresets.BUS_EST_ECLAIR as unknown as Project
+        case 'bus-des-lacs': return BusPresets.BUS_DES_LACS as unknown as Project
+        case 'massy-champarts': return BusPresets.BUS_MASSY_CHAMPARTS as unknown as Project
+        default: return null
+      }
 
     case 'METRO':
 
@@ -142,6 +222,14 @@ export function getPreset(mode: Mode, index: LineIndex): Project | null {
 
       switch (index.$builtinLineIndex.index) {
 
+        case 'H':
+
+          return Trains.TRAIN_H as unknown as Project
+
+        case 'J':
+
+          return Trains.TRAIN_J as unknown as Project
+
         case 'K':
 
           return Trains.TRAIN_K as unknown as Project
@@ -162,6 +250,18 @@ export function getPreset(mode: Mode, index: LineIndex): Project | null {
 
           return Trains.TRAIN_R as unknown as Project
 
+        case 'S':
+          // Le fichier utilisateur conserve son indice personnalisé.
+          // L'instance chargée par le préréglage reçoit une identité
+          // intégrée S, sans dépendre de la bibliothèque personnelle.
+          return {
+            ...Trains.TRAIN_S,
+            line: {
+              ...Trains.TRAIN_S.line,
+              index: { mode: 'TRAIN', $builtinLineIndex: { index: 'S' } },
+            },
+          } as unknown as Project
+
         case 'U':
 
           return Trains.TRAIN_U as unknown as Project
@@ -179,6 +279,31 @@ export function getPreset(mode: Mode, index: LineIndex): Project | null {
           return null
 
       }
+
+    // Les quatre tram-trains possèdent déjà des plans complets historiques
+    // dans les préréglages Tramway. Les réutiliser sans modifier la source.
+    case 'TRAM_TRAIN': {
+      const tramIndex = index.$builtinLineIndex.index
+      if (!['4', '11', '12', '13'].includes(tramIndex)) return null
+
+      const original = getPreset('TRAM', {
+        mode: 'TRAM',
+        $builtinLineIndex: { index: tramIndex },
+      })
+      if (original === null) return null
+
+      return {
+        ...original,
+        line: {
+          ...original.line,
+          mode: 'TRAM_TRAIN',
+          index: {
+            mode: 'TRAM_TRAIN',
+            $builtinLineIndex: { index: tramIndex },
+          },
+        },
+      }
+    }
 
     case 'TRAM':
 

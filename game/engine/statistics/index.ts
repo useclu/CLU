@@ -485,7 +485,7 @@ export function registerLineLaunched(save: GameSave, stationCount: number, lineN
   if (!statistics) return
   statistics.linesLaunched += 1
   statistics.stationsBuilt += Math.max(0, Math.floor(stationCount))
-  addStatisticsMilestone(statistics, 'LINE_LAUNCHED', save.data.simulationDay, `Ligne ${lineName} mise en service`, `${Math.max(0, Math.floor(stationCount))} arrêt(s) · ouverture immédiate`, cost)
+  addStatisticsMilestone(statistics, 'LINE_LAUNCHED', save.data.simulationDay, `Ligne ${lineName} mise en service`, `${Math.max(0, Math.floor(stationCount))} arrêt${Math.floor(stationCount) > 1 ? 's' : ''} · ouverture immédiate`, cost)
 }
 
 export function registerLineModification(save: GameSave, addedStations: number, removedStations: number) {
@@ -500,7 +500,7 @@ export function registerLineDeleted(save: GameSave, stationCount: number, lineNa
   if (!statistics) return
   statistics.linesDeleted += 1
   statistics.stationsRemoved += Math.max(0, Math.floor(stationCount))
-  addStatisticsMilestone(statistics, 'LINE_DELETED', save.data.simulationDay, `Ligne ${lineName} supprimée`, `${Math.max(0, Math.floor(stationCount))} arrêt(s) retirés du réseau`)
+  addStatisticsMilestone(statistics, 'LINE_DELETED', save.data.simulationDay, `Ligne ${lineName} supprimée`, `${Math.max(0, Math.floor(stationCount))} ${Math.floor(stationCount) > 1 ? 'arrêts retirés' : 'arrêt retiré'} du réseau`)
 }
 
 export function registerVehiclePurchase(save: GameSave, count: number) {

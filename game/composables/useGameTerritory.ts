@@ -1,7 +1,4 @@
-import {
-  computed,
-  watch,
-} from 'vue'
+import { computed, watch, effectScope } from 'vue'
 
 import {
   useState,
@@ -380,6 +377,8 @@ export function useGameTerritory() {
   // Territoire unique pour toute la SPA : le calcul des communes enrichies et du résumé réseau
   // peut être coûteux sur les grandes cartes. Tous les consommateurs partagent donc le même
   // graphe de computed au lieu de le reconstruire plusieurs fois.
-  if (!sharedGameTerritory) sharedGameTerritory = createGameTerritory()
+  // Portée détachée : le singleton survit au composant qui l'a créé en premier
+  // (sinon ses watchers et computed s'arrêtent quand GamePlay est démonté).
+  if (!sharedGameTerritory) sharedGameTerritory = effectScope(true).run(() => createGameTerritory())!
   return sharedGameTerritory
 }

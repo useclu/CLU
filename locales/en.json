@@ -94,6 +94,9 @@
       "bus": "Bus",
       "cable": "Cable car",
       "metro": "Metro",
+      "val": "VAL",
+      "tram_train": "Tram-train",
+      "funicular": "Funicular",
       "noctilien": "Night bus",
       "rer": "RER",
       "tram": "Tram",
@@ -560,6 +563,7 @@
         "rer_description": "Select an RER line.",
         "train_description": "Select a suburban rail line.",
         "tram_description": "Select a tram line.",
+        "tramtrain_description": "Select a tram-train line.",
         "footer_hint": "Lines with a badge have a full preset."
       },
       "vertical_segment_properties": {

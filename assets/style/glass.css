@@ -1,0 +1,419 @@
+/*
+ * =========================================================
+ * CLU GLASS — COUCHE VISUELLE DE L'INTERFACE
+ * =========================================================
+ *
+ * Inspiration macOS Tahoe / iOS : matériaux translucides,
+ * reflets fins sur les bords, ombres douces, capsules et
+ * rayons concentriques.
+ *
+ * Ce fichier ne touche QUE l'interface (barre, menus,
+ * fenêtres, panneaux, notifications). Il ne modifie ni
+ * l'échelle du plan (--font-size), ni les rendus des modes
+ * de prévisualisation, ni les exports.
+ *
+ * Les sélecteurs sont préfixés par :root pour passer devant
+ * les styles PrimeVue injectés après cette feuille.
+ */
+
+/* ---------------------------------------------------------
+ * 1. Jetons
+ * --------------------------------------------------------- */
+
+:root {
+  --clu-ease: cubic-bezier(.32, .72, 0, 1);
+  --clu-ease-out: cubic-bezier(.22, 1, .36, 1);
+
+  --clu-radius-bar: 1.15rem;
+  --clu-radius-window: 1.25rem;
+  --clu-radius-menu: 16px;
+  --clu-radius-sheet: 22px;
+  --clu-radius-row: .6rem;
+
+  /* Fond d'application (derrière la barre et les panneaux). */
+  --clu-canvas: #eef0f4;
+  --clu-canvas-tint-1: rgb(16 185 129 / 8%);
+  --clu-canvas-tint-2: rgb(56 152 248 / 7%);
+
+  /* Matériaux. */
+  --clu-glass: rgb(255 255 255 / 68%);
+  --clu-glass-thick: rgb(250 250 252 / 80%);
+  --clu-glass-sheet: rgb(252 252 253 / 88%);
+  --clu-glass-panel: rgb(255 255 255 / 74%);
+  --clu-glass-blur: blur(22px) saturate(180%);
+  --clu-glass-blur-thick: blur(40px) saturate(190%);
+  --clu-glass-edge: rgb(15 23 42 / 9%);
+  --clu-glass-rim: rgb(255 255 255 / 90%);
+  --clu-glass-rim-soft: rgb(255 255 255 / 55%);
+
+  /* Ombres. */
+  --clu-shadow-bar:
+    0 1px 2px rgb(15 23 42 / 4%),
+    0 10px 28px -14px rgb(15 23 42 / 22%);
+  --clu-shadow-menu:
+    0 2px 6px rgb(15 23 42 / 6%),
+    0 18px 44px -12px rgb(15 23 42 / 26%);
+  --clu-shadow-sheet:
+    0 4px 14px rgb(15 23 42 / 8%),
+    0 32px 80px -18px rgb(15 23 42 / 36%);
+
+  /* Remplissages d'état. */
+  --clu-fill-hover: rgb(15 23 42 / 5.5%);
+  --clu-fill-press: rgb(15 23 42 / 9%);
+  --clu-fill-track: rgb(15 23 42 / 5%);
+  --clu-fill-thumb: #fff;
+  --clu-thumb-shadow:
+    0 1px 2px rgb(15 23 42 / 12%),
+    0 0 0 .5px rgb(15 23 42 / 6%);
+  --clu-separator: rgb(15 23 42 / 8%);
+  --clu-group: rgb(255 255 255 / 66%);
+  --clu-group-head: rgb(255 255 255 / 40%);
+  --clu-label: rgb(15 23 42 / 88%);
+  --clu-label-secondary: rgb(15 23 42 / 56%);
+  --clu-accent-soft: color-mix(in srgb, var(--p-primary-color) 13%, transparent);
+  --clu-accent-strong: var(--p-primary-600, #059669);
+
+  /* Coche des menus (masque CSS). */
+  --clu-check-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+:root.dark-mode {
+  --clu-canvas: #0c0c0e;
+  --clu-canvas-tint-1: rgb(16 185 129 / 7%);
+  --clu-canvas-tint-2: rgb(56 152 248 / 5%);
+
+  --clu-glass: rgb(36 36 40 / 60%);
+  --clu-glass-thick: rgb(34 34 38 / 76%);
+  --clu-glass-sheet: rgb(30 30 34 / 86%);
+  --clu-glass-panel: rgb(24 24 27 / 72%);
+  --clu-glass-edge: rgb(255 255 255 / 9%);
+  --clu-glass-rim: rgb(255 255 255 / 13%);
+  --clu-glass-rim-soft: rgb(255 255 255 / 7%);
+
+  --clu-shadow-bar:
+    0 1px 2px rgb(0 0 0 / 35%),
+    0 12px 30px -14px rgb(0 0 0 / 70%);
+  --clu-shadow-menu:
+    0 2px 8px rgb(0 0 0 / 30%),
+    0 24px 60px -12px rgb(0 0 0 / 72%);
+  --clu-shadow-sheet:
+    0 4px 16px rgb(0 0 0 / 36%),
+    0 36px 90px -18px rgb(0 0 0 / 80%);
+
+  --clu-fill-hover: rgb(255 255 255 / 7.5%);
+  --clu-fill-press: rgb(255 255 255 / 12%);
+  --clu-fill-track: rgb(255 255 255 / 6.5%);
+  --clu-fill-thumb: rgb(255 255 255 / 15%);
+  --clu-thumb-shadow:
+    0 1px 2px rgb(0 0 0 / 45%),
+    inset 0 .5px 0 rgb(255 255 255 / 14%);
+  --clu-separator: rgb(255 255 255 / 9%);
+  --clu-group: rgb(255 255 255 / 4.5%);
+  --clu-group-head: rgb(255 255 255 / 2.5%);
+  --clu-label: rgb(255 255 255 / 92%);
+  --clu-label-secondary: rgb(255 255 255 / 55%);
+  --clu-accent-soft: color-mix(in srgb, var(--p-primary-color) 18%, transparent);
+  --clu-accent-strong: var(--p-primary-400, #34d399);
+}
+
+/* ---------------------------------------------------------
+ * 2. Fond d'application
+ *
+ * Uniquement sur les pages qui affichent la barre CLU
+ * (éditeur, FAQ, nouveautés…). L'accueil et CLU Métropole
+ * gardent leur propre fond.
+ * --------------------------------------------------------- */
+
+html:has(.bulb-topbar) body {
+  background:
+    radial-gradient(64rem 36rem at 0% -12%, var(--clu-canvas-tint-1), transparent 70%),
+    radial-gradient(56rem 34rem at 100% -8%, var(--clu-canvas-tint-2), transparent 70%),
+    var(--clu-canvas);
+  background-attachment: fixed;
+}
+
+/* ---------------------------------------------------------
+ * 3. Panneaux (éditeur, FAQ, nouveautés)
+ *
+ * Pas de backdrop-filter ici : il ferait du panneau le repère
+ * des éléments position: fixed (dock d'outils sur mobile).
+ * --------------------------------------------------------- */
+
+:root .p-panel.p-component {
+  border-color: var(--clu-glass-edge);
+  border-radius: var(--clu-radius-window);
+  background: var(--clu-glass-panel);
+  box-shadow:
+    inset 0 1px 0 var(--clu-glass-rim-soft),
+    var(--clu-shadow-bar);
+}
+
+:root .p-panel-header {
+  letter-spacing: -.01em;
+}
+
+:root .p-panel-title {
+  font-weight: 650;
+}
+
+/* ---------------------------------------------------------
+ * 4. Menus flottants (Popover)
+ * --------------------------------------------------------- */
+
+:root .p-popover {
+  border-color: var(--clu-glass-edge);
+  background: var(--clu-glass-thick);
+  -webkit-backdrop-filter: var(--clu-glass-blur-thick);
+  backdrop-filter: var(--clu-glass-blur-thick);
+  box-shadow:
+    inset 0 1px 0 var(--clu-glass-rim),
+    var(--clu-shadow-menu);
+}
+
+/* Pas de flèche : les menus « flottent » comme sur macOS. */
+:root .p-popover::before,
+:root .p-popover::after {
+  display: none;
+}
+
+:root .p-popover-enter-from {
+  opacity: 0;
+  transform: translateY(-4px) scale(.97);
+}
+
+:root .p-popover-enter-active {
+  transform-origin: top center;
+  transition:
+    opacity .16s ease-out,
+    transform .26s var(--clu-ease-out);
+}
+
+:root .p-popover-leave-active {
+  transition: opacity .12s ease-in;
+}
+
+/* Lignes de menu. */
+:root .p-popover .p-button.p-button-text {
+  border-radius: var(--clu-radius-row);
+}
+
+:root .p-popover .p-button.p-button-text.p-button-secondary {
+  color: var(--clu-label);
+}
+
+:root .p-popover .p-button.p-button-text:not(:disabled):hover {
+  background: var(--clu-fill-hover);
+}
+
+:root .p-popover .p-button.p-button-text:not(:disabled):active {
+  background: var(--clu-fill-press);
+}
+
+/* Séparateurs fins et en retrait. */
+:root .p-popover .p-divider-horizontal {
+  margin: .4rem .55rem;
+}
+
+:root .p-popover .p-divider-horizontal::before {
+  border-top-color: var(--clu-separator);
+}
+
+/* ---------------------------------------------------------
+ * 5. Listes déroulantes
+ * --------------------------------------------------------- */
+
+:root .p-select-overlay,
+:root .p-multiselect-overlay,
+:root .p-autocomplete-overlay,
+:root .p-cascadeselect-overlay,
+:root .p-treeselect-overlay {
+  border-color: var(--clu-glass-edge);
+  background: var(--clu-glass-thick);
+  -webkit-backdrop-filter: var(--clu-glass-blur-thick);
+  backdrop-filter: var(--clu-glass-blur-thick);
+  box-shadow:
+    inset 0 1px 0 var(--clu-glass-rim),
+    var(--clu-shadow-menu);
+}
+
+:root .p-select-option:not(.p-select-option-selected):not(.p-disabled).p-focus,
+:root .p-select-option:not(.p-select-option-selected):not(.p-disabled):hover {
+  background: var(--clu-fill-hover);
+}
+
+/* ---------------------------------------------------------
+ * 6. Fenêtres (Dialog / ConfirmDialog)
+ * --------------------------------------------------------- */
+
+:root .p-dialog {
+  border-color: var(--clu-glass-edge);
+  background: var(--clu-glass-sheet);
+  -webkit-backdrop-filter: var(--clu-glass-blur-thick);
+  backdrop-filter: var(--clu-glass-blur-thick);
+  box-shadow:
+    inset 0 1px 0 var(--clu-glass-rim),
+    var(--clu-shadow-sheet);
+}
+
+:root .p-dialog-title {
+  letter-spacing: -.015em;
+}
+
+/* Bouton fermer : pastille ronde discrète. */
+:root .p-dialog-header .p-dialog-close-button {
+  background: var(--clu-fill-track);
+  color: var(--clu-label-secondary);
+}
+
+:root .p-dialog-header .p-dialog-close-button:not(:disabled):hover {
+  background: var(--clu-fill-press);
+  color: var(--clu-label);
+}
+
+:root .p-dialog-footer .p-button {
+  min-width: 5.5rem;
+  padding-inline: 1.05rem;
+}
+
+/* Fenêtre de confirmation CBLU (styles de base dans app.vue). */
+:root .cblu-confirm-dialog-root {
+  border-color: var(--clu-glass-edge) !important;
+  border-radius: var(--clu-radius-sheet) !important;
+}
+
+:root .cblu-confirm-dialog-root .p-dialog-header {
+  padding: 1.15rem 1.15rem .6rem;
+}
+
+:root .cblu-confirm-dialog-content {
+  padding: .55rem 1.15rem 1.1rem !important;
+}
+
+:root .cblu-confirm-dialog-footer {
+  padding: .8rem 1.15rem 1.15rem !important;
+  border-top-color: var(--clu-separator) !important;
+}
+
+:root .confirm-icon {
+  border-radius: .85rem;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--p-primary-color) 20%, transparent),
+      color-mix(in srgb, var(--p-primary-color) 9%, transparent)
+    );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-primary-color) 16%, transparent);
+}
+
+:root .confirm-warning {
+  border-radius: .8rem;
+}
+
+/* ---------------------------------------------------------
+ * 7. Boutons
+ * --------------------------------------------------------- */
+
+:root .p-button {
+  transition:
+    background-color .18s ease,
+    color .18s ease,
+    border-color .18s ease,
+    box-shadow .18s ease;
+}
+
+/* Boutons pleins : léger reflet en haut, comme un bouton verre. */
+:root .p-button:not(.p-button-text):not(.p-button-outlined):not(.p-button-link) {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 1px 2px rgb(15 23 42 / 10%);
+}
+
+:root .p-button:not(.p-button-text):not(.p-button-outlined):not(.p-button-link).p-button-secondary {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 50%),
+    0 0 0 .5px rgb(15 23 42 / 6%);
+}
+
+:root.dark-mode .p-button:not(.p-button-text):not(.p-button-outlined):not(.p-button-link).p-button-secondary {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+
+/* ---------------------------------------------------------
+ * 8. Contrôle segmenté (SelectButton)
+ * --------------------------------------------------------- */
+
+:root .p-selectbutton {
+  padding: 2px;
+  background: var(--clu-fill-track);
+}
+
+:root .p-selectbutton .p-togglebutton {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root .p-selectbutton .p-togglebutton-checked .p-togglebutton-content {
+  background: var(--clu-fill-thumb);
+  box-shadow: var(--clu-thumb-shadow);
+}
+
+/* ---------------------------------------------------------
+ * 9. Notifications
+ * --------------------------------------------------------- */
+
+:root .p-toast-message {
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--clu-glass-rim-soft),
+    var(--clu-shadow-menu);
+}
+
+/* ---------------------------------------------------------
+ * 10. Info-bulles
+ * --------------------------------------------------------- */
+
+:root .p-tooltip-text {
+  border-radius: .55rem;
+  box-shadow: var(--clu-shadow-menu);
+}
+
+/* ---------------------------------------------------------
+ * 11. Accessibilité / compatibilité
+ * --------------------------------------------------------- */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --clu-glass: rgb(255 255 255 / 96%);
+    --clu-glass-thick: rgb(252 252 253 / 98%);
+    --clu-glass-sheet: #fff;
+  }
+
+  :root.dark-mode {
+    --clu-glass: rgb(36 36 40 / 97%);
+    --clu-glass-thick: rgb(34 34 38 / 98%);
+    --clu-glass-sheet: #1f1f23;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --clu-glass: rgb(255 255 255);
+    --clu-glass-thick: rgb(252 252 253);
+    --clu-glass-sheet: #fff;
+    --clu-glass-panel: #fff;
+  }
+
+  :root.dark-mode {
+    --clu-glass: rgb(36 36 40);
+    --clu-glass-thick: rgb(34 34 38);
+    --clu-glass-sheet: #1f1f23;
+    --clu-glass-panel: #18181b;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .p-popover-enter-from {
+    transform: none;
+  }
+}

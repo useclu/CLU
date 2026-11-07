@@ -46,7 +46,10 @@ import { getGameTerritoryCatalogEntry, isGameTerritory, isGameTerritoryAvailable
 import { createStatisticsState, normalizeStatisticsState } from '../engine/statistics'
 import { createEmptyAssistantState, normalizeAssistantState } from '../engine/assistant'
 import { normalizeGeneratedTerritorySettings } from '../engine/territory/generator'
-import { normalizeWorldTerritorySettings } from '../engine/territory/world'
+import { generateWorldTerritory, normalizeWorldTerritorySettings } from '../engine/territory/world'
+import { careerContractWorldTerritory, careerCreditCap, createCareerRuntime, finalizeCareerContract, normalizeCareerRuntime, refineCareerContract, type CareerFinishReason } from '../engine/career'
+import { enrichWorldTerritoryWithLocalities } from '../utils/worldLocalities'
+import type { GameCareerContract, GameCareerProfile, GameCareerRuntime } from '../types/career'
 import {
   assertCanCreateGameSave,
   backupGameSave,
@@ -55,7 +58,9 @@ import {
   listGameSaves,
   restoreGameSaveBackup,
   saveGame,
-  pruneExpiredChallengeSaves,
+  deleteLegacyChallengeSaves,
+  getGameSaveCounts,
+  MAX_REGULAR_GAME_SAVES,
 } from '../storage'
 import {
   assertGameSaveShape,
@@ -63,17 +68,7 @@ import {
   serializeGameSave,
 } from '../storage/transfer'
 
-import {
-  challengeArchiveExpiresAt,
-  createChallengeFreePlaySettings,
-  createChallengeRuntime,
-  expireChallengeIfNeeded,
-  finalizeChallenge,
-  normalizeChallengeDefinition,
-} from '../engine/challenges'
-import { isSaveChallenge, isSaveReadOnly } from '../utils/challengeState'
 import { applyOnlineGamePatches, notifyOnlinePersist, shouldPersistOnlineSaveLocally, type CluOnlineGamePatch } from '../utils/onlineSync'
-import type { GameChallengeDefinition, GameChallengeFinishReason, GameChallengeRuntime } from '../types/challenges'
 
 import type { GameEconomyState } from '../types/economy'
 import type { GameEventsState } from '../types/events'
@@ -104,6 +99,7 @@ import type {
 // récente et de réinjecter un état obsolète (jour précédent, niveau d'amélioration
 // précédent, etc.) quand l'utilisateur clique rapidement.
 let currentGamePersistQueue: Promise<void> = Promise.resolve()
+let legacyChallengeCleanupDone = false
 let currentGamePersistBatchDepth = 0
 let currentGamePersistBatchDirty = false
 
@@ -155,6 +151,10 @@ function normalizeStation(station: GameStation): GameStation {
     sharedStationId: typeof station.sharedStationId === 'string' && station.sharedStationId.trim()
       ? station.sharedStationId
       : station.id,
+    // Lot 3 — quais : 1 à 8, absent = valeur par défaut.
+    platforms: Number.isFinite(Number(station.platforms)) && Number(station.platforms) >= 1
+      ? Math.min(8, Math.round(Number(station.platforms)))
+      : undefined,
   }
 }
 
@@ -194,6 +194,8 @@ function normalizeInfrastructureSegment(segment: GameInfrastructureSegmentState)
     capacityLevel: normalizeInfrastructureUpgradeLevel(segment.capacityLevel),
     speedLevel: normalizeInfrastructureUpgradeLevel(segment.speedLevel),
     reliabilityLevel: normalizeInfrastructureUpgradeLevel(segment.reliabilityLevel),
+    // Lot 3 — voie unique ou quatre voies ; absent : double voie.
+    ...(segment.tracks === 1 || segment.tracks === 4 ? { tracks: segment.tracks } : {}),
   }
 }
 
@@ -495,6 +497,8 @@ function normalizeEconomy(economy: GameEconomyState | undefined): GameEconomySta
     totalDebtPenalties: Number.isFinite(economy.totalDebtPenalties) ? Math.max(0, economy.totalDebtPenalties) : 0,
     creditScore: Number.isFinite(economy.creditScore) ? Math.min(100, Math.max(0, economy.creditScore)) : 100,
     insolvencyStatus: ['OK','WARNING','BANKRUPT'].includes(String(economy.insolvencyStatus)) ? economy.insolvencyStatus : 'OK',
+    negativeBalanceDays: Number.isFinite(economy.negativeBalanceDays) ? Math.max(0, Math.floor(Number(economy.negativeBalanceDays))) : 0,
+    creditCap: Number.isFinite(economy.creditCap) && Number(economy.creditCap) >= 0 ? Math.round(Number(economy.creditCap)) : null,
     transactions: Array.isArray(economy.transactions) ? economy.transactions.slice(-GAME_ECONOMY_TRANSACTION_HISTORY_LIMIT) : [],
   }
 }
@@ -805,28 +809,6 @@ function normalizeSave(save: GameSave): GameSave {
     economy.publicFundingNextDay = simulationDay + GAME_PUBLIC_DEVELOPMENT_PERIOD_DAYS
   }
 
-  const rawChallenge = save.data?.challenge
-  let challenge: GameChallengeRuntime | null = null
-  if (rawChallenge?.definition) {
-    const definition = normalizeChallengeDefinition(rawChallenge.definition)
-    const startedAt = typeof rawChallenge.startedAt === 'string' && !Number.isNaN(new Date(rawChallenge.startedAt).getTime())
-      ? rawChallenge.startedAt
-      : new Date().toISOString()
-    const endsAt = typeof rawChallenge.endsAt === 'string' && !Number.isNaN(new Date(rawChallenge.endsAt).getTime())
-      ? rawChallenge.endsAt
-      : new Date(new Date(startedAt).getTime() + definition.durationMinutes * 60_000).toISOString()
-    challenge = {
-      ...rawChallenge,
-      definition,
-      startedAt,
-      endsAt,
-      status: ['ACTIVE', 'SUCCESS', 'FAILED'].includes(String(rawChallenge.status)) ? rawChallenge.status : 'ACTIVE',
-      readOnly: rawChallenge.readOnly === true || rawChallenge.status === 'SUCCESS' || rawChallenge.status === 'FAILED',
-      archivedChallenge: rawChallenge.archivedChallenge === true,
-      expiresAt: typeof rawChallenge.expiresAt === 'string' ? rawChallenge.expiresAt : null,
-    }
-  }
-
   const normalizedNetwork = normalizeNetwork(save.data?.network, Number(save.version) < 53)
   const legacyPersonalityState = (save.data as unknown as Record<string, unknown>)[['ro', 'ast'].join('')]
   const normalizedData: GameSaveData = {
@@ -846,7 +828,7 @@ function normalizeSave(save: GameSave): GameSave {
     statistics: undefined as never,
     generatedTerritory,
     worldTerritory,
-    challenge,
+    career: normalizeCareerRuntime(save.data?.career),
     uiState: {
       panelOpen: save.data?.uiState?.panelOpen === true,
       selectedPanel: ['NETWORK', 'FLEET', 'PASSENGERS', 'OPERATIONS', 'MUNICIPALITIES', 'FINANCES', 'EVENTS', 'OBJECTIVES'].includes(String(save.data?.uiState?.selectedPanel))
@@ -854,6 +836,13 @@ function normalizeSave(save: GameSave): GameSave {
         : 'NETWORK',
     },
   }
+  // Carrière : la ville ne garantit qu'une part du budget en emprunts. Hors
+  // contrat (partie libre ou suite libre d'un contrat), pas de plafond imposé.
+  const careerRuntime = normalizedData.career
+  if (careerRuntime && !careerRuntime.freePlay) {
+    if (normalizedData.economy.creditCap === null || normalizedData.economy.creditCap === undefined) normalizedData.economy.creditCap = careerCreditCap(careerRuntime.contract)
+  }
+  else normalizedData.economy.creditCap = null
   // V41 : nettoie les références orphelines laissées par d'anciennes suppressions de lignes.
   const validLineIds = new Set(normalizedData.network.lines.map(line => line.id))
   normalizedData.operations = normalizeOperationsState(save.data?.operations, validLineIds)
@@ -890,7 +879,8 @@ function normalizeSave(save: GameSave): GameSave {
   return {
     ...save,
     version: GAME_SAVE_VERSION,
-    mode: ['FREE', 'CHALLENGE_DAILY', 'CHALLENGE_FRIEND'].includes(String(save.mode)) ? save.mode : 'FREE',
+    // Un contrat dont les données manquent redevient une partie libre.
+    mode: save.mode === 'CAREER' && normalizedData.career && !normalizedData.career.freePlay ? 'CAREER' : 'FREE',
     territory,
     data: normalizedData,
   }
@@ -907,10 +897,8 @@ export function useMetropoleGame() {
   const storageReady = useState<boolean>('clu-metropole-storage-ready', () => false)
   const storageError = useState<string | null>('clu-metropole-storage-error', () => null)
 
-  const regularSaves = computed(() => saves.value.filter(save => save.mode === 'FREE'))
-  const challengeSaves = computed(() => saves.value.filter(save => save.mode !== 'FREE'))
-  const isChallenge = computed(() => isSaveChallenge(state.value.save))
-  const isReadOnly = computed(() => isSaveReadOnly(state.value.save))
+  const regularSaves = computed(() => saves.value.filter(save => save.mode !== 'CAREER'))
+  const careerSaves = computed(() => saves.value.filter(save => save.mode === 'CAREER'))
 
 
   function openNewGameSetup() { state.value.status = 'SETUP' }
@@ -921,7 +909,11 @@ export function useMetropoleGame() {
     try {
       // V26 ne migre plus silencieusement au simple affichage de la liste.
       // La sauvegarde brute reste intacte jusqu'au chargement/import explicite.
-      await pruneExpiredChallengeSaves()
+      // Le mode Défi a été retiré : ses sauvegardes sont supprimées une fois pour toutes.
+      if (!legacyChallengeCleanupDone) {
+        await deleteLegacyChallengeSaves()
+        legacyChallengeCleanupDone = true
+      }
       saves.value = await listGameSaves()
       storageReady.value = true
     }
@@ -937,10 +929,12 @@ export function useMetropoleGame() {
     territory: GameTerritory = 'WORLD',
     generatedTerritoryInput?: GameGeneratedTerritorySettings | null,
     worldTerritoryInput?: GameWorldTerritorySettings | null,
+    extras: { career?: GameCareerRuntime | null; calendarStartDate?: string | null } = {},
   ) {
     const normalizedName = name.trim()
     if (!normalizedName) throw new Error('Le nom de la partie est vide.')
-    await assertCanCreateGameSave('FREE')
+    const mode: GameSave['mode'] = extras.career ? 'CAREER' : 'FREE'
+    await assertCanCreateGameSave(mode)
     if (!isGameTerritory(territory) || !isGameTerritoryAvailable(territory)) {
       throw new Error('Ce territoire n’est pas encore disponible dans cette version de CLU Métropole.')
     }
@@ -964,12 +958,13 @@ export function useMetropoleGame() {
       version: GAME_SAVE_VERSION,
       createdAt: now,
       updatedAt: now,
-      mode: 'FREE',
+      mode,
       territory,
       data: {
         simulationDay: 1,
         freePlaySettings: settings,
-        calendarStartDate: currentLocalIsoDate(),
+        // Carrière : le contrat commence à la date du parcours, pas à la date réelle.
+        calendarStartDate: extras.calendarStartDate && /^\d{4}-\d{2}-\d{2}$/.test(extras.calendarStartDate) ? extras.calendarStartDate : currentLocalIsoDate(),
         network: createEmptyNetwork(),
         economy: createEmptyEconomy(settings.startingCapital, settings.cheatUnlimitedMoney),
         simulation: createEmptySimulation(),
@@ -982,104 +977,109 @@ export function useMetropoleGame() {
         statistics: undefined as never,
         generatedTerritory,
         worldTerritory,
-        challenge: null,
+        career: extras.career ?? null,
         uiState: { panelOpen: false, selectedPanel: 'NETWORK' },
       },
     }
     newSave.data.economy.fareManagementMode = settings.fareGuidance === 'MANUAL' ? 'BY_MODE' : 'GUIDED'
     newSave.data.events.nextEligibleDay = settings.eventFrequency === 'CALM' ? 5 : settings.eventFrequency === 'FREQUENT' ? 2 : 3
     newSave.data.statistics = createStatisticsState(newSave, false)
-    await saveGame(newSave)
-    state.value = { version: GAME_SAVE_VERSION, status: 'PLAYING', save: newSave }
+    // V2 : une partie neuve passe par la même normalisation qu'une partie
+    // chargée. Avant, certains champs n'étaient complétés qu'au premier
+    // chargement depuis les sauvegardes.
+    const readySave = normalizeSave(newSave)
+    await saveGame(readySave)
+    state.value = { version: GAME_SAVE_VERSION, status: 'PLAYING', save: readySave }
     await refreshSaves()
-    return newSave
+    return readySave
   }
 
-  async function createChallengeGame(definitionInput: GameChallengeDefinition) {
-    const definition = normalizeChallengeDefinition(definitionInput)
-    await pruneExpiredChallengeSaves()
-    if (definition.kind !== 'DAILY') throw new Error('Les anciens défis entre amis par code ne sont plus pris en charge.')
-    await assertCanCreateGameSave('CHALLENGE_DAILY')
-    if (!isGameTerritoryAvailable(definition.territory)) throw new Error('La carte de ce défi n’est pas disponible.')
-    const generatedTerritory = definition.territory === 'GENERATED'
-      ? normalizeGeneratedTerritorySettings(definition.generatedTerritory)
-      : null
-    const worldTerritory = definition.territory === 'WORLD'
-      ? normalizeWorldTerritorySettings(definition.worldTerritory)
-      : null
-    if (definition.territory === 'GENERATED' && !generatedTerritory) throw new Error('La carte fictive du défi est invalide.')
-    if (definition.territory === 'WORLD' && !worldTerritory) throw new Error('La zone mondiale du défi est invalide.')
-
-    const settings = createChallengeFreePlaySettings(definition)
-    const now = new Date()
-    const iso = now.toISOString()
-    const newSave: GameSave = {
-      id: createSaveId(),
-      name: definition.title,
-      version: GAME_SAVE_VERSION,
-      createdAt: iso,
-      updatedAt: iso,
-      mode: 'CHALLENGE_DAILY',
-      territory: definition.territory,
-      data: {
-        simulationDay: 1,
-        freePlaySettings: settings,
-        calendarStartDate: currentLocalIsoDate(now),
-        network: createEmptyNetwork(),
-        economy: createEmptyEconomy(settings.startingCapital, false),
-        simulation: createEmptySimulation(),
-        operations: createEmptyOperationsState(),
-        passengers: createEmptyPassengersState(),
-        municipalities: createEmptyMunicipalitiesState(),
-        events: createEmptyEventsState(),
-        objectives: createEmptyObjectivesState(),
-        assistant: createEmptyAssistantState(),
-        statistics: undefined as never,
-        generatedTerritory,
-        worldTerritory,
-        challenge: createChallengeRuntime(definition, now),
-        uiState: { panelOpen: false, selectedPanel: 'NETWORK' },
-      },
+  /**
+   * Mode carrière — prise de poste : une partie dans la vraie ville du
+   * contrat, avec son budget, ses modes et ses objectifs. Le contrat et le
+   * personnage au moment de la signature sont rangés dans la sauvegarde.
+   */
+  async function createCareerGame(
+    contract: GameCareerContract,
+    profile: GameCareerProfile,
+    options: { tutorial?: boolean; attempt?: number; calendarStartDate?: string | null; replaceSaveId?: string | null } = {},
+  ) {
+    // Une nouvelle tentative remplace la partie de la précédente : pas de place en plus.
+    if (!options.replaceSaveId) await assertCanCreateGameSave('CAREER')
+    const settings = createDefaultFreePlaySettings()
+    settings.capitalPreset = 'CUSTOM'
+    settings.startingCapital = contract.startingCapital
+    settings.cheatUnlimitedMoney = false
+    settings.economyProfile = contract.economyProfile
+    settings.eventFrequency = contract.eventFrequency
+    // Le contrat a ses propres objectifs ; les objectifs dynamiques et leurs
+    // récompenses (des dizaines de millions) fausseraient son budget.
+    settings.objectivesEnabled = false
+    // Le tutoriel n'accompagne que le tout premier contrat.
+    settings.tutorialEnabled = options.tutorial === true
+    // Les vraies localités du périmètre, comme pour une nouvelle partie mondiale.
+    const world = await enrichWorldTerritoryWithLocalities(careerContractWorldTerritory(contract))
+    // Étude de terrain : l'objectif de voyageurs suit le potentiel réel de la ville.
+    let signed = contract
+    try { signed = refineCareerContract(contract, generateWorldTerritory(world).municipalities) }
+    catch { /* L'estimation du contrat reste valable. */ }
+    const name = `Contrat · ${contract.world.cityName}`
+    if (options.replaceSaveId) {
+      try { await deleteGameSave(options.replaceSaveId) }
+      catch { /* La partie de la tentative précédente a déjà disparu. */ }
     }
-    newSave.data.economy.fareManagementMode = settings.fareGuidance === 'MANUAL' ? 'BY_MODE' : 'GUIDED'
-    newSave.data.events.nextEligibleDay = settings.eventFrequency === 'CALM' ? 5 : settings.eventFrequency === 'FREQUENT' ? 2 : 3
-    newSave.data.statistics = createStatisticsState(newSave, false)
-    await saveGame(newSave)
-    state.value = { version: GAME_SAVE_VERSION, status: 'PLAYING', save: newSave }
-    await refreshSaves()
-    return newSave
+    return createGame(name, settings, 'WORLD', null, world, {
+      career: createCareerRuntime(signed, profile, 1, options.attempt ?? 1),
+      calendarStartDate: options.calendarStartDate ?? profile.calendarDate,
+    })
   }
 
-  async function finishCurrentChallenge(reason: GameChallengeFinishReason) {
+  /** Après un échec : le personnage choisit d'abandonner (l'échec compte) ou de réessayer. */
+  async function decideCareerResult(decision: 'RETRY' | 'ABANDON') {
     const current = state.value.save
-    if (!current?.data.challenge) return null
-    const result = finalizeChallenge(current, reason, new Date())
-    if (result && current.data.challenge) current.data.challenge.expiresAt = challengeArchiveExpiresAt(result.finishedAt)
-    current.updatedAt = new Date().toISOString()
-    await saveGame(current)
-    await refreshSaves()
+    const result = current?.data.career?.result
+    if (!current || !result || result.decision !== 'PENDING') return null
+    result.decision = decision
+    await persistCurrentGame()
     return result
   }
 
-  async function archiveCurrentDailyChallenge() {
+  /** Fin du contrat avant le dernier jour : objectifs atteints, résiliation ou faillite. */
+  async function finishCareerContract(reason: Exclude<CareerFinishReason, 'DEADLINE'>) {
     const current = state.value.save
-    const challenge = current?.data.challenge
-    if (!current || !challenge?.result) throw new Error('Aucun défi terminé à archiver.')
-    if (challenge.definition.kind !== 'DAILY') return current
-    challenge.readOnly = true
-    challenge.archivedChallenge = true
-    challenge.expiresAt = challengeArchiveExpiresAt(challenge.result.finishedAt)
-    current.updatedAt = new Date().toISOString()
-    await saveGame(current)
-    await refreshSaves()
-    return current
+    const runtime = current?.data.career
+    if (!current || !runtime) return null
+    if (runtime.status !== 'ACTIVE') return runtime.result
+    const result = finalizeCareerContract(current, reason, new Date())
+    await persistCurrentGame()
+    return result
   }
 
-  async function discardCurrentChallengeAndHome() {
+  /**
+   * Après le rapport de fin : la ville devient une partie libre, sans
+   * objectifs ni limite de modes, rangée avec les autres parties.
+   */
+  async function continueCareerInFreePlay() {
     const current = state.value.save
-    if (current?.data.challenge) await deleteGameSave(current.id)
-    state.value = { version: GAME_SAVE_VERSION, status: 'HOME', save: null }
+    if (!current?.data.career || current.data.career.status === 'ACTIVE') return
+    if (current.mode === 'CAREER') {
+      const counts = await getGameSaveCounts()
+      if (counts.regular >= MAX_REGULAR_GAME_SAVES) {
+        throw new Error(`Vos ${MAX_REGULAR_GAME_SAVES} emplacements de parties sont pleins. Supprimez une partie pour continuer cette ville en partie libre.`)
+      }
+    }
+    current.data.career.freePlay = true
+    current.mode = 'FREE'
+    current.name = current.name.replace(/^Contrat · /, '')
+    await persistCurrentGame()
     await refreshSaves()
+  }
+
+  async function markCareerBriefSeen() {
+    const current = state.value.save
+    if (!current?.data.career || current.data.career.briefSeen) return
+    current.data.career.briefSeen = true
+    await persistCurrentGame()
   }
 
   async function loadGame(id: string) {
@@ -1112,7 +1112,6 @@ export function useMetropoleGame() {
         migrationBackup = await backupGameSave(storedSave, 'MIGRATION')
       }
       const save = normalizeSave(storedSave)
-      expireChallengeIfNeeded(save, new Date())
       await saveGame(save)
       state.value = { version: save.version, status: 'PLAYING', save }
       await refreshSaves()
@@ -1134,7 +1133,6 @@ export function useMetropoleGame() {
     for (const candidate of saves.value) {
       const compatibility = getGameSaveCompatibility(candidate)
       if (compatibility !== 'CURRENT' && compatibility !== 'OLDER') continue
-      if (isSaveReadOnly(candidate)) continue
       if (await loadGame(candidate.id)) return true
     }
     return false
@@ -1166,11 +1164,13 @@ export function useMetropoleGame() {
     const compatibility = getGameSaveCompatibility(stored)
     if (compatibility === 'FUTURE') throw new Error(`Impossible de dupliquer une sauvegarde V${stored.version} avec CLU Métropole V${GAME_SAVE_VERSION}.`)
     if (compatibility === 'INVALID') throw new Error('Cette sauvegarde est invalide.')
-    if (isSaveReadOnly(stored)) throw new Error('Une archive de défi en lecture seule ne peut pas être dupliquée.')
-    await assertCanCreateGameSave(stored.mode)
+    // La copie d'un contrat est une partie libre : un contrat ne se joue qu'une fois.
+    await assertCanCreateGameSave('FREE')
 
     const now = new Date().toISOString()
     const copy = normalizeSave(cloneSave(stored))
+    copy.mode = 'FREE'
+    copy.data.career = null
     copy.id = createSaveId()
     copy.name = `${stored.name} — copie`.slice(0, 80)
     copy.createdAt = now
@@ -1197,8 +1197,8 @@ export function useMetropoleGame() {
       throw new Error(`Cette sauvegarde est en V${incoming.version}. Votre jeu est en V${GAME_SAVE_VERSION} : mettez CLU Métropole à jour avant de l'importer.`)
     }
     if (compatibility === 'INVALID') throw new Error('La version de cette sauvegarde est invalide.')
-    if (incoming.mode !== 'FREE') await pruneExpiredChallengeSaves()
-    await assertCanCreateGameSave(incoming.mode)
+    // Un contrat importé devient une partie libre : il ne compte pas dans la carrière.
+    await assertCanCreateGameSave('FREE')
 
     // Copie de secours du fichier entrant avant toute normalisation/migration.
     // On lui attribue déjà l'identifiant local final afin que sa suppression
@@ -1209,6 +1209,8 @@ export function useMetropoleGame() {
     await backupGameSave(rawImportBackup, 'IMPORT')
 
     const imported = normalizeSave(cloneSave(incoming))
+    imported.mode = 'FREE'
+    imported.data.career = null
     const existingNames = new Set((await listGameSaves()).map(save => save.name.trim().toLocaleLowerCase(currentGameLocaleTag())))
     let candidate = imported.name.trim().slice(0, 80) || 'Partie importée'
     if (existingNames.has(candidate.toLocaleLowerCase(currentGameLocaleTag()))) {
@@ -1287,12 +1289,10 @@ export function useMetropoleGame() {
     let updatedSave: GameSave
     if (compatibility === 'CURRENT') {
       currentSave.updatedAt = now.toISOString()
-      expireChallengeIfNeeded(currentSave, now)
       updatedSave = currentSave
     }
     else {
       updatedSave = normalizeSave({ ...currentSave, updatedAt: now.toISOString() })
-      expireChallengeIfNeeded(updatedSave, now)
       state.value = { ...state.value, version: GAME_SAVE_VERSION, save: updatedSave }
     }
 
@@ -1388,19 +1388,18 @@ export function useMetropoleGame() {
     state,
     saves,
     regularSaves,
-    challengeSaves,
+    careerSaves,
     storageReady,
     storageError,
-    isChallenge,
-    isReadOnly,
     openNewGameSetup,
     returnHome,
     refreshSaves,
     createGame,
-    createChallengeGame,
-    finishCurrentChallenge,
-    archiveCurrentDailyChallenge,
-    discardCurrentChallengeAndHome,
+    createCareerGame,
+    decideCareerResult,
+    finishCareerContract,
+    continueCareerInFreePlay,
+    markCareerBriefSeen,
     loadGame,
     continueLatestGame,
     removeSave,

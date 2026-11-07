@@ -46,6 +46,16 @@ export const GAME_DEBT_PAYMENT_PERIOD_DAYS = 30
 export const GAME_DEBT_PENALTY_RATE = 0.08
 export const GAME_MINIMUM_CREDIT_LIMIT = 250_000_000
 export const GAME_MAXIMUM_CREDIT_LIMIT = 6_000_000_000
+/** Agios d'un découvert : part du solde négatif prélevée chaque jour. */
+export const GAME_OVERDRAFT_DAILY_RATE = 0.004
+/** Partie libre : jours de découvert tolérés avant la faillite. */
+export const GAME_OVERDRAFT_GRACE_DAYS = 7
+
+/** Capacité d'emprunt réelle : le calcul habituel, borné par le plafond éventuel (carrière). */
+export function applyCreditCap(economy: Pick<GameEconomyState, 'creditCap'>, limit: number) {
+  const cap = economy.creditCap
+  return cap === null || cap === undefined || !Number.isFinite(cap) ? limit : Math.max(0, Math.min(limit, Math.round(cap)))
+}
 
 export function calculateCreditLimit(
   lineCount: number,
@@ -112,6 +122,12 @@ export function calculatePublicDevelopmentFunding(input: {
   debtPrincipal: number
   creditLimit: number
   profile: 'GENEROUS' | 'STANDARD' | 'HARD'
+  /**
+   * Contrat de carrière : la dotation suit la taille du budget du contrat
+   * (au plus 5 % par versement) au lieu des montants fixes de la partie libre,
+   * qui faisaient grimper le budget de plusieurs centaines de millions.
+   */
+  careerCapital?: number | null
 }) {
   const operationalLineCount = Math.max(0, Math.floor(input.operationalLineCount))
   if (operationalLineCount <= 0) {
@@ -151,6 +167,11 @@ export function calculatePublicDevelopmentFunding(input: {
   }
   const beforeProfile = breakdown.base + breakdown.network + breakdown.territory + breakdown.passengers
     + breakdown.serviceQuality + breakdown.financialHealth + breakdown.debtAdjustment
+  const careerCapital = Math.max(0, Number(input.careerCapital) || 0)
+  if (careerCapital > 0) {
+    const scaled = roundFunding(Math.max(0, beforeProfile * profileMultiplier) * careerCapital / 6_000_000_000)
+    return { amount: Math.min(roundFunding(careerCapital * 0.05), scaled), breakdown }
+  }
   const amount = Math.min(
     GAME_PUBLIC_DEVELOPMENT_MAX_GRANT,
     Math.max(GAME_PUBLIC_DEVELOPMENT_MIN_GRANT, roundFunding(beforeProfile * profileMultiplier)),
@@ -227,6 +248,8 @@ export function createEmptyEconomy(startingBudget = GAME_INITIAL_BUDGET, unlimit
     totalDebtPenalties: 0,
     creditScore: 100,
     insolvencyStatus: 'OK',
+    negativeBalanceDays: 0,
+    creditCap: null,
     transactions: [],
   }
 }
@@ -587,7 +610,7 @@ export function processPublicDevelopmentFunding(
   }
 
   const amount = calculated.amount
-  const note = `Dotation publique de développement · réseau ${input.operationalLineCount} ligne(s) · ${input.municipalitiesServed} commune(s)`
+  const note = `Dotation publique de développement · réseau ${input.operationalLineCount} ligne${input.operationalLineCount > 1 ? 's' : ''} · ${input.municipalitiesServed} commune${input.municipalitiesServed > 1 ? 's' : ''}`
   economy.balance += amount
   economy.totalPublicDevelopmentFunding += amount
   economy.lastPublicFundingDay = day
@@ -626,7 +649,7 @@ export function applyPmrAccessibilityGrant(
     }
   }
   if (total <= 0) return null
-  const note = `Prime PMR progressive · ${stationCount} arrêt(s) accessible(s)`
+  const note = `Prime PMR progressive · ${stationCount} ${stationCount > 1 ? 'arrêts accessibles' : 'arrêt accessible'}`
   economy.balance += total
   economy.totalSubsidies += total
   const transaction = createTransaction('ACCESSIBILITY_GRANT', -total, undefined, { note })
@@ -672,13 +695,13 @@ export function borrowMoney(
   }
 
   const operatingRevenue = Math.max(0, economy.totalPassengerRevenue + economy.totalFineRevenue)
-  const creditLimit = Math.round(
+  const creditLimit = applyCreditCap(economy, Math.round(
     calculateCreditLimit(lineCount, operatingRevenue, economy.totalInvestment, economy.creditScore)
     * Math.max(0.2, creditMultiplier),
-  )
+  ))
   const remainingCapacity = Math.max(0, creditLimit - economy.debtPrincipal)
   if (remainingCapacity <= 0) {
-    return { ok: false, code: 'NO_CREDIT', message: 'Votre capacité d’emprunt est entièrement utilisée.', maximumAmount: 0 }
+    return { ok: false, code: 'NO_CREDIT', message: economy.creditCap !== null && economy.creditCap !== undefined ? 'Plafond d’emprunt du contrat atteint : la ville ne garantit pas davantage de dette.' : 'Votre capacité d’emprunt est entièrement utilisée.', maximumAmount: 0 }
   }
 
   const normalized = Math.max(0, Math.round(amount))
@@ -721,13 +744,13 @@ export function borrowProjectMoney(
   }
 
   const operatingRevenue = Math.max(0, economy.totalPassengerRevenue + economy.totalFineRevenue)
-  const projectCreditLimit = Math.round(
+  const projectCreditLimit = applyCreditCap(economy, Math.round(
     calculateProjectCreditLimit(lineCount, operatingRevenue, economy.totalInvestment, economy.creditScore)
     * Math.max(0.2, creditMultiplier),
-  )
+  ))
   const remainingCapacity = Math.max(0, projectCreditLimit - economy.debtPrincipal)
   if (remainingCapacity <= 0) {
-    return { ok: false, code: 'NO_CREDIT', message: 'Votre capacité de financement de projet est entièrement utilisée.', maximumAmount: 0 }
+    return { ok: false, code: 'NO_CREDIT', message: economy.creditCap !== null && economy.creditCap !== undefined ? 'Plafond d’emprunt du contrat atteint : la ville ne garantit pas davantage de dette.' : 'Votre capacité de financement de projet est entièrement utilisée.', maximumAmount: 0 }
   }
 
   const normalized = Math.max(0, Math.round(amount))
@@ -799,7 +822,7 @@ export function processDebtDay(economy: GameEconomyState, day: number, lineCount
     economy.insolvencyStatus = 'OK'
     return { penalty: 0, bankrupt: false }
   }
-  const creditLimit = Math.round(calculateCreditLimit(lineCount, economy.totalPassengerRevenue + economy.totalFineRevenue, economy.totalInvestment, economy.creditScore) * Math.max(0.2, creditMultiplier))
+  const creditLimit = applyCreditCap(economy, Math.round(calculateCreditLimit(lineCount, economy.totalPassengerRevenue + economy.totalFineRevenue, economy.totalInvestment, economy.creditScore) * Math.max(0.2, creditMultiplier)))
   if (economy.debtPrincipal <= 0) {
     economy.insolvencyStatus = 'OK'
     return { penalty: 0, bankrupt: false }
@@ -828,4 +851,33 @@ export function processDebtDay(economy: GameEconomyState, day: number, lineCount
   const impossible = economy.debtMissedPayments >= 3 && economy.balance <= 0 && economy.debtPrincipal > creditLimit * 1.15
   economy.insolvencyStatus = impossible ? 'BANKRUPT' : (economy.debtMissedPayments > 0 || economy.balance <= 0 ? 'WARNING' : 'OK')
   return { penalty, bankrupt: impossible }
+}
+
+/**
+ * Fin de journée : un découvert ne fige plus le temps. Le réseau continue de
+ * rouler (et d'encaisser), mais le découvert coûte des agios, abîme la note de
+ * crédit et, s'il dure, mène à la faillite. Appelé après `processDebtDay`.
+ */
+export function processTreasuryDay(economy: GameEconomyState, graceDays = GAME_OVERDRAFT_GRACE_DAYS) {
+  if (economy.unlimitedMoney) {
+    economy.negativeBalanceDays = 0
+    return { fee: 0, negativeDays: 0, daysLeft: graceDays, bankrupt: false }
+  }
+  if (economy.balance >= 0) {
+    economy.negativeBalanceDays = 0
+    return { fee: 0, negativeDays: 0, daysLeft: graceDays, bankrupt: false }
+  }
+  const fee = Math.max(0, Math.round(-economy.balance * GAME_OVERDRAFT_DAILY_RATE))
+  if (fee > 0) {
+    economy.balance -= fee
+    economy.totalOperatingCosts += fee
+    economy.totalInterestPaid += fee
+    appendEconomyTransaction(economy, createTransaction('DEBT_INTEREST', fee, undefined, { note: 'Agios du découvert' }))
+  }
+  const negativeDays = Math.max(0, Math.floor(economy.negativeBalanceDays ?? 0)) + 1
+  economy.negativeBalanceDays = negativeDays
+  economy.creditScore = Math.max(0, economy.creditScore - 3)
+  const bankrupt = negativeDays >= Math.max(1, graceDays)
+  economy.insolvencyStatus = bankrupt ? 'BANKRUPT' : 'WARNING'
+  return { fee, negativeDays, daysLeft: Math.max(0, graceDays - negativeDays), bankrupt }
 }

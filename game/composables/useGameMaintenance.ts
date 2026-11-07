@@ -24,10 +24,6 @@ import {
 export function useGameMaintenance() {
   const game = useMetropoleGame()
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
-
   function definition(
     level: GameMaintenanceLevel,
   ) {
@@ -56,7 +52,6 @@ export function useGameMaintenance() {
     lineId: string,
     level: GameMaintenanceLevel,
   ) {
-    assertWritable()
     const save = game.state.value.save
 
     if (!save) {
@@ -82,7 +77,6 @@ export function useGameMaintenance() {
   async function overhaulLine(
     lineId: string,
   ) {
-    assertWritable()
     const save = game.state.value.save
 
     if (!save) {

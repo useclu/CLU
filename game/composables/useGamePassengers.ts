@@ -32,10 +32,6 @@ export function useGamePassengers() {
   const walkingTransfers = computed(() => game.state.value.save?.data.network.walkingTransfers ?? [])
   const lastReport = computed(() => state.value?.lastReport ?? null)
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
-
   function resolvePlatform(lineId: string, stationId: string) {
     const save = game.state.value.save
     const line = save?.data.network.lines.find(item => item.id === lineId)
@@ -50,7 +46,6 @@ export function useGamePassengers() {
     toStationId: string,
     walkingMinutes: number,
   ) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) throw new Error('Aucune partie chargée.')
     const from = resolvePlatform(fromLineId, fromStationId)
@@ -89,7 +84,6 @@ export function useGamePassengers() {
   }
 
   async function updateWalkingTransfer(id: string, walkingMinutes: number) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const transfer = (save.data.network.walkingTransfers ?? []).find(item => item.id === id)
@@ -108,7 +102,6 @@ export function useGamePassengers() {
   }
 
   async function deleteWalkingTransfer(id: string) {
-    assertWritable()
     const save = game.state.value.save
     if (!save) return false
     const before = (save.data.network.walkingTransfers ?? []).length

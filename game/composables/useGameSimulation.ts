@@ -8,7 +8,8 @@ import {
 import { applyDailyFleetMaintenance } from '../engine/maintenance'
 import { processNetworkConstructionDay, isOperationalLine } from '../engine/network'
 import { absoluteGameMinute, closeExpiredSubstitutions, processNaturalOperationsDay, processStationWorksDay } from '../engine/operations'
-import { applyDailyDebtInterest, applyPmrAccessibilityGrant, calculateCreditLimit, processDebtDay, processPublicDevelopmentFunding } from '../engine/economy'
+import { applyCreditCap, applyDailyDebtInterest, applyPmrAccessibilityGrant, calculateCreditLimit, GAME_OVERDRAFT_GRACE_DAYS, processDebtDay, processPublicDevelopmentFunding, processTreasuryDay } from '../engine/economy'
+import { CAREER_OVERDRAFT_GRACE_DAYS } from '../config/career'
 import { gameCalendarHeaderLabel, gameDayLabel, isoDateForGameDay } from '../config/calendar'
 import { GAME_ECONOMY_PROFILE_MULTIPLIERS } from '../config/freePlay'
 import type { GameSimulationDayReport } from '../types/simulation'
@@ -22,6 +23,7 @@ import { useGameNetwork } from './useGameNetwork'
 import { useGameObjectives } from './useGameObjectives'
 import { useGameTerritory } from './useGameTerritory'
 import { useMetropoleGame } from './useMetropoleGame'
+import { processCareerDay } from '../engine/career'
 
 
 async function yieldSimulationFrame() {
@@ -66,9 +68,6 @@ function applyFreePlayEconomyProfile(report: GameSimulationDayReport, profile: '
 function createGameSimulation() {
   const game = useMetropoleGame()
 
-  function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
-  }
   const events = useGameEvents()
   const network = useGameNetwork()
   const objectives = useGameObjectives()
@@ -140,22 +139,21 @@ function createGameSimulation() {
   }
 
   async function advanceDay() {
-    assertWritable()
     if (isAdvancing.value) return null
     const save = game.state.value.save
-    if (!save || network.isBuilding.value || network.isEditing.value || (!save.data.economy.unlimitedMoney && save.data.economy.balance < 0) || save.data.economy.insolvencyStatus === 'BANKRUPT') return null
-    if (save.data.challenge?.status === 'ACTIVE' && new Date(save.data.challenge.endsAt).getTime() <= Date.now()) {
-      await game.finishCurrentChallenge('TIME_LIMIT')
-      return null
-    }
+    // Contrat de carrière : le temps ne s'arrête pas pendant qu'on dessine une
+    // ligne (le projet en cours est simplement exclu de la journée).
+    const careerRunning = Boolean(save?.data.career && !save.data.career.freePlay && save.data.career.status === 'ACTIVE')
+    // Une trésorerie négative ne fige plus le temps : le réseau continue de
+    // rouler et d'encaisser, le découvert coûte des agios et, s'il dure, mène
+    // à la faillite (voir processTreasuryDay).
+    if (!save || (!careerRunning && (network.isBuilding.value || network.isEditing.value)) || save.data.economy.insolvencyStatus === 'BANKRUPT') return null
+    // Contrat terminé : le joueur choisit la suite dans le rapport de fin.
+    if (save.data.career?.result && !save.data.career.freePlay) return null
 
     isAdvancing.value = true
     try {
       await territory.ensureLoaded()
-      if (save.data.challenge?.status === 'ACTIVE' && new Date(save.data.challenge.endsAt).getTime() <= Date.now()) {
-        await game.finishCurrentChallenge('TIME_LIMIT')
-        return null
-      }
 
       const nextDay = Math.max(1, Math.floor(save.data.simulationDay || 1)) + 1
 
@@ -303,14 +301,14 @@ function createGameSimulation() {
       }
 
       const operatingRevenue = save.data.economy.totalPassengerRevenue + save.data.economy.totalFineRevenue
-      const fundingCreditLimit = Math.round(
+      const fundingCreditLimit = applyCreditCap(save.data.economy, Math.round(
         calculateCreditLimit(
           save.data.network.lines.length,
           operatingRevenue,
           save.data.economy.totalInvestment,
           save.data.economy.creditScore,
         ) * creditMultiplier,
-      )
+      ))
       const publicFunding = processPublicDevelopmentFunding(save.data.economy, nextDay, {
         operationalLineCount: save.data.network.lines.filter(isOperationalLine).length,
         municipalitiesServed: territory.summary.value.municipalitiesServed,
@@ -320,11 +318,13 @@ function createGameSimulation() {
         debtPrincipal: save.data.economy.debtPrincipal,
         creditLimit: fundingCreditLimit,
         profile: save.data.freePlaySettings.economyProfile,
+        careerCapital: save.data.career && !save.data.career.freePlay ? save.data.career.contract.startingCapital : null,
       })
       if (publicFunding.granted) applyPmrAccessibilityGrant(save.data.economy, save.data.network)
 
       if (!save.data.economy.unlimitedMoney) {
         processDebtDay(save.data.economy, nextDay, save.data.network.lines.length, creditMultiplier)
+        processTreasuryDay(save.data.economy, careerRunning ? CAREER_OVERDRAFT_GRACE_DAYS : GAME_OVERDRAFT_GRACE_DAYS)
       }
       save.data.simulationDay = nextDay
 
@@ -337,6 +337,8 @@ function createGameSimulation() {
           registerObjectiveMilestone(save, completed.title || completed.id, completed.reward ?? 0, nextDay)
         }
       }
+      // Lot 3 — carrière : objectifs atteints du jour, bilan au jour limite.
+      if (save.data.career?.status === 'ACTIVE') processCareerDay(save)
 
       // V28 : records + snapshot hebdomadaire une fois toutes les conséquences du jour appliquées.
       captureStatisticsForDay(save, report)

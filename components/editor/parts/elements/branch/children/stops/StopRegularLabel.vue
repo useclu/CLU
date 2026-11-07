@@ -36,7 +36,7 @@ const stopContext = inject<StopContext>(StopContextKey)!
 const project = useProject()
 
 const isTramMode = computed(() =>
-  project.line.mode === 'TRAM',
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode)),
 )
 
 const tramStyle = computed<TramStyle>(() =>
@@ -137,6 +137,8 @@ watch(
       'tram-angled': isTramAngled,
       'tram-multiline': isMultiline,
       'tram-has-subtitle': isTramMode && hasSubtitle,
+      'tram-interest-subtitle': isTramAngled && hasSubtitle && interestPoint,
+      'is-terminus': terminus,
       'opacity-50 export-hide': valueParts.length === 0,
     }"
   >
@@ -320,6 +322,7 @@ watch(
   width: max-content;
 
   gap: .08em;
+  position: relative;
 }
 
 .tram-title-line {
@@ -381,14 +384,19 @@ watch(
     width: max-content;
     min-width: max-content;
 
-    transform:
-      translateY(-1.02em);
+    // Le parent n'a pas de hauteur propre (TiltedText mesure 0px).
+    // Un décalage fixe le ferait varier avec le nombre de lignes.
+    transform: none;
   }
 
   .tram-title-holder {
     align-items: center;
-
     gap: .08em;
+
+    // L'ensemble titre + sous-titre se termine à distance fixe du rail.
+    // Sa hauteur est réellement mesurée : un retour à la ligne fait
+    // monter le titre plutôt que descendre « Parc des Expositions ».
+    transform: translateY(calc(-100% - .40em));
   }
 
   .tram-title-line {
@@ -396,13 +404,86 @@ watch(
   }
 
   .tram-subtitle {
+    // Reste dans le flux de la colonne : la hauteur du cartouche marron
+    // et celle d'un éventuel sous-titre multiligne comptent vraiment.
+    position: static;
+    transform: none;
+    display: flex;
+    width: max-content;
+    max-width: none;
+    align-items: center;
     justify-content: center;
+    margin-top: .10em;
+    line-height: 1.08;
+    opacity: 1;
 
-    margin-top: .14em;
+    :deep(.subtitle) {
+      font-size: .60em;
+      font-weight: 700;
+      letter-spacing: .006em;
+    }
+
+    &.interest-point {
+      // L'encart marron doit commencer APRES les lettres du nom
+      // (les glyphes dépassent légèrement leur boîte dans Typography).
+      margin-top: .40em;
+
+      :deep(.subtitle) {
+        font-size: 1em;
+      }
+
+      :deep(.subtitle .name) {
+        // Taille intermédiaire : lisible, mais plus petite que le nom de station.
+        font-size: .72em;
+        line-height: 1.06;
+      }
+    }
   }
 
   .tram-wheelchair {
     top: -.06em;
+  }
+}
+
+/* Sur une voie épaisse, .40em du centre du point ne suffit pas : le bas
+ * du cartouche arrive presque au bord du rail. Avec un sous-titre, on
+ * laisse un dégagement réel entre son bord inférieur et la voie. Le
+ * transform -100% prend en compte la hauteur entière du bloc, donc le
+ * retour à la ligne remonte le titre plutôt que de descendre le sous-titre.
+ * Les arrêts sans sous-titre restent STRICTEMENT à leur place. */
+.regular-label.tram-horizontal.tram-has-subtitle {
+  .tram-title-holder {
+    transform: translateY(calc(-100% - .36em));
+  }
+}
+
+/* En sens inverse, les noms restent sous la voie. */
+.regular-label.tram-horizontal.reverse {
+  .tram-title-holder {
+    transform: translateY(.40em);
+  }
+  &.tram-has-subtitle .tram-title-holder {
+    transform: translateY(.36em);
+  }
+}
+
+/* Les terminus Tram horizontaux ont besoin d'un sous-titre collé au nom
+ * (par ex. "Pont du Garigliano") tout en gardant un léger dégagement
+ * avec la voie. */
+.regular-label.tram-horizontal.tram-has-subtitle.is-terminus {
+  .tram-title-holder {
+    gap: .05em;
+    transform: translateY(calc(-100% - .52em));
+  }
+
+  .tram-subtitle {
+    margin-top: .04em;
+  }
+}
+
+.regular-label.tram-horizontal.reverse.tram-has-subtitle.is-terminus {
+  .tram-title-holder {
+    transform: translateY(.52em);
   }
 }
 
@@ -426,13 +507,11 @@ watch(
  */
 
 .regular-label.tram-horizontal.tram-multiline {
-  .tram-label-wrapper {
-    transform:
-      translateY(-2.50em);
-  }
+  /* La hauteur du titre multiligne est incluse dans le transform -100 %.
+   * On ne rajoute donc plus de translation verticale spécifique ici. */
 
   .tram-title-holder {
-    gap: .12em;
+    gap: .10em;
   }
 
   /*
@@ -443,9 +522,9 @@ watch(
    * interne de Typography / TitleLabel.
    */
   .tram-title-line {
-    min-height: 1.18em;
+    min-height: 1.12em;
 
-    line-height: 1.18em;
+    line-height: 1.12em;
 
     align-items: center;
   }
@@ -462,97 +541,124 @@ watch(
    * supplémentaire.
    */
   .tram-title-line + .tram-title-line {
-    margin-top: .08em;
+    margin-top: .04em;
+  }
+
+  .tram-subtitle {
+    margin-top: .06em;
   }
 }
 
 /*
  * =========================================================
- * TRAMWAY INCLINÉ
+ * TRAMWAY INCLINÉ — ARRÊTS ORDINAIRES
  * =========================================================
+ *
+ * Les noms et leurs sous-titres forment un seul bloc tourné autour
+ * de la base du point (TiltedText). Avec l'ancien translateY(+.20em),
+ * leur bas touchait / traversait la voie alors que les terminus
+ * étaient correctement dégagés par leur propre ancrage.
+ *
+ * On corrige seulement les libellés ordinaires : ni les terminus,
+ * ni le mode horizontal, ni la géométrie de la ligne ne changent.
  */
-
 .regular-label.tram-angled {
   .tram-label-wrapper {
     width: 0;
 
-    transform:
-      translateY(-.22em);
+    // Garde un dégagement visible avec le cercle et le rail.
+    // Le déplacement s'applique au bloc COMPLET, et non au seul titre.
+    transform: translateY(-1.10em);
   }
 
   .tram-title-holder {
     align-items: flex-start;
-
-    gap: .14em;
+    gap: .08em;
   }
 
   .tram-title-line {
     justify-content: flex-start;
-
-    /*
-     * Une petite hauteur réelle aide aussi
-     * les noms inclinés multilignes.
-     */
-    min-height: 1.05em;
+    min-height: 1.14em;
+    line-height: 1.14;
   }
 
   .tram-subtitle {
+    // Le sous-titre reste directement SOUS son nom, sans glisser
+    // jusqu'au rail lors de la rotation du bloc.
     justify-content: flex-start;
+    align-items: flex-start;
+    margin-top: .10em;
+    line-height: 1.06;
+    opacity: .86;
 
-    margin-top: .13em;
-
-    opacity: .72;
-
+    // SubtitleLabel fixe lui-même .5em. Le surcharger directement
+    // évite un texte deux fois réduit et donc illisible à l'export.
     :deep(.subtitle) {
-      font-size: .43em;
+      font-size: .68em;
       font-weight: 600;
-      letter-spacing: .012em;
+      letter-spacing: .005em;
+      line-height: 1.06;
+    }
+
+    // Le libellé des points d'intérêt imbrique une autre réduction
+    // de police (.name à .5em) : on la neutralise pour ce seul rendu.
+    &.interest-point {
+      :deep(.subtitle) {
+        font-size: 1em;
+      }
+      :deep(.subtitle .name) {
+        font-size: .68em;
+        line-height: 1.06;
+      }
     }
   }
 
-  /*
-   * Le PMR incliné reste comme validé.
-   */
   .tram-wheelchair {
     top: -.06em;
   }
 }
 
-/*
- * =========================================================
- * TRAMWAY INCLINÉ — DÉGAGEMENT DU SOUS-TITRE
- * =========================================================
- *
- * TiltedText ancre le bloc par son bord inférieur. Quand le
- * sous-titre fait partie du même bloc, il devient donc l'élément
- * le plus proche du point d'arrêt. Sur un nom long comme
- * « Crécy-la-Chapelle », le sous-titre pouvait pratiquement toucher
- * le cercle de station.
- *
- * On réserve ici un espace transparent ENTRE le sous-titre et
- * l'ancre du point. Le cartouche entier est ainsi repoussé sans
- * modifier l'angle, la largeur du nom ni la géométrie de la ligne.
- */
-.regular-label.tram-angled.tram-has-subtitle {
-  /*
-   * Le wrapper est la vraie ancre de TiltedText. Le déplacer produit
-   * donc un écart VISUEL réel avec le point, contrairement au simple
-   * padding interne qui pouvait rester presque invisible après rotation.
-   */
+/* Tram incliné : le titre et le sous-titre sont dans le même bloc
+ * tourné autour de l'ancre du point. Le bas du sous-titre se retrouve
+ * autrement SUR le rail. Le déplacement ci-dessous dégage son bas
+ * (y compris si preventSubtitleOverlapping est désactivé) sans
+ * toucher aux libellés dépourvus de sous-titre ni aux terminus. */
+.regular-label.tram-angled:not(.reverse):not(.is-terminus).tram-has-subtitle {
   .tram-label-wrapper {
-    transform:
-      translateY(-.38em);
+    transform: translateY(-2.05em);
   }
 
   .tram-subtitle {
-    margin-top: .16em;
+    margin-top: .18em;
+  }
+}
+
+/* Le cartouche de point d'intérêt a un fond et un padding : il doit
+ * conserver un espace blanc plus grand au-dessus de la voie. */
+.regular-label.tram-angled:not(.reverse):not(.is-terminus).tram-interest-subtitle {
+  .tram-label-wrapper {
+    transform: translateY(-2.50em);
   }
 
-  &.reverse {
-    .tram-label-wrapper {
-      transform:
-        translateY(.30em);
-    }
+  // Le fond marron possède un padding propre : espacer le cartouche
+  // des glyphes du nom évite tout contact après la rotation de -30°.
+  .tram-subtitle.interest-point {
+    margin-top: .32em;
+    opacity: 1;
+  }
+}
+
+/* Les noms inversés se lisent SOUS le rail : dégagement symétrique.
+ * La règle est ici explicite pour éviter qu'un nom inversé soit
+ * repoussé vers l'intérieur de la voie. */
+.regular-label.tram-angled.reverse {
+  .tram-label-wrapper {
+    transform: translateY(1.10em);
+  }
+}
+.regular-label.tram-angled.reverse.tram-has-subtitle {
+  .tram-label-wrapper {
+    transform: translateY(1.20em);
   }
 }
 

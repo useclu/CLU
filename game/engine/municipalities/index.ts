@@ -180,27 +180,66 @@ function candidateLinesForMunicipality(
     .filter((line): line is GameLine => Boolean(line))
 }
 
+/**
+ * Ce que le jeu sait du réseau au moment de demander : lignes en chantier
+ * (elles desservent déjà la commune, même si elles n'ouvrent que demain) et
+ * charge réelle des lignes la veille.
+ */
+export interface MunicipalityRequestContext {
+  /** Lignes en chantier ou en projet qui ont déjà un arrêt dans la commune. */
+  pendingLineCounts?: Map<string, number>
+  /** Charge de chaque ligne la veille (1 = pleine). */
+  lineLoads?: Map<string, number>
+}
+
+/** Une deuxième ligne n'est demandée que s'il reste au moins ce nombre d'habitants par ligne. */
+export const GAME_MUNICIPALITY_RESIDENTS_PER_EXTRA_LINE = 15_000
+/** Un renfort n'est demandé que si la ligne est vraiment chargée dans la commune. */
+export const GAME_MUNICIPALITY_BOOST_LOAD = 0.75
+
+function municipalityLineTotal(municipality: GameMunicipalityCoverage, context?: MunicipalityRequestContext) {
+  return municipality.lineCount + (context?.pendingLineCounts?.get(municipality.code) ?? 0)
+}
+
+/** La commune a-t-elle de quoi justifier une ligne de plus ? */
+function municipalityNeedsExtraLine(municipality: GameMunicipalityCoverage, context?: MunicipalityRequestContext) {
+  if (!context) return true
+  return municipality.population / (municipalityLineTotal(municipality, context) + 1) >= GAME_MUNICIPALITY_RESIDENTS_PER_EXTRA_LINE
+}
+
+/** Lignes de la commune qu'un renfort soulagerait vraiment. */
+function crowdedLinesForMunicipality(
+  municipalityCode: string,
+  territory: GameNetworkTerritorySummary,
+  network: GameNetworkState,
+  context?: MunicipalityRequestContext,
+) {
+  return candidateLinesForMunicipality(municipalityCode, territory, network)
+    .filter(line => serviceLevelRank(line.serviceLevel) < serviceLevelRank('INTENSIVE'))
+    .filter(line => !context?.lineLoads || (context.lineLoads.get(line.id) ?? 0) >= GAME_MUNICIPALITY_BOOST_LOAD)
+}
+
 function chooseRequestKind(
   municipality: GameMunicipalityCoverage,
   territory: GameNetworkTerritorySummary,
   network: GameNetworkState,
   day: number,
   avoidedKinds = new Set<GameMunicipalityRequestKind>(),
+  context?: MunicipalityRequestContext,
 ): GameMunicipalityRequestKind | null {
   // V50 : une demande « mettre une gare » n'a de sens que si la commune
   // n'est pas encore desservie. Une commune possédant déjà une station
   // demande ensuite une nouvelle desserte/ligne ou davantage de service.
   if (municipality.stationCount <= 0) {
+    if (context?.pendingLineCounts?.get(municipality.code)) return null
     return avoidedKinds.has('ADD_STATION') ? null : 'ADD_STATION'
   }
 
-  const lines = candidateLinesForMunicipality(municipality.code, territory, network)
-  const hasUpgradeableService = lines.some(
-    line => serviceLevelRank(line.serviceLevel) < serviceLevelRank('INTENSIVE'),
-  )
+  // Chaque demande a une vraie raison : une ligne pleine à soulager, ou assez
+  // d'habitants pour une ligne de plus. Sinon, la commune ne demande rien.
   const candidates: GameMunicipalityRequestKind[] = []
-  if (hasUpgradeableService && !avoidedKinds.has('BOOST_SERVICE')) candidates.push('BOOST_SERVICE')
-  if (!avoidedKinds.has('ADD_LINE')) candidates.push('ADD_LINE')
+  if (crowdedLinesForMunicipality(municipality.code, territory, network, context).length && !avoidedKinds.has('BOOST_SERVICE')) candidates.push('BOOST_SERVICE')
+  if (municipalityNeedsExtraLine(municipality, context) && !avoidedKinds.has('ADD_LINE')) candidates.push('ADD_LINE')
   if (candidates.length === 0) return null
 
   const selector = hashString(
@@ -213,10 +252,14 @@ function chooseTargetLine(
   municipalityCode: string,
   territory: GameNetworkTerritorySummary,
   network: GameNetworkState,
+  context?: MunicipalityRequestContext,
 ) {
-  return candidateLinesForMunicipality(municipalityCode, territory, network)
+  const loads = context?.lineLoads
+  return crowdedLinesForMunicipality(municipalityCode, territory, network, context)
     .slice()
-    .sort((first, second) => serviceLevelRank(first.serviceLevel) - serviceLevelRank(second.serviceLevel) || first.vehicleCount - second.vehicleCount)[0]
+    .sort((first, second) => (loads ? (loads.get(second.id) ?? 0) - (loads.get(first.id) ?? 0) : 0)
+      || serviceLevelRank(first.serviceLevel) - serviceLevelRank(second.serviceLevel)
+      || first.vehicleCount - second.vehicleCount)[0]
 }
 
 function chooseReferenceMode(
@@ -237,15 +280,17 @@ function createRequest(
   network: GameNetworkState,
   day: number,
   avoidedKinds = new Set<GameMunicipalityRequestKind>(),
+  context?: MunicipalityRequestContext,
 ): GameMunicipalityRequest | null {
-  const kind = chooseRequestKind(municipality, territory, network, day, avoidedKinds)
+  const kind = chooseRequestKind(municipality, territory, network, day, avoidedKinds, context)
   if (!kind) return null
-  const targetLine = kind === 'BOOST_SERVICE' ? chooseTargetLine(municipality.code, territory, network) : undefined
+  const targetLine = kind === 'BOOST_SERVICE' ? chooseTargetLine(municipality.code, territory, network, context) : undefined
   // Si aucun service existant n'est renforçable, on demande une nouvelle ligne,
   // jamais une « nouvelle gare » dans une commune déjà desservie.
   const safeKind: GameMunicipalityRequestKind = kind === 'BOOST_SERVICE' && !targetLine
     ? (municipality.stationCount > 0 ? 'ADD_LINE' : 'ADD_STATION')
     : kind
+  if (safeKind === 'ADD_LINE' && !municipalityNeedsExtraLine(municipality, context)) return null
   const referenceMode = chooseReferenceMode(safeKind, municipality, territory, network)
   const initialCoverages = lineCoveragesForMunicipality(territory, municipality.code)
   const initialLineIds = initialCoverages.map(line => line.lineId)
@@ -263,7 +308,9 @@ function createRequest(
     completionDeadlineDay: null, resolvedDay: null,
     initialStationCount: municipality.stationCount, initialLineCount: municipality.lineCount,
     targetStationCount: safeKind === 'ADD_STATION' ? municipality.stationCount + 1 : null,
-    targetLineCount: safeKind === 'ADD_LINE' ? municipality.lineCount + 1 : null,
+    // Une ligne en chantier compte déjà : la demande porte sur une ligne de plus.
+    targetLineCount: safeKind === 'ADD_LINE' ? municipalityLineTotal(municipality, context) + 1 : null,
+    reasonLoadRate: targetLine && context?.lineLoads ? Math.round((context.lineLoads.get(targetLine.id) ?? 0) * 100) / 100 : undefined,
     targetLineId: targetLine?.id, targetLineName: targetLine?.name,
     initialServiceLevel: targetLine?.serviceLevel,
     targetServiceLevel: targetLine ? nextServiceLevel(targetLine.serviceLevel) : undefined,
@@ -330,11 +377,33 @@ function repairIncoherentPendingRequests(
   territory: GameNetworkTerritorySummary,
   network: GameNetworkState,
   day: number,
+  context?: MunicipalityRequestContext,
 ) {
   let changed = false
   for (let index = 0; index < state.requests.length; index += 1) {
     const request = state.requests[index]!
-    if (request.status !== 'PENDING' || request.kind !== 'ADD_STATION') continue
+    if (request.status !== 'PENDING') continue
+    // Une demande devenue sans objet (ligne déjà en chantier, ligne disparue
+    // ou déjà au maximum) se ferme sans reproche : le joueur n'a rien raté.
+    if (request.kind === 'ADD_LINE' && context && request.targetLineCount !== null) {
+      const municipality = territory.municipalities.find(item => item.code === request.municipalityCode)
+      if (municipality && municipalityLineTotal(municipality, context) >= request.targetLineCount) {
+        request.status = 'EXPIRED'
+        request.resolvedDay = day
+        changed = true
+      }
+      continue
+    }
+    if (request.kind === 'BOOST_SERVICE') {
+      const line = network.lines.find(item => item.id === request.targetLineId)
+      if (!line || serviceLevelRank(line.serviceLevel) >= serviceLevelRank('INTENSIVE')) {
+        request.status = 'EXPIRED'
+        request.resolvedDay = day
+        changed = true
+      }
+      continue
+    }
+    if (request.kind !== 'ADD_STATION') continue
     const municipality = territory.municipalities.find(item => item.code === request.municipalityCode)
     if (!municipality || municipality.stationCount <= 0) continue
 
@@ -346,6 +415,7 @@ function repairIncoherentPendingRequests(
       network,
       day,
       new Set<GameMunicipalityRequestKind>(['ADD_STATION']),
+      context,
     )
     if (replacement) state.requests[index] = replacement
     else {
@@ -363,11 +433,12 @@ export function syncMunicipalityRequests(
   territory: GameNetworkTerritorySummary,
   network: GameNetworkState,
   day: number,
+  context?: MunicipalityRequestContext,
 ) {
   let changed = false
   for (const municipality of territory.municipalities) ensureRelation(state, municipality)
 
-  if (repairIncoherentPendingRequests(state, territory, network, day)) changed = true
+  if (repairIncoherentPendingRequests(state, territory, network, day, context)) changed = true
 
   for (const request of state.requests) {
     if (request.status !== 'PENDING' || day <= request.decisionDeadlineDay) continue
@@ -408,6 +479,7 @@ export function syncMunicipalityRequests(
       network,
       day,
       recentlyRefusedKinds(state, municipality.code, day),
+      context,
     )
     if (!request) continue
     state.requests.push(request)

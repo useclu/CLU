@@ -17,17 +17,17 @@ const BACKUPS_STORE = 'save-backups'
 const MAX_BACKUPS_PER_SAVE = 3
 
 export const MAX_REGULAR_GAME_SAVES = 10
-export const MAX_CHALLENGE_GAME_SAVES = 10
-export const CHALLENGE_SAVE_RETENTION_DAYS = 30
+/** Contrats de carrière : en cours et terminés, rangés à part. */
+export const MAX_CAREER_GAME_SAVES = 10
 
-export type GameSaveBucket = 'REGULAR' | 'CHALLENGE'
+export type GameSaveBucket = 'REGULAR' | 'CAREER'
 
 export function gameSaveBucket(save: Pick<GameSave, 'mode'>): GameSaveBucket {
-  return save.mode === 'CHALLENGE_DAILY' || save.mode === 'CHALLENGE_FRIEND' ? 'CHALLENGE' : 'REGULAR'
+  return save.mode === 'CAREER' ? 'CAREER' : 'REGULAR'
 }
 
 export function gameSaveLimit(bucket: GameSaveBucket) {
-  return bucket === 'REGULAR' ? MAX_REGULAR_GAME_SAVES : MAX_CHALLENGE_GAME_SAVES
+  return bucket === 'REGULAR' ? MAX_REGULAR_GAME_SAVES : MAX_CAREER_GAME_SAVES
 }
 
 export class GameSaveLimitError extends Error {
@@ -38,7 +38,7 @@ export class GameSaveLimitError extends Error {
     const limit = gameSaveLimit(bucket)
     super(bucket === 'REGULAR'
       ? `La limite de ${limit} parties sauvegardées est atteinte. Supprimez une partie avant d’en créer, importer ou dupliquer une autre.`
-      : `La limite de ${limit} sauvegardes Défi est atteinte. Supprimez un Défi avant d’en créer ou importer un autre.`)
+      : `La limite de ${limit} contrats sauvegardés est atteinte. Supprimez un ancien contrat dans Sauvegardes, dossier Carrière, avant d’en signer un autre.`)
     this.name = 'GameSaveLimitError'
     this.bucket = bucket
     this.limit = limit
@@ -170,22 +170,22 @@ async function readAllGameSaves(database: IDBDatabase): Promise<GameSave[]> {
   })
 }
 
-export async function getGameSaveCounts(): Promise<{ regular: number; challenge: number }> {
+export async function getGameSaveCounts(): Promise<{ regular: number; career: number }> {
   const database = await openDatabase()
   const saves = await readAllGameSaves(database)
   let regular = 0
-  let challenge = 0
+  let career = 0
   for (const save of saves) {
     if (gameSaveBucket(save) === 'REGULAR') regular += 1
-    else challenge += 1
+    else career += 1
   }
-  return { regular, challenge }
+  return { regular, career }
 }
 
 export async function assertCanCreateGameSave(mode: GameSave['mode']): Promise<void> {
-  const bucket: GameSaveBucket = mode === 'CHALLENGE_DAILY' || mode === 'CHALLENGE_FRIEND' ? 'CHALLENGE' : 'REGULAR'
+  const bucket = gameSaveBucket({ mode })
   const counts = await getGameSaveCounts()
-  const count = bucket === 'REGULAR' ? counts.regular : counts.challenge
+  const count = bucket === 'REGULAR' ? counts.regular : counts.career
   if (count >= gameSaveLimit(bucket)) throw new GameSaveLimitError(bucket)
 }
 
@@ -349,23 +349,15 @@ export async function restoreGameSaveBackup(backup: GameSaveBackup): Promise<voi
 }
 
 /**
- * V44 — Les sauvegardes Défi vivent dans leur propre quota (10) et sont
- * automatiquement nettoyées après 30 jours. Une date d'expiration explicite
- * reste prioritaire ; sinon on utilise la fin du défi, puis sa création.
- * Les parties libres ne sont jamais concernées.
+ * Le mode Défi n'existe plus : ses anciennes sauvegardes sont supprimées au
+ * premier lancement de cette version, avec leurs copies de secours.
  */
-export async function pruneExpiredChallengeSaves(now = new Date()): Promise<number> {
+export async function deleteLegacyChallengeSaves(): Promise<number> {
   const saves = await listGameSaves()
-  const retentionMs = CHALLENGE_SAVE_RETENTION_DAYS * 86_400_000
-  const expired = saves.filter(save => {
-    if (gameSaveBucket(save) !== 'CHALLENGE') return false
-    const challenge = save.data?.challenge
-    const explicit = challenge?.expiresAt ? new Date(challenge.expiresAt).getTime() : Number.NaN
-    if (Number.isFinite(explicit)) return explicit <= now.getTime()
-    const anchorRaw = challenge?.finishedAt || save.createdAt || save.updatedAt
-    const anchor = new Date(anchorRaw).getTime()
-    return Number.isFinite(anchor) && anchor + retentionMs <= now.getTime()
+  const legacy = saves.filter(save => {
+    const mode = String((save as { mode?: unknown }).mode)
+    return mode === 'CHALLENGE_DAILY' || mode === 'CHALLENGE_FRIEND' || Boolean((save.data as { challenge?: unknown } | undefined)?.challenge)
   })
-  for (const save of expired) await deleteGameSave(save.id)
-  return expired.length
+  for (const save of legacy) await deleteGameSave(save.id)
+  return legacy.length
 }

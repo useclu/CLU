@@ -29,7 +29,7 @@ const formatStyle = computed<FormatStyle>(() =>
 )
 
 const isTramMode = computed(() =>
-  line.value.mode === 'TRAM',
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(line.value.mode)),
 )
 
 /*

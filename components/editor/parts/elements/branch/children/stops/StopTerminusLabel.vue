@@ -94,7 +94,7 @@ const hasSubtitle = computed(() =>
  */
 
 const isTramMode = computed(() =>
-  project.line.mode === 'TRAM',
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode)),
 )
 
 const tramStyle = computed<TramStyle>(() =>
@@ -349,6 +349,7 @@ onUnmounted(() => {
         <StopSubtitle
           v-if="subtitle"
           class="tram-terminus-subtitle"
+          :class="{ 'interest-point': interestPoint }"
           :interest-point="interestPoint"
           :value="subtitle"
         />
@@ -467,8 +468,9 @@ onUnmounted(() => {
 .terminus-line-direction {
   position: absolute;
 
-  top: .55em;
-  left: 1.25em;
+  /* The arrow has its own row beneath the title; no overlap with the rail. */
+  top: 3.45em;
+  left: 1.9em;
 
   display: flex;
   flex-direction: row;
@@ -503,6 +505,32 @@ onUnmounted(() => {
 
     flex-direction: row-reverse;
   }
+}
+
+/* Different geometries must not share the same absolute arrow position. */
+.terminus-label.tram-angled .terminus-line-direction {
+  top: 4.25em;
+  left: 3.3em;
+  max-width: 20em;
+  font-size: .58em;
+  transform: rotate(-45deg);
+  transform-origin: left center;
+  padding: .12em .35em;
+  background: rgba(255, 255, 255, .93);
+  border-radius: .18em;
+}
+.terminus-label.tram-horizontal .terminus-line-direction {
+  top: 2.6em;
+  left: 1.2em;
+  max-width: 19em;
+  font-size: .62em;
+  padding: .12em .35em;
+  background: rgba(255, 255, 255, .93);
+}
+.terminus-label.tram-angled .terminus-line-direction.branch-start,
+.terminus-label.tram-horizontal .terminus-line-direction.branch-start {
+  right: auto;
+  left: -2.5em;
 }
 
 .terminus-line-direction-arrow {
@@ -560,21 +588,53 @@ onUnmounted(() => {
   min-width: max-content;
 
   .tram-terminus-content {
+    position: relative;
     width: max-content;
     min-width: max-content;
 
+    // Le cartouche interne n'est plus déplacé séparément du sous-titre.
+    // Le bloc complet suit le même ancrage (voir les positions ci-dessous).
     transform:
-      translateY(-1.15em);
+      translateY(-1.87em);
   }
 
+  // Le sous-titre du TERMINUS est maintenant réellement rendu dans
+  // ce composant, au pied du cartouche noir. Il suit le nom plutôt que
+  // l'ancien ancrage au cercle dans Stop.vue, sans déplacer la voie.
   .tram-terminus-subtitle {
+    position: absolute;
+    top: calc(100% + .07em);
+    left: 50%;
+
     display: block;
-
     width: max-content;
+    max-width: none;
 
-    align-self: center;
+    margin: 0;
+    transform: translateX(-50%);
 
-    line-height: 1;
+    white-space: nowrap;
+    line-height: 1.08;
+    opacity: 1;
+  }
+
+  // StopSubtitle transmet la classe à la racine .subtitle.
+  // Un sélecteur profond est nécessaire pour surpasser sa police interne.
+  :deep(.tram-terminus-subtitle.subtitle) {
+    font-size: .62em;
+    font-weight: 700;
+    letter-spacing: .006em;
+  }
+
+  // Même correction pour un sous-titre de terminus de type point d'intérêt.
+  // InterestPointLabel impose .5em à son enfant .name : sans cette règle,
+  // son texte est de nouveau réduit de moitié.
+  :deep(.tram-terminus-subtitle.interest-point.subtitle) {
+    font-size: 1em;
+  }
+
+  :deep(.tram-terminus-subtitle.interest-point.subtitle .name) {
+    font-size: .58em;
   }
 
   /*
@@ -586,6 +646,13 @@ onUnmounted(() => {
     top: -.38em;
 
     flex-shrink: 0;
+  }
+}
+
+.terminus-label.tram-horizontal.tram-has-subtitle {
+  .tram-terminus-content {
+    transform:
+      translateY(-2.34em);
   }
 }
 
@@ -601,7 +668,14 @@ onUnmounted(() => {
      * Ton réglage multiligne horizontal actuel.
      */
     transform:
-      translateY(-2.50em);
+      translateY(-3.22em);
+  }
+
+  &.tram-has-subtitle {
+    .tram-terminus-content {
+      transform:
+        translateY(-3.70em);
+    }
   }
 
   .tram-terminus-wheelchair {

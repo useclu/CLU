@@ -48,7 +48,22 @@ export interface GameMissionDepartures {
   sunday: number[]
 }
 
+/** Lot 3 — modèle de desserte d'une mission simple. CUSTOM : arrêts choisis à la main. */
+export type GameMissionPattern = 'OMNIBUS' | 'SEMI_DIRECT' | 'DIRECT' | 'CUSTOM'
+
 export interface GameLineMission {
+  /**
+   * Lot 3 — mission « simple » : l'aller et le retour partagent le même groupe,
+   * le même modèle de desserte et la même fréquence. Les anciennes missions n'en ont pas.
+   */
+  groupId?: string
+  pattern?: GameMissionPattern
+  /** Fréquence de base en minutes. Absente : départs saisis à la main (mode expert). */
+  headwayMinutes?: number
+  /** Deux fois plus de trains en pointe du matin et du soir, en semaine. */
+  peakBoost?: boolean
+  /** Décalage des départs (minutes) pour intercaler les missions sur le tronc commun. */
+  offsetMinutes?: number
   id: string
   /** Code court affiché sur les prochains passages : KALI, PAUL, M01... */
   code: string
@@ -146,12 +161,17 @@ export type GameInfrastructureUpgradeKey =
   | 'speed'
   | 'reliability'
 
+/** Lot 3 — nombre de voies d'un tronçon ferroviaire : voie unique, double, quadruple. */
+export type GameTrackCount = 1 | 2 | 4
+
 export interface GameInfrastructureSegmentState {
   fromStationId: string
   toStationId: string
   capacityLevel: number
   speedLevel: number
   reliabilityLevel: number
+  /** Lot 3 — voies du tronçon (RER, trains). Absent : double voie. */
+  tracks?: GameTrackCount
 }
 
 export type GameInfrastructureType =
@@ -190,6 +210,8 @@ export interface GameStation {
   urbanContext?: GameStationUrbanContext
   /** Identifiant partagé quand plusieurs lignes utilisent physiquement la même station. */
   sharedStationId?: string
+  /** Lot 3 — nombre de quais (RER, trains). Absent : 2. */
+  platforms?: number
 }
 
 export interface GameLineBranch {

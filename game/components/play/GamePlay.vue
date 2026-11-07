@@ -10,17 +10,20 @@ import FinancePanel from './panels/FinancePanel.vue'
 import EventsInfoPanel from './panels/EventsInfoPanel.vue'
 import ObjectivesPanel from './panels/ObjectivesPanel.vue'
 import LineCreationPanel from './panels/LineCreationPanel.vue'
+import ToolsPanel from './panels/ToolsPanel.vue'
+import CuIcon, { type CuIconName } from '../ui/CuIcon.vue'
 import StationInspector from './StationInspector.vue'
 import VehicleInspector from './VehicleInspector.vue'
 import GameSettingsPanel from '../settings/GameSettingsPanel.vue'
 import BilanPanel from './BilanPanel.vue'
 import GameLoadingScreen from './GameLoadingScreen.vue'
-import ChallengeResultDialog from '../challenges/ChallengeResultDialog.vue'
+import CareerBriefDialog from '../career/CareerBriefDialog.vue'
+import CareerResultDialog from '../career/CareerResultDialog.vue'
+import CareerStars from '../career/CareerStars.vue'
 import HelpCenter from '../help/HelpCenter.vue'
 import TutorialCoach from '../help/TutorialCoach.vue'
-import WorldPulse from './WorldPulse.vue'
-import ManagementHub from './ManagementHub.vue'
-import DiversPanel from './DiversPanel.vue'
+import AlertRail from './AlertRail.vue'
+import InsightLensPanel from './InsightLensPanel.vue'
 import WorldExportPanel from './WorldExportPanel.vue'
 import EditorExportPanel from './EditorExportPanel.vue'
 import QuickNavigation from './QuickNavigation.vue'
@@ -43,6 +46,7 @@ import {
   captureGameMapThumbnail,
   clearGameMapOverlay,
   focusGameMapBounds,
+  spotlightGameMapArea,
   focusGameMapLine,
   focusGameMapPoint,
   installGameMapBridge,
@@ -66,7 +70,7 @@ import { useGameAssistant } from '../../composables/useGameAssistant'
 import { useGameAudio } from '../../composables/useGameAudio'
 import { useGameRollingStock } from '../../composables/useGameRollingStock'
 import { useGameMaintenance } from '../../composables/useGameMaintenance'
-import { useGameChallenge } from '../../composables/useGameChallenge'
+import { useGameCareer } from '../../composables/useGameCareer'
 import { useGameFares } from '../../composables/useGameFares'
 import { useGameHelp } from '../../composables/useGameHelp'
 import { useGameDialog } from '../../composables/useGameDialog'
@@ -78,11 +82,15 @@ import { getGameTerritoryCatalogEntry } from '../../config/territories'
 import { isoDateForGameDay } from '../../config/calendar'
 import { buildGameWorldPulse } from '../../engine/worldPulse'
 import { buildStationNameSuggestions } from '../../utils/stationNaming'
+import { hasWorldVectorTileTemplate, lookupWorldPlaceContext, type WorldPlaceContext } from '../../utils/worldGazetteer'
+import { useGameSocialFeed } from '../../composables/useGameSocialFeed'
+import type { SocialPost } from '../../engine/social'
 import type { GameWorldPlaceAnchor } from '../../types/worldTerritory'
 import { estimateLocalEventServiceCost } from '../../engine/municipalities'
 import { buildCluEditorProject, buildWorldExportModel, renderWorldExportPng, serializeCluEditorProject } from '../../engine/sharing'
 import type { GameWorldExportOptions } from '../../engine/sharing'
 import type { GameWorldPulseItem } from '../../types/worldPulse'
+import type { GameAlert } from '../../composables/useGameAlerts'
 import type { GameMapInsightMode, GameMapMunicipalityInsight } from '../../types/mapInsights'
 import type { GameLocalEvent, GameLocalEventServiceKind, GameUrbanProject } from '../../types/municipalities'
 import type { CluOnlineBudgetMode, CluOnlineVisibility } from '../../types/online'
@@ -130,7 +138,7 @@ const assistant = useGameAssistant()
 const audio = useGameAudio()
 const rollingStock = useGameRollingStock()
 const maintenance = useGameMaintenance()
-const challenge = useGameChallenge()
+const career = useGameCareer()
 const fares = useGameFares()
 const help = useGameHelp()
 const gameDialogs = useGameDialog()
@@ -138,6 +146,18 @@ const online = useCluOnline()
 
 const selectedTool = ref<GameTool>((game.state.value.save?.data.uiState?.selectedPanel as GameTool) ?? 'NETWORK')
 const menuOpen = ref(false)
+const cinematicActive = ref(false)
+
+function enterCinematic() {
+  if (!gameplayReady.value) return
+  menuOpen.value = false
+  cinematicActive.value = true
+}
+
+function exitCinematic() {
+  cinematicActive.value = false
+}
+
 const panelOpen = ref(game.state.value.save?.data.uiState?.panelOpen === true)
 const isSaving = ref(false)
 const creationOpen = ref(false)
@@ -154,10 +174,42 @@ const bilanOpen = ref(false)
 const managementOpen = ref(false)
 const financeDebtFocusToken = ref(0)
 const diversOpen = ref(false)
-const actionsOpen = ref(false)
+const lensPanelOpen = ref(false)
 const assistantOpen = ref(false)
 const lineVisibilityOpen = ref(false)
 const lineSocialOpen = ref(false)
+/* V2 — Le Fil : pastille de nouveautés et bandeau des publications marquantes. */
+const socialFeed = useGameSocialFeed()
+
+function socialPostAsPulse(post: SocialPost): GameWorldPulseItem {
+  return {
+    id: `social:${post.id}`,
+    tone: post.tone === 'POSITIVE' ? 'SUCCESS' : post.tone === 'INFO' ? 'INFO' : 'ALERT',
+    priority: 50,
+    title: post.author.name,
+    summary: post.text,
+    lineId: post.lineId,
+    stationId: post.stationId,
+    municipalityCode: post.municipalityCode,
+    panel: post.hint?.panel,
+    intent: post.hint?.intent,
+  }
+}
+
+function focusSocialPost(post: SocialPost) {
+  lineSocialOpen.value = false
+  focusWorldPulse(socialPostAsPulse(post))
+}
+
+function manageSocialPost(post: SocialPost) {
+  lineSocialOpen.value = false
+  manageWorldPulse(socialPostAsPulse(post))
+}
+
+function openSocialHighlight() {
+  socialFeed.dismissHighlight()
+  if (!lineSocialOpen.value) toggleLineSocialPanel()
+}
 const dimmedLineIds = ref<string[]>([])
 const routePlannerOpen = ref(false)
 const routeJourneyFocused = ref(false)
@@ -177,12 +229,16 @@ const mapOverlayOpen = ref(false)
 const stationNameDraft = ref('')
 const stationNameSuggestions = ref<string[]>([])
 const stationNameSuggestionPage = ref(0)
+/* V2 : vrais lieux autour de la station en cours de nommage (gares, quartiers…). */
+const stationGazetteer = ref<{ stationId: string; context: WorldPlaceContext | null } | null>(null)
 const stationPmrDraft = ref(false)
 const knownLineStatuses = ref<Record<string, string>>(Object.fromEntries(network.lines.value.map(line => [line.id, line.status])))
 const knownCompletedMunicipalityRequests = ref(new Set(municipalities.recentResolvedRequests.value.filter(request => request.status === 'COMPLETED').map(request => request.id)))
 const knownCompletedObjectives = ref(new Set(game.state.value.save?.data.objectives.completed.map(item => item.id) ?? []))
 const draftPreviewMetrics = ref<GameDraftPreviewMetrics | null>(null)
-const challengeResultOpen = ref(false)
+/* Lot 3 — carrière : brief du chapitre et bilan noté. */
+const careerBriefOpen = ref(false)
+const careerResultOpen = ref(false)
 const financialPulse = ref<{ amount: number; id: number; reason: string } | null>(null)
 let financialPulseTimer: ReturnType<typeof setTimeout> | null = null
 let saveThumbnailWarmupTimers: Array<ReturnType<typeof setTimeout>> = []
@@ -257,10 +313,13 @@ const selectedToolLockedReason = computed(() => onlineLockedManagementModules.va
 const gameName = computed(() => game.state.value.save?.name ?? 'Métropole')
 const freePlaySettings = computed(() => game.state.value.save?.data.freePlaySettings ?? null)
 const gameModeLabel = computed(() => {
-  const definition = challenge.definition.value
-  const base = !definition
-    ? (freePlaySettings.value?.cheatUnlimitedMoney ? 'Partie libre · Triche' : 'Partie libre')
-    : definition.kind === 'DAILY' ? 'Défi du jour' : 'Ancien défi'
+  if (career.isCareer.value && career.contract.value) {
+    const info = career.dayInfo.value
+    return career.isActive.value && info
+      ? `Carrière · jour ${info.day} sur ${info.total}`
+      : 'Carrière · contrat terminé'
+  }
+  const base = freePlaySettings.value?.cheatUnlimitedMoney ? 'Partie libre · Triche' : 'Partie libre'
   if (!onlineAccepted.value) return base
   return `${base} · ${online.joueursConnectes.value}/${online.partie.value?.placesMax || 5} ${translateGameText('joueurs connectés', currentGameLocale())}`
 })
@@ -288,10 +347,56 @@ const resolvedMapGraphicsQuality = computed<'ECO' | 'BALANCED' | 'HIGH'>(() => {
 })
 const clockStatusLabel = computed(() => {
   if (!clock.playing.value) return 'Jeu en pause'
+  if (clock.nightFastForward.value) return 'Nuit · avance rapide'
   if (clock.speed.value === 0.5) return 'Jeu ralenti'
-  if (clock.speed.value === 2) return 'Jeu accéléré'
+  if (clock.speed.value === 1) return onlineAccepted.value ? 'Jeu en cours' : 'Temps réel ralenti'
+  if (clock.speed.value === 2 || clock.speed.value === 30) return 'Jeu accéléré'
   return 'Jeu en cours'
 })
+
+/** Durée réelle lisible : « 45 s », « 6 min 12 s », « 23 min », « 1 h 12 min ». */
+function formatRealDuration(ms: number) {
+  const seconds = Math.max(0, Math.ceil(ms / 1000))
+  if (seconds < 60) return `${seconds} s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 10) return `${minutes} min ${String(seconds % 60).padStart(2, '0')} s`
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours} h ${String(rest).padStart(2, '0')} min` : `${hours} h`
+}
+
+/** Temps avant le prochain jour, en temps réel à la vitesse choisie. */
+const nextDayEtaLabel = computed(() => {
+  if (simulation.isAdvancing.value) return 'Calcul de la journée…'
+  const left = formatRealDuration(clock.realRemainingMs.value)
+  return clock.playing.value ? `Jour suivant dans ${left}` : `En pause · jour suivant dans ${left}`
+})
+
+/** Carrière : temps restant avant la fin du contrat, en temps de jeu puis en temps réel. */
+const contractEtaLabel = computed(() => {
+  const info = career.isActive.value ? career.dayInfo.value : null
+  if (!info || career.result.value) return ''
+  const advances = Math.max(0, info.left)
+  if (advances <= 0) return ''
+  const realMs = clock.realRemainingMs.value + (advances - 1) * clock.realDayMs.value
+  if (advances === 1) return `Dernier jour : fin du contrat dans ${formatRealDuration(realMs)}`
+  const gameHours = Math.max(1, Math.round(((advances - 1) + (1 - clock.progress.value)) * 24))
+  const days = Math.floor(gameHours / 24)
+  const hours = gameHours % 24
+  const gameLabel = hours ? `${days} j ${hours} h` : `${days} j`
+  // Temps de jeu, puis temps réel à la vitesse choisie (visible à gauche).
+  return `Fin du contrat dans ${gameLabel} · ${formatRealDuration(realMs)} réelles`
+})
+
+/** Infobulle de chaque vitesse : combien de temps de jeu passe par seconde. */
+function clockSpeedTitle(value: number) {
+  if (onlineAccepted.value) return `Vitesse ${value}×`
+  if (value === 1) return '1 minute de jeu par seconde · une journée ≈ 24 min'
+  if (value === 3) return '3 minutes de jeu par seconde · une journée ≈ 8 min'
+  if (value === 10) return '10 minutes de jeu par seconde · une journée ≈ 2 min 30'
+  return '30 minutes de jeu par seconde · une journée ≈ 50 s'
+}
 
 const moraleUi = computed(() => {
   const score = Math.round(simulation.networkMoraleScore.value)
@@ -345,12 +450,59 @@ const worldPulseItems = computed(() => {
     territory.municipalities.value,
     territory.summary.value,
     info.items.value,
-    3,
+    5,
   ).filter(item => {
     const until = dismissedWorldPulseUntilDay.value[worldPulseCooldownKey(item)] ?? 0
     return simulation.day.value > until
   })
 })
+
+/* V2 — « Prévenu » : les opportunités du monde rejoignent la colonne d'alertes.
+   Incidents, événements et informations y sont déjà : on ne garde que le reste. */
+const pulseAlerts = computed<GameAlert[]>(() => worldPulseItems.value
+  .filter(item => !/^(info|operations|event):/.test(item.id))
+  .map(item => ({
+    id: `pulse:${item.id}`,
+    pulseId: item.id,
+    kind: item.localEventId || item.tone === 'EVENT' ? 'EVENT' : 'OPPORTUNITY',
+    tone: item.tone === 'ALERT' ? 'warn' : item.tone === 'SUCCESS' ? 'good' : 'info',
+    title: item.title,
+    text: item.summary,
+    when: item.metric ?? 'Aujourd’hui',
+    lineId: item.lineId,
+    stationId: item.stationId,
+    municipalityCode: item.municipalityCode,
+    panel: pulsePrimaryAction(item) ? item.panel : undefined,
+    action: pulsePrimaryAction(item) ?? undefined,
+    priority: Math.round(item.priority / 2),
+  })))
+
+/**
+ * Action principale d'une opportunité : quelque chose de concret à faire, pas
+ * l'onglet Réseau vide. Un secteur à desservir ouvre la création de ligne ;
+ * un secteur qui se développe se regarde simplement sur la carte.
+ */
+function pulseServesArea(item: GameWorldPulseItem) {
+  return Boolean(item.municipalityCode) && /^(territory:unserved:|urban-planned:|urban-construction:)/.test(item.id)
+}
+function pulsePrimaryAction(item: GameWorldPulseItem): string | null {
+  if (item.intent === 'CREATE_LINE') return 'Créer une ligne'
+  if (item.localEventId) return 'Préparer'
+  if (pulseServesArea(item)) return 'Desservir'
+  if (item.lineId) return 'Ouvrir la ligne'
+  if (item.panel && item.panel !== 'NETWORK') return 'Voir'
+  return null
+}
+
+const alertRailHidden = computed(() => (
+  !gameplayReady.value
+  || majorPanelOpen.value
+  || assistantOpen.value
+  || lineSocialOpen.value
+  || lineVisibilityOpen.value
+  || lensPanelOpen.value
+  || Boolean(network.pendingStationNaming.value)
+))
 
 const assistantMessageCount = computed(() => assistant.state.value?.history.length ?? 0)
 
@@ -477,7 +629,7 @@ function openEventPreparation(eventId: string, preferredLineId?: string) {
     : candidates[0] ?? null
   eventPreparationServiceKind.value = event.serviceKind ?? 'REINFORCEMENT'
   eventPreparationFeedback.value = null
-  actionsOpen.value = false
+  lensPanelOpen.value = false
   assistantOpen.value = false
 }
 
@@ -508,7 +660,7 @@ async function applyEventPreparation(level: 'LIGHT' | 'STRONG', serviceKind = ev
   finally { eventPreparationBusy.value = false }
 }
 
-const quickNavigationCompact = computed(() => managementOpen.value || diversOpen.value || worldExportOpen.value || editorExportOpen.value || panelOpen.value || actionsOpen.value || assistantOpen.value || lineSocialOpen.value)
+const quickNavigationCompact = computed(() => managementOpen.value || diversOpen.value || worldExportOpen.value || editorExportOpen.value || panelOpen.value || lensPanelOpen.value || assistantOpen.value || lineSocialOpen.value)
 
 const majorPanelOpen = computed(() => (
   creationOpen.value
@@ -533,7 +685,6 @@ const majorPanelOpen = computed(() => (
 const contextDockVisible = computed(() => (
   gameplayReady.value
   && !majorPanelOpen.value
-  && !actionsOpen.value
   && !assistantOpen.value
   && !network.pendingStationNaming.value
 ))
@@ -542,24 +693,53 @@ watch(majorPanelOpen, open => {
   if (open) closeContextPanels()
 })
 
+// Début d'une conception : les fiches et menus ouverts se referment.
+watch(() => network.isBuilding.value || network.isEditing.value, locked => {
+  if (!locked) return
+  selectedVehicle.value = null
+  if (selection.selectedStationId.value) selection.clear()
+  menuOpen.value = false
+})
+
 const dayBlockedReason = computed(() => {
   if (onlineClockReadOnly.value) return translateGameText('Le temps est piloté par l’administrateur de la partie en ligne.', currentGameLocale())
-  if (challenge.readOnly.value) return 'Défi terminé : la partie est en lecture seule.'
+  if (career.result.value && career.isCareer.value) return 'Contrat terminé : choisissez la suite dans le rapport de fin.'
   if (simulation.isAdvancing.value) return 'Calcul de la journée en cours…'
   if (economy.insolvencyStatus.value === 'BANKRUPT') return 'Impossible de continuer : le réseau est en insolvabilité.'
-  if (!economy.unlimitedMoney.value && economy.balance.value < 0) return 'Impossible de passer au jour suivant : régularisez votre trésorerie ou obtenez un financement dans Finances.'
-  if (network.isBuilding.value) return 'Terminez ou annulez la conception de la ligne en cours avant de passer au jour suivant.'
-  if (network.isEditing.value) return 'Validez ou annulez la modification de tracé avant de passer au jour suivant.'
+  if (network.isBuilding.value && !clock.careerClock.value) return 'Terminez ou annulez la conception de la ligne en cours avant de passer au jour suivant.'
+  if (network.isEditing.value && !clock.careerClock.value) return 'Validez ou annulez la modification de tracé avant de passer au jour suivant.'
   return ''
 })
 
+/* V2 — quand « Jour suivant » est bloqué par l'argent, on le dit à côté du bouton. */
+const dayBlockedHint = computed(() => {
+  if (panelOpen.value || routePlannerOpen.value || network.isBuilding.value || network.isEditing.value) return null
+  if (economy.insolvencyStatus.value === 'BANKRUPT') return { text: 'Réseau en insolvabilité : le temps est arrêté.', action: 'Ouvrir les finances' }
+  if (!economy.unlimitedMoney.value && economy.balance.value < 0) {
+    const left = economy.overdraftDaysLeft.value
+    return { text: left <= 1 ? 'Trésorerie négative : faillite à la fin de la journée si elle le reste.' : `Trésorerie négative : faillite dans ${left} jours si elle le reste.`, action: 'Ouvrir les finances' }
+  }
+  return null
+})
+
+/** Message bref après une action sur le tracé, à la place de la consigne. */
+const projectFeedback = ref<string | null>(null)
+let projectFeedbackTimer: ReturnType<typeof setTimeout> | null = null
+function showProjectFeedback(message: string) {
+  projectFeedback.value = message
+  if (projectFeedbackTimer) clearTimeout(projectFeedbackTimer)
+  projectFeedbackTimer = setTimeout(() => { projectFeedback.value = null }, 5000)
+}
+
 const projectInstruction = computed(() => {
+  if (projectFeedback.value) return projectFeedback.value
   if (network.routeGuideMode.value) return 'Point de passage : cliquez sur la carte. Ce point guidera le prochain segment sans créer de station.'
+  if (network.draftGuidePoints.value.length) return 'Points guides posés : vous pouvez changer d’outil (Rail auto, Aide légère, Libre) ; chaque tronçon garde le sien. Cliquez ensuite pour poser l’arrêt.'
   if (network.activeLine.value?.mode === 'FERRY') return 'Navette fluviale : posez les haltes sur l’eau. Le tracé est refusé dès qu’un segment quitte la voie d’eau ; utilisez Point guide pour suivre les méandres.'
   if (network.activeLine.value?.mode === 'CABLE') return 'Téléphérique : tracez librement entre les stations. Le câble ne suit ni route ni voie ferrée.'
   if (network.activeLine.value) return 'Cliquez sur la carte pour ajouter des stations.'
   if (!network.editDraft.value) return ''
-  if (network.mapAction.value.kind === 'INSERT_ON_TRACE') return 'Insertion : cliquez précisément sur le tracé existant. CLU projette l’arrêt sur la ligne ; seul le coût de la station est facturé.'
+  if (network.mapAction.value.kind === 'INSERT_ON_TRACE') return 'Insertion : cliquez précisément sur le tracé existant, ou sur l’arrêt d’une autre ligne posé dessus pour en faire une correspondance. Seul le coût de la station est facturé.'
   const selectedName = network.editSelectedStation.value?.name
   if (network.mapAction.value.kind === 'APPEND' || network.mapAction.value.kind === 'PREPEND') return `Point de reprise : ${selectedName ?? 'terminus'}. Ajoutez autant d’arrêts que nécessaire, ou cliquez un autre arrêt pour changer de point de reprise.`
   if (network.mapAction.value.kind === 'INSERT_AFTER') return `Point de reprise : ${selectedName ?? 'arrêt sélectionné'}. Cliquez sur la carte pour insérer un arrêt sur le tronc.`
@@ -567,14 +747,14 @@ const projectInstruction = computed(() => {
   if (network.mapAction.value.kind === 'APPEND_BRANCH') return `Branche : ${selectedName ?? 'terminus sélectionné'}. Continuez à poser les arrêts ; cliquez un autre arrêt pour changer de point de reprise.`
   if (network.mapAction.value.kind === 'CONNECT_EXISTING') return `Raccordement : cliquez une gare existante pour y faire rejoindre cette branche, même si cette gare appartient déjà à la ligne.`
   if (network.mapAction.value.kind === 'MOVE') return `Déplacement de ${selectedName ?? 'la station'} : cliquez sur sa nouvelle position.`
-  return 'Cliquez directement sur n’importe quel arrêt de la ligne pour choisir le point de reprise, le déplacer ou le retirer.'
+  return 'Cliquez sur un arrêt de la ligne pour le prolonger, le déplacer ou le retirer. Un arrêt d’une autre ligne posé sur le tracé devient une correspondance d’un clic.'
 })
 
 const projectValidation = computed(() => network.activeLine.value
   ? network.activeProjectValidation.value
   : network.editProjectValidation.value)
 const projectLine = computed(() => network.activeLine.value ?? network.editDraft.value)
-const projectModeActive = computed(() => !challenge.readOnly.value && Boolean(network.activeLine.value || network.editDraft.value))
+const projectModeActive = computed(() => Boolean(network.activeLine.value || network.editDraft.value))
 const projectRoutingLocked = computed(() => projectLine.value?.mode === 'FERRY')
 const projectRailAutoMode = computed(() => projectLine.value ? railAutoRoutingMode(projectLine.value.mode) : 'ASSISTED')
 const projectLightAssistMode = computed(() => projectLine.value ? lightAssistRoutingMode(projectLine.value.mode) : 'LIGHT')
@@ -700,10 +880,16 @@ const mapInsightLabel = computed(() => translateGameText(({
   SATURATION: 'Saturation réseau',
 }[mapInsightMode.value]), currentGameLocale()))
 
-function cycleMapInsightMode() {
-  const modes: GameMapInsightMode[] = ['NONE', 'POPULATION', 'ACCESSIBILITY', 'GROWTH', 'POTENTIAL', 'FLOW', 'SATURATION']
-  const index = modes.indexOf(mapInsightMode.value)
-  mapInsightMode.value = modes[(index + 1) % modes.length] ?? 'NONE'
+function focusInsightMunicipality(code: string) {
+  const municipality = territory.municipalities.value.find(candidate => candidate.code === code)
+  if (municipality) focusGameMapBounds(municipality.bounds)
+}
+
+function focusInsightLine(lineId: string) {
+  const line = network.lines.value.find(candidate => candidate.id === lineId)
+  if (!line) return
+  selection.selectLine(line.id)
+  focusGameMapLine(line)
 }
 
 function lineWithLaunchConfiguration(line: GameLine, config: GameLineLaunchConfiguration) {
@@ -946,7 +1132,17 @@ function persistPanelState() {
   // prochaine vraie sauvegarde gameplay ou dans « Sauvegarder et quitter ».
   save.data.uiState = { panelOpen: panelOpen.value, selectedPanel: selectedTool.value }
 }
+/** Pendant la conception d'une ligne, aucun autre menu ne s'ouvre : le tracé passe d'abord. */
+const designLocked = computed(() => network.isBuilding.value || network.isEditing.value)
+function refuseDuringDesign() {
+  if (!designLocked.value) return false
+  showProjectFeedback('Terminez ou annulez la ligne en cours avant d’ouvrir un autre menu.')
+  audio.playUi('ERROR')
+  return true
+}
+
 function selectTool(tool: GameTool) {
+  if (refuseDuringDesign()) return
   selectedTool.value = tool
   panelOpen.value = true
   managementOpen.value = false
@@ -958,9 +1154,41 @@ function closePanel() {
   panelOpen.value = false
   persistPanelState()
 }
+
+/* V2 — barre de gauche : chaque module s'ouvre d'un clic, sans menu intermédiaire. */
+const WORKSPACE_MODULES: Record<GameTool, { icon: CuIconName; label: string; title: string; subtitle: string }> = {
+  NETWORK: { icon: 'network', label: 'Réseau', title: 'Réseau', subtitle: 'Vos lignes, une par une : service, matériel, stations, identité.' },
+  FLEET: { icon: 'train', label: 'Matériel', title: 'Matériel et dépôts', subtitle: 'Véhicules, modèles, dépôts et transferts entre lignes.' },
+  PASSENGERS: { icon: 'people', label: 'Voyageurs', title: 'Voyageurs', subtitle: 'Où vont les gens, où ça coince, qui renonce.' },
+  OPERATIONS: { icon: 'control', label: 'PCC', title: 'Poste de commande', subtitle: 'Incidents, perturbations et régulation en direct.' },
+  MUNICIPALITIES: { icon: 'territory', label: 'Territoire', title: 'Territoire', subtitle: 'Les communes, leur desserte, leurs projets et leurs événements.' },
+  FINANCES: { icon: 'money', label: 'Finances', title: 'Finances', subtitle: 'Budget, tarifs, emprunts et subventions.' },
+  EVENTS: { icon: 'bell', label: 'Suivi', title: 'Suivi', subtitle: 'Alertes, demandes des élus et décisions à prendre.' },
+  OBJECTIVES: { icon: 'flag', label: 'Objectifs', title: 'Objectifs', subtitle: 'Vos objectifs en cours et ce qu’ils rapportent.' },
+}
+const DOCK_ORDER: GameTool[] = ['NETWORK', 'FLEET', 'PASSENGERS', 'OPERATIONS', 'MUNICIPALITIES', 'FINANCES', 'EVENTS', 'OBJECTIVES']
+const workspaceModule = computed(() => WORKSPACE_MODULES[selectedTool.value] ?? WORKSPACE_MODULES.NETWORK)
+const dockModules = computed(() => DOCK_ORDER.map(id => ({
+  id,
+  ...WORKSPACE_MODULES[id],
+  badge: id === 'EVENTS' ? info.attentionCount.value : id === 'OPERATIONS' ? operations.activeDisruptions.value.length : 0,
+})))
+function toggleWorkspaceModule(tool: GameTool) {
+  audio.playUi('CLICK')
+  if (panelOpen.value && selectedTool.value === tool) {
+    closePanel()
+    return
+  }
+  creationOpen.value = false
+  selectTool(tool)
+}
+function closeWorkspace() {
+  diversOpen.value = false
+  closePanel()
+}
 function openPauseMenu() { clock.pause(); menuOpen.value = true }
 function openCreation(municipalityCode?: string) {
-  if (challenge.readOnly.value || !onlineCanCreateLine.value) return
+  if (!onlineCanCreateLine.value) return
   audio.playUi('CLICK')
   panelOpen.value = false
   selectedVehicle.value = null
@@ -984,7 +1212,7 @@ function handleCreatedLine() {
   if (!code) return
   const municipality = territory.municipalities.value.find(item => item.code === code)
   if (!municipality) return
-  focusGameMapBounds(municipality.bounds)
+  void spotlightGameMapArea(municipality)
 }
 function openOnlinePublishConfiguration() {
   if (onlineAccepted.value) {
@@ -992,7 +1220,7 @@ function openOnlinePublishConfiguration() {
     return
   }
   const save = game.state.value.save
-  if (!save || challenge.readOnly.value) return
+  if (!save || save.mode === 'CAREER') return
   onlinePublishName.value = save.name || gameName.value
   onlinePublishVisibility.value = 'privee'
   onlinePublishBudgetMode.value = 'global'
@@ -1092,6 +1320,26 @@ const pendingStationUrbanPotential = computed(() => {
   return { label, bonusPercent: Math.max(0, Math.round((multiplier - 1) * 100)) }
 })
 
+/**
+ * Noms déjà pris et stations voisines. Une station d'une autre ligne à moins de
+ * 260 m peut partager son nom (correspondance) ; partout ailleurs, pas de doublon.
+ */
+function stationNamingNeighbours(lineId: string | null, station: { id: string; longitude: number; latitude: number }) {
+  const usedNames: string[] = []
+  const nearbyStationNames: Array<{ name: string; distanceMeters: number }> = []
+  const cosLat = Math.cos((station.latitude * Math.PI) / 180)
+  for (const item of network.lines.value) {
+    for (const candidate of getLineAllStations(item)) {
+      if (candidate.id === station.id || !candidate.name) continue
+      const distanceMeters = Math.hypot((candidate.longitude - station.longitude) * 111_320 * cosLat, (candidate.latitude - station.latitude) * 110_574)
+      if (item.id !== lineId && distanceMeters <= 260) nearbyStationNames.push({ name: candidate.name, distanceMeters })
+      else usedNames.push(candidate.name)
+    }
+  }
+  const shared = new Set(nearbyStationNames.map(item => item.name))
+  return { usedNames: usedNames.filter(name => !shared.has(name)), nearbyStationNames }
+}
+
 function refreshStationNameSuggestions(reset = false) {
   const pending = network.pendingStationNaming.value
   if (!pending) {
@@ -1102,17 +1350,43 @@ function refreshStationNameSuggestions(reset = false) {
   const line = pendingStationLine()
   const station = line ? getLineAllStations(line).find(item => item.id === pending.stationId) : null
   if (!station) return
+  const municipality = findMunicipalityForStation(territory.municipalities.value, station)
+  const gazetteer = stationGazetteer.value?.stationId === station.id ? stationGazetteer.value.context : null
   stationNameSuggestions.value = buildStationNameSuggestions({
     cityName: territory.worldSettings.value?.cityName,
     fallbackLocality: pending.suggestedName,
+    municipalityName: municipality?.name ?? null,
+    municipalityPopulation: municipality?.population ?? null,
+    localityCenter: municipality ? [(municipality.bounds.west + municipality.bounds.east) / 2, (municipality.bounds.south + municipality.bounds.north) / 2] : null,
+    fictionalTerritory: game.state.value.save?.territory === 'GENERATED',
     context: station.urbanContext,
+    gazetteer,
+    mode: line?.mode ?? null,
     longitude: station.longitude,
     latitude: station.latitude,
-    usedNames: network.lines.value.flatMap(item => getLineAllStations(item).filter(candidate => candidate.id !== station.id).map(candidate => candidate.name)),
+    ...stationNamingNeighbours(line?.id ?? null, station),
     page: stationNameSuggestionPage.value,
     locale: territory.worldSettings.value?.preferredLocale ?? currentGameLocale(),
   })
   if (!stationNameDraft.value.trim() || reset) stationNameDraft.value = stationNameSuggestions.value[0] ?? pending.suggestedName
+
+  // Les vrais lieux arrivent en une fraction de seconde : les suggestions sont
+  // alors recalculées, sans écraser un nom déjà saisi par le joueur.
+  // Monde et territoires réels (archive PMTiles) ; pas de lieux réels en territoire généré.
+  if (hasWorldVectorTileTemplate() && stationGazetteer.value?.stationId !== station.id) {
+    const stationId = station.id
+    const draftBefore = stationNameDraft.value
+    stationGazetteer.value = { stationId, context: null }
+    const localStops = line?.mode === 'TRAM' || line?.mode === 'BUS' || line?.mode === 'BRT' || line?.mode === 'CAR' || line?.mode === 'METRO'
+    void lookupWorldPlaceContext(station.longitude, station.latitude, 1200, { localStops }).then(context => {
+      if (network.pendingStationNaming.value?.stationId !== stationId) return
+      stationGazetteer.value = { stationId, context }
+      if (!context) return
+      const untouched = stationNameDraft.value === draftBefore
+      refreshStationNameSuggestions(false)
+      if (untouched) stationNameDraft.value = stationNameSuggestions.value[0] ?? stationNameDraft.value
+    })
+  }
 }
 
 function moreStationNameSuggestions() {
@@ -1135,7 +1409,6 @@ async function handleWorldPlacesDiscovered(places: GameWorldPlaceAnchor[]) {
 }
 
 async function handleMapClick(longitude: number, latitude: number, routeCoordinates?: Array<[number, number]>, urbanContext?: GameStationUrbanContext) {
-  if (challenge.readOnly.value) return
   if (network.routeGuideMode.value) {
     network.addDraftGuidePoint(longitude, latitude)
     return
@@ -1149,6 +1422,10 @@ async function handleMapClick(longitude: number, latitude: number, routeCoordina
     : municipality?.name
   const placed = await network.handleMapClick(longitude, latitude, worldLocality ?? 'Nouvelle station', !municipality && game.state.value.save?.territory !== 'WORLD', routeCoordinates)
   if (placed) audio.playUi('CLICK')
+  // Clic sur le tracé près de l'arrêt d'une autre ligne : l'arrêt est réutilisé.
+  if (placed && network.editDraft.value && !network.pendingStationNaming.value && placed.sharedStationId && placed.sharedStationId !== placed.id) {
+    showProjectFeedback(`${placed.name} devient une correspondance de la ligne.`)
+  }
   draftPreviewMetrics.value = null
   if (network.pendingStationNaming.value) {
     if (urbanContext) await network.setPendingStationUrbanContext(urbanContext)
@@ -1191,19 +1468,54 @@ async function handleStationClick(lineId: string, stationId: string, routeCoordi
       network.requestContinueFromStation(localSharedStation.id)
       return
     }
+    // L'arrêt d'une autre ligne posé sur le tracé : on l'ajoute à la ligne
+    // modifiée, à sa place, et il devient une correspondance.
+    const insertKind = network.mapAction.value.kind
+    if (insertKind === 'INSERT_ON_TRACE' || insertKind === 'NONE') {
+      const inserted = await network.insertExistingStationOnTrace(lineId, stationId, insertKind === 'INSERT_ON_TRACE' ? 180 : 90)
+      if (inserted === 'INSERTED') {
+        audio.playUi('CONFIRM')
+        draftPreviewMetrics.value = null
+        showProjectFeedback(`${sourceStation?.name ?? 'L’arrêt'} devient une correspondance de la ligne.`)
+        return
+      }
+      if (inserted === 'TOO_FAR') {
+        showProjectFeedback('Cet arrêt est trop loin du tracé. Sélectionnez l’arrêt voisin de la ligne, puis « Raccorder » pour le rejoindre.')
+        return
+      }
+    }
     const linked = await network.useExistingStation(lineId, stationId, routeCoordinates)
     if (linked) return
     return
   }
   if (network.isBuilding.value) {
     const linked = await network.useExistingStation(lineId, stationId, routeCoordinates)
-    if (linked) return
+    if (linked) {
+      const sourceLine = network.lines.value.find(item => item.id === lineId)
+      const sourceStation = sourceLine ? findLineStation(sourceLine, stationId) : null
+      if (sourceLine && lineId !== network.activeLine.value?.id) showProjectFeedback(`${sourceStation?.name ?? 'L’arrêt'} devient une correspondance de la ligne.`)
+      return
+    }
+    // Jamais la fiche de l'arrêt pendant le tracé : elle cacherait la carte.
+    const active = network.activeLine.value
+    const clickedLine = network.lines.value.find(item => item.id === lineId)
+    const clicked = clickedLine ? findLineStation(clickedLine, stationId) : null
+    const clickedShared = clicked ? (clicked.sharedStationId ?? clicked.id) : null
+    const alreadyOnLine = lineId === active?.id
+      || Boolean(active && clickedShared && getLineAllStations(active).some(item => (item.sharedStationId ?? item.id) === clickedShared))
+    showProjectFeedback(alreadyOnLine
+      ? `${clicked?.name ?? 'Cet arrêt'} est déjà sur la ligne en cours.`
+      : 'Cet arrêt ne peut pas être repris ici. Posez l’arrêt juste à côté, ou terminez la ligne avant de le raccorder.')
+    return
   }
   selectedVehicle.value = null
   selection.selectStation(lineId, stationId)
 }
 
 function handleVehicleClick(vehicle: GameVisualVehicle) {
+  // En conception, un véhicule arrêté sur un quai ne doit pas ouvrir sa fiche
+  // par-dessus le tracé : le clic sert à poser l'arrêt.
+  if (designLocked.value) return
   selection.clear()
   selectedVehicle.value = vehicle
 }
@@ -1260,7 +1572,7 @@ function handleOpenNetworkLine(event: Event) {
   panelOpen.value = true
 }
 async function advanceDay() {
-  if (challenge.readOnly.value || simulation.isAdvancing.value) return
+  if (simulation.isAdvancing.value) return
   if (onlineSimulationReplica.value) {
     if (online.peut('gerer_temps_simulation')) online.demanderJourSuivant()
     return
@@ -1322,20 +1634,8 @@ async function cancelCurrentLineEdit() {
   if (confirmed) network.cancelLineEdit()
 }
 
-async function finishChallengeNow() {
-  await challenge.finishManually()
-  menuOpen.value = false
-  challengeResultOpen.value = true
-}
-
 async function saveAndQuit() {
   if (isSaving.value) return
-  if (challenge.result.value && challenge.definition.value?.kind === 'DAILY' && !challenge.runtime.value?.archivedChallenge) {
-    menuOpen.value = false
-    challengeResultOpen.value = true
-    return
-  }
-
   if (onlineAccepted.value) {
     const locale = currentGameLocale()
     const confirmed = online.estAdmin.value
@@ -1397,7 +1697,7 @@ async function saveAndQuit() {
 }
 
 function closeContextPanels() {
-  actionsOpen.value = false
+  lensPanelOpen.value = false
   assistantOpen.value = false
   lineVisibilityOpen.value = false
   lineSocialOpen.value = false
@@ -1406,7 +1706,7 @@ function closeContextPanels() {
 function toggleLineVisibilityPanel() {
   lineVisibilityOpen.value = !lineVisibilityOpen.value
   if (lineVisibilityOpen.value) {
-    actionsOpen.value = false
+    lensPanelOpen.value = false
     assistantOpen.value = false
     lineSocialOpen.value = false
     managementOpen.value = false
@@ -1442,6 +1742,7 @@ function toggleManagementHub() {
 }
 
 function toggleDiversHub() {
+  audio.playUi('CLICK')
   diversOpen.value = !diversOpen.value
   if (diversOpen.value) {
     managementOpen.value = false
@@ -1452,9 +1753,9 @@ function toggleDiversHub() {
   }
 }
 
-function toggleActionsPanel() {
-  actionsOpen.value = !actionsOpen.value
-  if (actionsOpen.value) {
+function toggleLensPanel() {
+  lensPanelOpen.value = !lensPanelOpen.value
+  if (lensPanelOpen.value) {
     assistantOpen.value = false
     lineVisibilityOpen.value = false
     lineSocialOpen.value = false
@@ -1468,7 +1769,7 @@ function toggleActionsPanel() {
 function toggleLineSocialPanel() {
   lineSocialOpen.value = !lineSocialOpen.value
   if (lineSocialOpen.value) {
-    actionsOpen.value = false
+    lensPanelOpen.value = false
     assistantOpen.value = false
     lineVisibilityOpen.value = false
     managementOpen.value = false
@@ -1481,7 +1782,7 @@ function toggleLineSocialPanel() {
 function toggleAssistantPanel() {
   assistantOpen.value = !assistantOpen.value
   if (assistantOpen.value) {
-    actionsOpen.value = false
+    lensPanelOpen.value = false
     lineVisibilityOpen.value = false
     lineSocialOpen.value = false
     managementOpen.value = false
@@ -1492,10 +1793,10 @@ function toggleAssistantPanel() {
 }
 
 function handleGameShellPointerDown(event: PointerEvent) {
-  if (!actionsOpen.value && !assistantOpen.value && !lineVisibilityOpen.value && !lineSocialOpen.value) return
+  if (!lensPanelOpen.value && !assistantOpen.value && !lineVisibilityOpen.value && !lineSocialOpen.value) return
   const target = event.target instanceof HTMLElement ? event.target : null
   if (!target) return
-  if (target.closest('.map-context-dock, .assistant-panel, .world-pulse, .line-visibility-panel, .line-social-panel')) return
+  if (target.closest('.map-context-dock, .assistant-panel, .lens-panel, .line-visibility-panel, .line-social-panel')) return
   closeContextPanels()
 }
 
@@ -1536,7 +1837,7 @@ function focusWorldPulse(item: GameWorldPulseItem) {
     const station = line ? getLineAllStations(line).find(candidate => candidate.id === item.stationId) : null
     if (station) {
       selection.selectStation(line!.id, station.id)
-      actionsOpen.value = false
+      lensPanelOpen.value = false
       focusGameMapPoint(station.longitude, station.latitude, 15)
       return
     }
@@ -1545,35 +1846,88 @@ function focusWorldPulse(item: GameWorldPulseItem) {
     const line = network.lines.value.find(candidate => candidate.id === item.lineId)
     if (line) {
       selection.selectLine(line.id)
-      actionsOpen.value = false
+      lensPanelOpen.value = false
       focusGameMapLine(line)
       return
     }
   }
-  if (item.municipalityCode) {
-    const municipality = territory.municipalities.value.find(candidate => candidate.code === item.municipalityCode)
-    if (municipality) {
-      actionsOpen.value = false
-      focusGameMapBounds(municipality.bounds)
-      return
-    }
-  }
+  if (item.municipalityCode && showMunicipalityOnMap(item.municipalityCode)) return
   // Certaines actions (énergie, finances, objectifs…) n'ont pas de point précis
   // sur la carte. « Voir » doit quand même produire un résultat visible.
   if (item.panel) {
-    actionsOpen.value = false
+    lensPanelOpen.value = false
     selectTool(item.panel)
   }
 }
 
 function manageWorldPulse(item: GameWorldPulseItem) {
-  if (item.intent === 'CREATE_LINE') { openCreation(); return }
+  if (item.intent === 'CREATE_LINE') { openCreation(item.municipalityCode); return }
   if (item.localEventId) {
     openEventPreparation(item.localEventId, item.lineId)
     return
   }
+  // Un secteur à desservir : on ouvre la création de ligne, la carte se
+  // cadrera sur lui une fois le mode choisi.
+  if (pulseServesArea(item)) { openCreation(item.municipalityCode); return }
+  if (item.lineId && network.lines.value.some(line => line.id === item.lineId)) {
+    audio.playUi('CLICK')
+    selection.requestPanelLine(item.lineId)
+    selectTool('NETWORK')
+    return
+  }
+  if (item.panel && item.panel !== 'NETWORK') { audio.playUi('CLICK'); selectTool(item.panel); return }
   focusWorldPulse(item)
-  if (item.panel) selectTool(item.panel)
+}
+
+/** Ferme le panneau ouvert, cadre la carte sur le secteur et le surligne avec son nom. */
+function showMunicipalityOnMap(code: string) {
+  const municipality = territory.municipalities.value.find(candidate => candidate.code === code)
+  if (!municipality) return false
+  audio.playUi('CLICK')
+  lensPanelOpen.value = false
+  if (panelOpen.value) { panelOpen.value = false; persistPanelState() }
+  void spotlightGameMapArea(municipality)
+  return true
+}
+
+function alertPulse(alert: GameAlert) {
+  return alert.pulseId ? worldPulseItems.value.find(item => item.id === alert.pulseId) ?? null : null
+}
+
+function focusAlert(alert: GameAlert) {
+  const pulse = alertPulse(alert)
+  if (pulse) { focusWorldPulse(pulse); return }
+  if (!alert.lineId && alert.municipalityCode && showMunicipalityOnMap(alert.municipalityCode)) return
+  const line = alert.lineId ? network.lines.value.find(candidate => candidate.id === alert.lineId) : null
+  if (!line) { actOnAlert(alert); return }
+  audio.playUi('CLICK')
+  const station = alert.stationId ? getLineAllStations(line).find(candidate => candidate.id === alert.stationId) : null
+  if (station) {
+    selection.selectStation(line.id, station.id)
+    focusGameMapPoint(station.longitude, station.latitude, 15)
+    return
+  }
+  selection.selectLine(line.id)
+  focusGameMapLine(line)
+}
+
+function actOnAlert(alert: GameAlert) {
+  const pulse = alertPulse(alert)
+  if (pulse) { manageWorldPulse(pulse); return }
+  audio.playUi('CLICK')
+  if (alert.kind === 'SOCIAL') { openSocialHighlight(); return }
+  if (!alert.panel) return
+  if (alert.lineId && network.lines.value.some(line => line.id === alert.lineId)) selection.requestPanelLine(alert.lineId, alert.lineTab)
+  selectTool(alert.panel)
+}
+
+function dismissAlertPulse(alert: GameAlert) {
+  const pulse = alertPulse(alert)
+  if (pulse) dismissWorldPulse(pulse)
+}
+
+function dismissManyAlertPulses(list: GameAlert[]) {
+  for (const alert of list) dismissAlertPulse(alert)
 }
 
 function safeDownloadPart(value: string) {
@@ -2090,12 +2444,12 @@ async function prepareStartupSystems(attempt: number) {
 
     startupMessage.value = 'Synchronisation des communes…'
     startupProgress.value = Math.max(startupProgress.value, 38)
-    if (!challenge.readOnly.value) await municipalities.syncRequests(false)
+    await municipalities.syncRequests(false)
     if (attempt != startupAttempt) return
 
     startupMessage.value = 'Préparation des objectifs…'
     startupProgress.value = Math.max(startupProgress.value, 56)
-    if (!challenge.readOnly.value) await objectives.sync()
+    await objectives.sync()
     if (attempt != startupAttempt) return
 
     startupSystemsReady.value = true
@@ -2165,6 +2519,10 @@ function focusableDialogElements(dialog: HTMLElement) {
 }
 
 function handleAccessibilityKeydown(event: KeyboardEvent) {
+  if (cinematicActive.value) {
+    if (event.key === 'Escape') { exitCinematic(); event.preventDefault() }
+    return
+  }
   const dialog = activeDialogElement()
   if (event.key === 'Tab' && dialog) {
     const focusables = focusableDialogElements(dialog)
@@ -2176,7 +2534,8 @@ function handleAccessibilityKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Escape') return
-  if (challengeResultOpen.value) { challengeResultOpen.value = false; event.preventDefault(); return }
+  if (careerResultOpen.value) { careerResultOpen.value = false; event.preventDefault(); return }
+  if (careerBriefOpen.value) { careerBriefOpen.value = false; void career.markBriefSeen(); event.preventDefault(); return }
   if (help.wikiOpen.value) { help.closeWiki(); event.preventDefault(); return }
   if (settingsOpen.value) { settingsOpen.value = false; event.preventDefault(); return }
   if (bilanOpen.value) { bilanOpen.value = false; event.preventDefault(); return }
@@ -2186,7 +2545,7 @@ function handleAccessibilityKeydown(event: KeyboardEvent) {
   if (network.pendingStationNaming.value) { cancelStationName(); event.preventDefault(); return }
   if (network.isEditing.value && network.mapAction.value.kind !== 'NONE') { network.clearEditMapAction(); event.preventDefault(); return }
   if (creationOpen.value) { creationOpen.value = false; event.preventDefault(); return }
-  if (actionsOpen.value) { actionsOpen.value = false; event.preventDefault(); return }
+  if (lensPanelOpen.value) { lensPanelOpen.value = false; event.preventDefault(); return }
   if (assistantOpen.value) { assistantOpen.value = false; event.preventDefault(); return }
   if (managementOpen.value) { managementOpen.value = false; event.preventDefault(); return }
   if (diversOpen.value) { diversOpen.value = false; event.preventDefault(); return }
@@ -2199,12 +2558,13 @@ const modalSignals = computed(() => [
   Boolean(actionDialog.value),
   Boolean(eventPreparationEventId.value),
   launchConfigOpen.value,
-  economy.insolvencyStatus.value === 'BANKRUPT' && !challenge.isChallenge.value,
+  economy.insolvencyStatus.value === 'BANKRUPT' && !career.isCareer.value,
   bilanOpen.value,
   menuOpen.value,
   help.wikiOpen.value && userSettings.value.wikiEnabled,
-  challengeResultOpen.value && Boolean(challenge.result.value),
   settingsOpen.value,
+  careerBriefOpen.value,
+  careerResultOpen.value,
 ])
 
 watch(modalSignals, async (current: boolean[], previous: boolean[] | undefined) => {
@@ -2227,15 +2587,30 @@ watch(modalSignals, async (current: boolean[], previous: boolean[] | undefined) 
   }
 })
 
+// Mode carrière — « Mon contrat » s'ouvre à la prise de poste, le rapport à la fin.
 watch(
-  () => challenge.result.value,
-  value => { if (value) challengeResultOpen.value = true },
+  () => [career.contract.value?.id, career.runtime.value?.briefSeen, career.isActive.value] as const,
+  ([contractId, seen, active]) => { if (contractId && active && !seen) careerBriefOpen.value = true },
+  { immediate: true },
+)
+watch(
+  () => career.result.value,
+  value => {
+    if (!value || !career.isCareer.value) return
+    // Recommencer : la nouvelle tentative se charge aussitôt, pas de rapport à lire.
+    if (value.reason === 'RESTART') { careerBriefOpen.value = false; return }
+    careerBriefOpen.value = false
+    careerResultOpen.value = true
+    clock.pause()
+  },
+  { immediate: true },
 )
 
 watch(
   () => economy.insolvencyStatus.value,
   status => {
-    if (status === 'BANKRUPT' && challenge.runtime.value?.status === 'ACTIVE') void challenge.failHard()
+    // Une faillite met fin au contrat sur-le-champ.
+    if (status === 'BANKRUPT' && career.isActive.value) void career.bankrupt()
   },
 )
 
@@ -2274,7 +2649,8 @@ onMounted(async () => {
   help.initialize()
   if (
     userSettings.value.tutorialEnabled
-    && !challenge.isChallenge.value
+    // En carrière, le tutoriel n'accompagne que le tout premier contrat.
+    && (!career.isCareer.value || career.isFirstContract.value)
     && !help.tutorial.value.startedAt
     && !help.tutorial.value.completed
     && simulation.day.value <= 1
@@ -2284,8 +2660,6 @@ onMounted(async () => {
   }
   clock.resetForEntry()
   clock.start()
-  challenge.startClock()
-  if (challenge.result.value) challengeResultOpen.value = true
   await installGameMapBridge()
   startupAttempt += 1
   void prepareStartupSystems(startupAttempt)
@@ -2306,7 +2680,6 @@ onMounted(async () => {
 onUnmounted(() => {
   for (const timer of saveThumbnailWarmupTimers) clearTimeout(timer)
   saveThumbnailWarmupTimers = []
-  challenge.stopClock()
   clock.stop()
   if (financialPulseTimer) clearTimeout(financialPulseTimer)
   if (buildWarningTimer) clearTimeout(buildWarningTimer)
@@ -2320,10 +2693,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main ref="gameShellRef" class="game-shell" @pointerdown="handleGameShellPointerDown">
+  <main ref="gameShellRef" class="game-shell" :class="{ 'cinematic-mode': cinematicActive }" @pointerdown="!cinematicActive && handleGameShellPointerDown($event)">
     <GameMap
       :key="`${mapInstanceKey}-${userSettings.mapTheme}`"
       :lines="network.displayLines.value"
+      :cinematic="cinematicActive"
       :dimmed-line-ids="dimmedLineIds"
       :active-line-id="network.activeLineId.value ?? network.editingLineId.value"
       :selected-line-id="selection.selectedLineId.value"
@@ -2333,12 +2707,13 @@ onUnmounted(() => {
       :world-territory="game.state.value.save?.data.worldTerritory ?? null"
       :draft-anchor="mapDraftAnchor"
       :draft-guide-points="network.draftGuidePoints.value"
+      :draft-guide-modes="network.draftGuideModes.value"
       :routing-mode="projectLine?.routingMode ?? 'ASSISTED'"
-      :building="!challenge.readOnly.value && (network.isBuilding.value || network.isEditing.value)"
+      :building="network.isBuilding.value || network.isEditing.value"
       :interchanges="transitRuntime.interchanges.value"
       :depots="game.state.value.save?.data.network.depots ?? []"
-      :vehicles="challenge.readOnly.value || !userSettings.vehicleAnimations || userSettings.reducedMotion ? [] : transitRuntime.vehicles.value"
-      :show-vehicle-animations="!challenge.readOnly.value && userSettings.vehicleAnimations && !userSettings.reducedMotion"
+      :vehicles="cinematicActive || (userSettings.vehicleAnimations && !userSettings.reducedMotion) ? transitRuntime.vehicles.value : []"
+      :show-vehicle-animations="cinematicActive || (userSettings.vehicleAnimations && !userSettings.reducedMotion)"
       :simulation-playing="clock.playing.value"
       :show-buildings-2d5="userSettings.buildings2D5"
       :graphics-quality="userSettings.graphicsQuality"
@@ -2347,6 +2722,7 @@ onUnmounted(() => {
       :municipality-insights="municipalityInsights"
       :line-reports="simulation.lastDayReport.value?.lines ?? []"
       :insight-mode="mapInsightMode"
+      :hide-insight-legend="lensPanelOpen"
       :operations-disruptions="operations.activeDisruptions.value"
       :substitution-services="operations.activeSubstitutions.value"
       :journey-highlight="routeJourneyHighlight"
@@ -2363,6 +2739,12 @@ onUnmounted(() => {
       @municipality-build="handleMunicipalityBuild"
       @overlay-change="mapOverlayOpen = $event"
     />
+
+    <div v-if="cinematicActive" class="cinematic-exit">
+      <button type="button" aria-label="Sortir de la cinématique" @click="exitCinematic">
+        <span aria-hidden="true">←</span> Sortir de la cinématique
+      </button>
+    </div>
 
     <div v-if="buildWarning" class="build-warning" role="status" aria-live="polite">
       <strong>Tracé refusé</strong><span>{{ buildWarning }}</span>
@@ -2382,20 +2764,23 @@ onUnmounted(() => {
 
     <header v-if="!projectModeActive" class="topbar topbar--brand">
       <div class="brand"><b>CLU</b><span><strong data-i18n-skip>{{ gameName }}</strong><small>{{ gameModeLabel }}</small></span></div>
+      <button v-if="career.isCareer.value && career.contract.value" type="button" class="career-chip" :title="career.result.value ? 'Voir le rapport de fin de contrat' : 'Mon contrat'" @click="career.result.value ? (careerResultOpen = true) : (careerBriefOpen = true)">
+        <CareerStars :value="career.result.value ? career.result.value.stars : career.liveStars.value" :size="14" />
+        <span>{{ career.objectives.value.filter(item => !item.bonus && item.met).length }}/3</span>
+      </button>
     </header>
 
     <header v-if="!projectModeActive" class="topbar topbar--stats">
-      <div v-if="challenge.isChallenge.value" class="challenge-clock" :class="{ ended: challenge.readOnly.value }"><small>{{ challenge.readOnly.value ? 'Défi terminé' : 'Temps restant' }}</small><strong>{{ challenge.readOnly.value ? 'LECTURE SEULE' : challenge.formatTime() }}</strong></div>
       <div class="top-kpis">
         <span class="budget-kpi"><small>Budget</small><strong :class="{ debt: !economy.unlimitedMoney.value && economy.balance.value < 0, 'money-in': financialPulse?.amount > 0, 'money-out': financialPulse?.amount < 0 }">{{ economy.unlimitedMoney.value ? '∞' : money(economy.balance.value) }}</strong><em v-if="financialPulse" :key="financialPulse.id" class="financial-pulse" :class="{ positive: financialPulse.amount > 0, negative: financialPulse.amount < 0 }" role="status" aria-live="polite" :title="financialPulse.reason">{{ financialPulse.amount > 0 ? '+' : '−' }}{{ money(Math.abs(financialPulse.amount)) }}</em></span>
         <button v-if="!economy.unlimitedMoney.value && economy.debtPrincipal.value > 0" class="debt-kpi-button" type="button" title="Ouvrir Finances · Financement & dette" aria-label="Ouvrir le financement et la dette" @click="openDebtFinancing"><small>Dette</small><strong>−{{ money(economy.debtPrincipal.value) }}</strong></button>
         <span class="passengers-kpi"><small>Voyageurs total</small><strong>{{ formatGameNumberCompact(simulation.lastDayReport.value?.passengers ?? 0) }}</strong></span>
         <span class="morale-kpi" :class="moraleUi.tone" :title="moraleUi.label"><small>Moral · {{ moraleUi.label }}</small><strong>{{ moraleUi.emoji }} {{ Math.round(simulation.networkMoraleScore.value) }}/100</strong></span>
       </div>
-      <button class="menu-button" type="button" aria-label="Ouvrir le menu de pause" aria-haspopup="dialog" @click="openPauseMenu">☰</button>
+      <button class="menu-button" type="button" aria-label="Ouvrir le menu de pause" aria-haspopup="dialog" @click="openPauseMenu"><CuIcon name="menu" :size="20" /></button>
     </header>
 
-    <section v-if="!challenge.readOnly.value && (network.activeLine.value || network.editDraft.value)" class="project-dock project-dock--topbar project-dock--compact" :class="{ warning: !projectValidation.ok || previewBudgetExceeded, 'edit-focus': network.isEditing.value, 'edit-selected': Boolean(network.editSelectedStation.value) }">
+    <section v-if="network.activeLine.value || network.editDraft.value" class="project-dock project-dock--topbar project-dock--compact" :class="{ warning: !projectValidation.ok || previewBudgetExceeded, 'edit-focus': network.isEditing.value, 'edit-selected': Boolean(network.editSelectedStation.value) }">
       <div class="project-summary-row">
         <div class="project-copy" :title="projectInstruction">
           <span class="project-kicker">{{ network.activeLine.value ? 'Conception de la ligne' : 'Modification du tracé' }}</span>
@@ -2490,26 +2875,22 @@ onUnmounted(() => {
       <small v-if="!network.activeLine.value && editProjectFinanceFeedback" class="project-edit-finance-feedback" role="status">{{ editProjectFinanceFeedback }}</small>
     </section>
 
-    <nav v-if="!projectModeActive && !routePlannerOpen" class="tool-dock tool-dock--simple" aria-label="Actions principales">
-      <button class="create-line-button" type="button" :disabled="challenge.readOnly.value || !onlineCanCreateLine" :title="!onlineCanCreateLine ? translateGameText('Vous n’avez pas la permission de créer des lignes.', currentGameLocale()) : ''" @click="openCreation()"><b>＋</b><span>{{ challenge.readOnly.value ? 'Lecture seule' : !onlineCanCreateLine ? translateGameText('Non autorisé', currentGameLocale()) : 'Créer' }}</span></button>
-      <button class="management-hub-button" type="button" :class="{ active: managementOpen || panelOpen }" :aria-pressed="managementOpen" @click="toggleManagementHub"><b>▦</b><span>Gérer</span><i v-if="info.attentionCount.value || operations.activeDisruptions.value.length">{{ info.attentionCount.value + operations.activeDisruptions.value.length }}</i></button>
-      <button class="divers-hub-button" type="button" :class="{ active: diversOpen }" :aria-pressed="diversOpen" @click="toggleDiversHub"><b>•••</b><span>Divers</span></button>
+    <nav v-if="!projectModeActive && !routePlannerOpen" class="game-dock" aria-label="Actions principales">
+      <button class="game-dock__create" type="button" :disabled="!onlineCanCreateLine" :title="!onlineCanCreateLine ? translateGameText('Vous n’avez pas la permission de créer des lignes.', currentGameLocale()) : translateGameText('Créer une ligne', currentGameLocale())" @click="openCreation()"><CuIcon name="plus" :size="22" /><span>Créer</span></button>
+      <span class="game-dock__rule" aria-hidden="true" />
+      <button
+        v-for="item in dockModules"
+        :key="item.id"
+        type="button"
+        :class="{ active: panelOpen && selectedTool === item.id }"
+        :aria-pressed="panelOpen && selectedTool === item.id"
+        :disabled="Boolean(onlineLockedManagementModules[item.id])"
+        :title="onlineLockedManagementModules[item.id] || item.title"
+        @click="toggleWorkspaceModule(item.id)"
+      ><CuIcon :name="item.icon" /><span>{{ item.label }}</span><i v-if="item.badge">{{ item.badge > 9 ? '9+' : item.badge }}</i></button>
+      <span class="game-dock__rule" aria-hidden="true" />
+      <button type="button" :class="{ active: diversOpen }" :aria-pressed="diversOpen" :title="translateGameText('Bilan, exports et passerelle vers CLU Editor', currentGameLocale())" @click="toggleDiversHub"><CuIcon name="tools" /><span>Outils</span></button>
     </nav>
-
-    <ManagementHub v-if="managementOpen && !network.isEditing.value && !routePlannerOpen" :attention-count="info.attentionCount.value" :disruption-count="operations.activeDisruptions.value.length" :locked-modules="onlineLockedManagementModules" @select="selectTool" @close="managementOpen = false" />
-    <DiversPanel
-      v-if="diversOpen && !network.isEditing.value && !routePlannerOpen"
-      :exporting="exportingWorldSave"
-      :feedback="diversFeedback"
-      :error="diversError"
-      :can-export-save="!onlineAccepted || online.estAdmin.value"
-      :export-locked-reason="translateGameText('L’export complet de la sauvegarde est réservé à l’administrateur de la partie en ligne.', currentGameLocale())"
-      @open-bilan="bilanOpen = true; diversOpen = false"
-      @export-save="exportCurrentWorldSave"
-      @export-world="openWorldImageExport"
-      @export-editor="openEditorExport"
-      @close="diversOpen = false"
-    />
 
     <WorldExportPanel
       v-if="worldExportOpen"
@@ -2537,12 +2918,11 @@ onUnmounted(() => {
     />
 
     <nav v-if="contextDockVisible" class="map-context-dock" aria-label="Informations contextuelles">
-      <button type="button" :class="{ active: mapInsightMode !== 'NONE' }" :title="`${translateGameText('Lecture du territoire', currentGameLocale())} · ${mapInsightLabel}`" :aria-label="`${translateGameText('Lecture du territoire', currentGameLocale())} · ${mapInsightLabel}`" @click="cycleMapInsightMode"><span>◉</span><i v-if="mapInsightMode !== 'NONE'" class="insight-badge">{{ mapInsightMode === 'POPULATION' ? 'P' : mapInsightMode === 'ACCESSIBILITY' ? 'A' : mapInsightMode === 'GROWTH' ? '↗' : mapInsightMode === 'FLOW' ? '⇄' : mapInsightMode === 'SATURATION' ? '▲' : '!'  }}</i></button>
-      <button type="button" :class="{ active: lineVisibilityOpen || anyLineDimmed }" :title="anyLineDimmed ? 'Certaines lignes sont atténuées' : 'Visibilité des lignes'" aria-label="Visibilité des lignes" @click="toggleLineVisibilityPanel"><span>{{ anyLineDimmed ? '🙈' : '👁️' }}</span><i v-if="anyLineDimmed">{{ dimmedLineIds.length }}</i></button>
-      <button type="button" :class="{ active: actionsOpen }" title="Actions et opportunités" aria-label="Actions et opportunités" @click="toggleActionsPanel"><span>⚡</span><i v-if="worldPulseItems.length">{{ worldPulseItems.length }}</i></button>
-      <button type="button" :class="{ active: lineSocialOpen }" :title="translateGameText('Fil voyageurs', currentGameLocale())" :aria-label="translateGameText('Fil voyageurs', currentGameLocale())" @click="toggleLineSocialPanel"><span>@</span></button>
-      <button v-if="onlineAccepted" type="button" :title="translateGameText('Chat de la partie', currentGameLocale())" :aria-label="translateGameText('Chat de la partie', currentGameLocale())" @click="openOnlineChat"><span>💬</span><i v-if="online.chatNonLus.value || (online.estAdmin.value && online.demandesEnAttente.value.length)">{{ Math.min(9, online.chatNonLus.value + (online.estAdmin.value ? online.demandesEnAttente.value.length : 0)) }}</i></button>
-      <button type="button" :class="{ active: assistantOpen }" title="CLU Assistant" aria-label="CLU Assistant" @click="toggleAssistantPanel"><span>✦</span><i v-if="assistantMessageCount">{{ Math.min(9, assistantMessageCount) }}</i></button>
+      <button type="button" :class="{ active: lensPanelOpen || mapInsightMode !== 'NONE' }" :title="`${translateGameText('Lecture du territoire', currentGameLocale())} · ${mapInsightLabel}`" :aria-label="`${translateGameText('Lecture du territoire', currentGameLocale())} · ${mapInsightLabel}`" :aria-expanded="lensPanelOpen" @click="toggleLensPanel"><CuIcon name="layers" :size="19" /><i v-if="mapInsightMode !== 'NONE'" class="insight-badge" aria-hidden="true" /></button>
+      <button type="button" :class="{ active: lineVisibilityOpen || anyLineDimmed }" :title="anyLineDimmed ? 'Certaines lignes sont atténuées' : 'Visibilité des lignes'" aria-label="Visibilité des lignes" @click="toggleLineVisibilityPanel"><CuIcon :name="anyLineDimmed ? 'eye-off' : 'eye'" :size="19" /><i v-if="anyLineDimmed">{{ dimmedLineIds.length }}</i></button>
+      <button type="button" class="social-dock-button" :class="{ active: lineSocialOpen }" :title="translateGameText('Le Fil', currentGameLocale())" :aria-label="translateGameText('Le Fil', currentGameLocale())" @click="toggleLineSocialPanel"><CuIcon name="at" :size="19" /><b v-if="socialFeed.unreadCount.value > 0 && !lineSocialOpen" class="social-unread">{{ socialFeed.unreadCount.value > 9 ? '9+' : socialFeed.unreadCount.value }}</b></button>
+      <button v-if="onlineAccepted" type="button" :title="translateGameText('Chat de la partie', currentGameLocale())" :aria-label="translateGameText('Chat de la partie', currentGameLocale())" @click="openOnlineChat"><CuIcon name="chat" :size="19" /><i v-if="online.chatNonLus.value || (online.estAdmin.value && online.demandesEnAttente.value.length)">{{ Math.min(9, online.chatNonLus.value + (online.estAdmin.value ? online.demandesEnAttente.value.length : 0)) }}</i></button>
+      <button type="button" :class="{ active: assistantOpen }" title="CLU Assistant" aria-label="CLU Assistant" @click="toggleAssistantPanel"><CuIcon name="sparkle" :size="19" /><i v-if="assistantMessageCount">{{ Math.min(9, assistantMessageCount) }}</i></button>
     </nav>
     <aside v-if="lineVisibilityOpen && !routePlannerOpen" class="line-visibility-panel" aria-label="Visibilité des lignes">
       <div class="line-visibility-panel__head"><div><strong>Visibilité des lignes</strong><small>Atténuer une ligne ne change jamais son exploitation.</small></div><div class="line-visibility-panel__bulk"><button type="button" :disabled="!anyLineDimmed" @click="restoreAllLineVisibility">Tout afficher</button><button type="button" :disabled="allLinesDimmed || lineVisibilityChoices.length === 0" @click="dimAllLines">Tout cacher</button></div></div>
@@ -2557,46 +2937,83 @@ onUnmounted(() => {
       </div>
     </aside>
     <aside v-if="lineSocialOpen && !routePlannerOpen" class="line-social-panel" :aria-label="translateGameText('Fil voyageurs', currentGameLocale())">
-      <LineSocialFeed @close="lineSocialOpen = false" />
+      <LineSocialFeed @close="lineSocialOpen = false" @focus="focusSocialPost" @manage="manageSocialPost" />
     </aside>
-    <WorldPulse v-if="actionsOpen && !routePlannerOpen" :items="worldPulseItems" @focus="focusWorldPulse" @manage="manageWorldPulse" @dismiss="dismissWorldPulse" />
+    <InsightLensPanel
+      v-if="lensPanelOpen && !routePlannerOpen"
+      v-model:mode="mapInsightMode"
+      :insights="municipalityInsights"
+      :line-reports="simulation.lastDayReport.value?.lines ?? []"
+      :lines="network.lines.value"
+      @close="lensPanelOpen = false"
+      @focus-municipality="focusInsightMunicipality"
+      @focus-line="focusInsightLine"
+    />
+    <AlertRail :hidden="alertRailHidden" :extra="pulseAlerts" @focus="focusAlert" @act="actOnAlert" @dismiss="dismissAlertPulse" @dismiss-many="dismissManyAlertPulses" @more="selectTool('EVENTS')" />
     <AssistantPanel v-if="assistantOpen && !routePlannerOpen" @close="assistantOpen = false" />
 
-    <div v-if="clock.blockedMessage.value" class="time-notices" aria-live="polite">
-      <div class="pause-entry-notice pause-entry-notice--warning" role="status">{{ clock.blockedMessage.value }}</div>
+    <div v-if="clock.blockedMessage.value || dayBlockedHint" class="time-notices" aria-live="polite">
+      <div v-if="clock.blockedMessage.value" class="pause-entry-notice pause-entry-notice--warning" role="status">{{ clock.blockedMessage.value }}</div>
+      <div v-if="dayBlockedHint" class="day-blocked-note" role="status">
+        <CuIcon name="alert" :size="17" />
+        <span>{{ dayBlockedHint.text }}</span>
+        <button type="button" @click="selectTool('FINANCES')">{{ dayBlockedHint.action }}</button>
+      </div>
     </div>
-    <section v-if="!challenge.readOnly.value && !routePlannerOpen" class="time-controls" aria-label="Contrôle du temps">
-      <button type="button" class="time-toggle" :disabled="onlineClockReadOnly" :title="onlineClockReadOnly ? translateGameText('Le temps est piloté par l’administrateur de la partie en ligne.', currentGameLocale()) : ''" :aria-pressed="clock.playing.value" @click="clock.toggle()">{{ clock.playing.value ? 'Ⅱ Pause' : '▶ Jouer' }}</button>
+    <section v-if="!routePlannerOpen" class="time-controls" aria-label="Contrôle du temps">
+      <span v-if="clock.careerClock.value && clock.playing.value" class="time-live" :title="translateGameText('Pendant un contrat, le temps ne s’arrête pas : choisissez seulement sa vitesse.', currentGameLocale())"><i aria-hidden="true" />Le temps tourne</span>
+      <button v-else type="button" class="time-toggle" :disabled="onlineClockReadOnly" :title="onlineClockReadOnly ? translateGameText('Le temps est piloté par l’administrateur de la partie en ligne.', currentGameLocale()) : ''" :aria-pressed="clock.playing.value" @click="clock.toggle()"><CuIcon :name="clock.playing.value ? 'pause' : 'play'" :size="15" />{{ clock.playing.value ? 'Pause' : 'Jouer' }}</button>
       <div class="time-readout"><strong>{{ clock.timeLabel.value }}</strong><small>{{ clockStatusLabel }}</small></div>
       <div class="speed-tabs" role="group" aria-label="Vitesse du temps">
-        <button v-for="value in ([0.5, 1, 2] as const)" :key="value" type="button" :disabled="onlineClockReadOnly" :class="{ active: clock.speed.value === value }" @click="clock.setSpeed(value)">{{ value }}×</button>
+        <button v-for="value in clock.speeds.value" :key="value" type="button" :disabled="onlineClockReadOnly" :class="{ active: clock.speed.value === value }" :title="clockSpeedTitle(value)" @click="clock.setSpeed(value)">{{ onlineAccepted ? `${value}×` : `×${value}` }}</button>
       </div>
-      <button type="button" class="day-next-inline" :disabled="Boolean(dayBlockedReason) || simulation.isAdvancing.value" :title="dayBlockedReason || 'Passer directement au jour suivant'" @click="advanceDay">Jour suivant</button>
+      <button type="button" class="day-next-inline" :disabled="Boolean(dayBlockedReason) || simulation.isAdvancing.value" :title="dayBlockedReason || (clock.careerClock.value ? 'Passer tout de suite au jour suivant : le temps ne s’arrête pas, mais vous pouvez l’avancer' : 'Passer directement au jour suivant')" @click="advanceDay">Jour suivant</button>
     </section>
-    <section v-if="!challenge.readOnly.value && !routePlannerOpen" class="day-progress" aria-label="Progression de la journée">
-      <span><b>{{ simulation.currentCalendarLabel.value }}</b><small>Jour {{ simulation.day.value }}</small></span>
-      <div><i :style="{ width: `${clock.progress.value * 100}%` }" /></div>
+    <section v-if="!routePlannerOpen" class="day-progress" aria-label="Progression de la journée">
+      <span><b>{{ simulation.currentCalendarLabel.value }}</b><small>{{ career.isActive.value && career.dayInfo.value ? `Jour ${career.dayInfo.value.day} sur ${career.dayInfo.value.total}` : `Jour ${simulation.day.value}` }}</small></span>
+      <div class="day-progress__body">
+        <div class="day-progress__bar"><i :style="{ width: `${clock.progress.value * 100}%` }" /></div>
+        <p v-if="!onlineAccepted" class="day-progress__eta">
+          <em>{{ nextDayEtaLabel }}</em>
+          <em v-if="contractEtaLabel" class="day-progress__contract">{{ contractEtaLabel }}</em>
+        </p>
+      </div>
     </section>
 
-    <aside v-if="panelOpen && !network.isEditing.value && !routePlannerOpen" class="side-panel" aria-labelledby="game-side-panel-title">
-      <div class="panel-top"><span id="game-side-panel-title">{{ toolTitle(selectedTool) }}</span><div class="panel-top-actions"><button v-if="userSettings.wikiEnabled" type="button" title="Aide contextuelle" aria-label="Ouvrir l’aide contextuelle" @click="openWiki(toolWikiArticle)">?</button><button type="button" aria-label="Fermer le panneau" @click="closePanel">×</button></div></div>
-      <div class="panel-scroll">
-        <div v-if="selectedToolLockedReason" class="online-permission-lock" role="status">
-          <span aria-hidden="true">🔒</span>
-          <strong>{{ translateGameText('Accès non autorisé', currentGameLocale()) }}</strong>
-          <p>{{ selectedToolLockedReason }}</p>
-          <small>{{ translateGameText('L’administrateur peut modifier vos permissions depuis Administration.', currentGameLocale()) }}</small>
+    <aside v-if="(panelOpen || diversOpen) && !designLocked && !routePlannerOpen" class="workspace cu-shell" aria-labelledby="game-workspace-title">
+      <header class="cu-head workspace__head">
+        <span class="cu-tile"><CuIcon :name="diversOpen ? 'tools' : workspaceModule.icon" /></span>
+        <div class="cu-head__copy">
+          <h2 id="game-workspace-title" class="cu-head__title">{{ diversOpen ? 'Outils' : workspaceModule.title }}</h2>
+          <p class="cu-head__sub">{{ diversOpen ? 'Bilan, exports et passerelle vers CLU Editor.' : workspaceModule.subtitle }}</p>
         </div>
-        <template v-else>
-          <NetworkPanel v-if="selectedTool === 'NETWORK'" />
-          <FleetPanel v-else-if="selectedTool === 'FLEET'" />
-          <PassengersPanel v-else-if="selectedTool === 'PASSENGERS'" />
-          <OperationsPanel v-else-if="selectedTool === 'OPERATIONS'" />
-          <MunicipalitiesPanel v-else-if="selectedTool === 'MUNICIPALITIES'" />
-          <FinancePanel v-else-if="selectedTool === 'FINANCES'" :focus-debt-token="financeDebtFocusToken" />
-          <EventsInfoPanel v-else-if="selectedTool === 'EVENTS'" />
-          <ObjectivesPanel v-else />
-        </template>
+        <button v-if="userSettings.wikiEnabled && !diversOpen" class="cu-close" type="button" title="Aide contextuelle" aria-label="Ouvrir l’aide contextuelle" @click="openWiki(toolWikiArticle)"><CuIcon name="help" :size="18" /></button>
+        <button class="cu-close" type="button" aria-label="Fermer" @click="closeWorkspace"><CuIcon name="close" :size="18" /></button>
+      </header>
+      <div class="workspace__body">
+        <ToolsPanel
+          v-if="diversOpen"
+          :exporting="exportingWorldSave"
+          :feedback="diversFeedback"
+          :error="diversError"
+          :can-export-save="!onlineAccepted || online.estAdmin.value"
+          :export-locked-reason="translateGameText('L’export complet de la sauvegarde est réservé à l’administrateur de la partie en ligne.', currentGameLocale())"
+          @open-bilan="bilanOpen = true; diversOpen = false"
+          @export-save="exportCurrentWorldSave"
+          @export-world="openWorldImageExport"
+          @export-editor="openEditorExport"
+        />
+        <div v-else-if="selectedToolLockedReason" class="cu-detail">
+          <p class="cu-note cu-note--warn"><strong>{{ translateGameText('Accès non autorisé', currentGameLocale()) }}.</strong> {{ selectedToolLockedReason }} {{ translateGameText('L’administrateur peut modifier vos permissions depuis Administration.', currentGameLocale()) }}</p>
+        </div>
+        <NetworkPanel v-else-if="selectedTool === 'NETWORK'" />
+        <FleetPanel v-else-if="selectedTool === 'FLEET'" />
+        <PassengersPanel v-else-if="selectedTool === 'PASSENGERS'" />
+        <OperationsPanel v-else-if="selectedTool === 'OPERATIONS'" />
+        <MunicipalitiesPanel v-else-if="selectedTool === 'MUNICIPALITIES'" />
+        <FinancePanel v-else-if="selectedTool === 'FINANCES'" :focus-debt-token="financeDebtFocusToken" />
+        <EventsInfoPanel v-else-if="selectedTool === 'EVENTS'" @show-area="showMunicipalityOnMap" />
+        <ObjectivesPanel v-else />
       </div>
     </aside>
 
@@ -2703,8 +3120,8 @@ onUnmounted(() => {
       </section>
     </div>
 
-    <StationInspector v-if="!network.isEditing.value" />
-    <VehicleInspector v-if="!network.isEditing.value" :vehicle="selectedVehicle" @close="selectedVehicle = null" />
+    <StationInspector v-if="!designLocked" />
+    <VehicleInspector v-if="!designLocked" :vehicle="selectedVehicle" @close="selectedVehicle = null" />
 
     <div v-if="network.pendingStationNaming.value" class="station-name-backdrop">
       <section class="station-name-dialog" role="dialog" aria-modal="true" aria-labelledby="station-name-title">
@@ -2808,10 +3225,10 @@ onUnmounted(() => {
       </section>
     </div>
 
-    <div v-if="economy.insolvencyStatus.value === 'BANKRUPT' && !challenge.isChallenge.value" class="bankruptcy-backdrop">
+    <div v-if="economy.insolvencyStatus.value === 'BANKRUPT' && !career.isCareer.value" class="bankruptcy-backdrop">
       <section class="bankruptcy-card" role="alertdialog" aria-modal="true" aria-labelledby="bankruptcy-title">
         <span class="eyebrow">Fin de partie</span><h2 id="bankruptcy-title">Réseau en faillite</h2>
-        <p>Après plusieurs échéances non respectées, la dette dépasse désormais ce que le réseau peut raisonnablement financer. Les nouveaux investissements et le passage des jours sont bloqués.</p>
+        <p>Trésorerie restée négative trop longtemps, ou échéances de dette non tenues : le réseau ne peut plus payer ses dépenses. Les nouveaux investissements et le passage des jours sont arrêtés.</p>
         <div><button type="button" @click="openPauseMenu">Ouvrir le menu</button><button type="button" @click="saveAndQuit">Sauvegarder et quitter</button></div>
       </section>
     </div>
@@ -2821,17 +3238,66 @@ onUnmounted(() => {
     </div>
 
     <div v-if="menuOpen" class="menu-backdrop" @click.self="menuOpen = false">
-      <section class="pause-menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-        <div class="pause-hero"><span class="eyebrow" data-i18n-skip>{{ gameName }}</span><h2 id="pause-title">{{ challenge.readOnly.value ? 'Archive en lecture seule' : 'Partie en pause' }}</h2><p>{{ simulation.currentCalendarLabel.value }} · Jour {{ simulation.day.value }}</p><div class="pause-rules"><span>{{ freePlaySettings?.cheatUnlimitedMoney ? '⚡ Triche' : 'Économie ' + (freePlaySettings?.economyProfile === 'GENEROUS' ? 'généreuse' : freePlaySettings?.economyProfile === 'HARD' ? 'exigeante' : 'standard') }}</span><span>Événements {{ freePlaySettings?.eventFrequency === 'CALM' ? 'calmes' : freePlaySettings?.eventFrequency === 'FREQUENT' ? 'fréquents' : 'standard' }}</span><span>{{ freePlaySettings?.objectivesEnabled === false ? 'Objectifs désactivés' : 'Objectifs actifs' }}</span></div></div>
-        <button class="resume" type="button" @click="menuOpen = false"><b>▶</b><span><strong>{{ challenge.readOnly.value ? 'Consulter' : 'Reprendre' }}</strong><small>Retourner immédiatement au réseau</small></span></button>
-        <button v-if="onlineAccepted && online.estAdmin.value" type="button" @click="openOnlineAdministration"><b>⌘</b><span><strong>{{ translateGameText('Administration', currentGameLocale()) }}</strong><small>{{ translateGameText('Code, membres, permissions et paramètres en ligne', currentGameLocale()) }}</small></span></button>
-        <button v-if="challenge.runtime.value?.status === 'ACTIVE'" type="button" @click="finishChallengeNow"><b>■</b><span><strong>Terminer le défi</strong><small>Figer immédiatement le résultat et passer en lecture seule</small></span></button>
-        <button v-if="challenge.result.value" type="button" @click="challengeResultOpen = true; menuOpen = false"><b>◆</b><span><strong>Résultat du défi</strong><small>Score et objectifs</small></span></button>
-        <button type="button" @click="startOrResumeTutorial"><b>◉</b><span><strong>{{ help.tutorial.value.completed ? 'Revoir le tutoriel' : 'Voir le tutoriel' }}</strong><small>Coach interactif basé sur vos vraies actions</small></span></button>
-        <button v-if="userSettings.wikiEnabled" type="button" @click="openWiki(null)"><b>?</b><span><strong>Wiki</strong><small>Comprendre les systèmes sans quitter la partie</small></span></button>
-        <button type="button" @click="openSettings"><b>⚙</b><span><strong>Paramètres</strong><small>Apparence, graphismes, aide et confort</small></span></button>
-        <button v-if="!onlineAccepted || online.estAdmin.value" type="button" :disabled="isSaving || challenge.readOnly.value" @click="saveGame"><b>◆</b><span><strong>{{ isSaving ? 'Sauvegarde…' : 'Sauvegarder' }}</strong><small>{{ challenge.readOnly.value ? 'L’état du défi est figé' : 'Conserver l’état actuel de la métropole' }}</small></span></button>
-        <button type="button" :disabled="isSaving" @click="saveAndQuit"><b>↩</b><span><strong>{{ onlineAccepted ? (online.estAdmin.value ? translateGameText('Sauvegarder et fermer la partie en ligne', currentGameLocale()) : translateGameText('Quitter la partie en ligne', currentGameLocale())) : 'Sauvegarder et quitter' }}</strong><small>{{ onlineAccepted ? (online.estAdmin.value ? translateGameText('Tous les autres joueurs seront déconnectés.', currentGameLocale()) : translateGameText('Cette partie ne sera pas ajoutée à vos sauvegardes.', currentGameLocale())) : 'Retourner au menu principal CLU' }}</small></span></button>
+      <section class="pause-window cu-shell" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="cu-split pause-split">
+          <nav class="cu-list pause-actions" aria-label="Menu de pause">
+            <button class="cu-row pause-resume" type="button" @click="menuOpen = false">
+              <span class="cu-tile"><CuIcon name="play" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">Reprendre</span><span class="cu-row__sub">Retourner au réseau</span></span>
+            </button>
+            <button class="cu-row pause-cinema" type="button" :disabled="!gameplayReady" @click="enterCinematic">
+              <span class="cu-tile"><CuIcon name="eye" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">Cinématique 3D</span><span class="cu-row__sub">Explorer le réseau en timelapse, suivre les rames et les voir s’arrêter</span></span>
+            </button>
+            <button v-if="!onlineAccepted || online.estAdmin.value" class="cu-row" type="button" :disabled="isSaving" @click="saveGame">
+              <span class="cu-tile"><CuIcon name="save" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">{{ isSaving ? 'Sauvegarde…' : 'Sauvegarder' }}</span><span class="cu-row__sub">{{ 'Garder l’état actuel de la métropole' }}</span></span>
+            </button>
+            <button class="cu-row" type="button" @click="openSettings">
+              <span class="cu-tile"><CuIcon name="settings" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">Paramètres</span><span class="cu-row__sub">Apparence, graphismes, aide et confort</span></span>
+            </button>
+            <button class="cu-row" type="button" @click="startOrResumeTutorial">
+              <span class="cu-tile"><CuIcon name="mission" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">{{ help.tutorial.value.completed ? 'Revoir le tutoriel' : 'Voir le tutoriel' }}</span><span class="cu-row__sub">Un coach qui suit vos vraies actions</span></span>
+            </button>
+            <button v-if="userSettings.wikiEnabled" class="cu-row" type="button" @click="openWiki(null)">
+              <span class="cu-tile"><CuIcon name="help" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">Wiki</span><span class="cu-row__sub">Comprendre les systèmes du jeu</span></span>
+            </button>
+            <button v-if="onlineAccepted && online.estAdmin.value" class="cu-row" type="button" @click="openOnlineAdministration">
+              <span class="cu-tile"><CuIcon name="people" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">{{ translateGameText('Administration', currentGameLocale()) }}</span><span class="cu-row__sub">{{ translateGameText('Code, membres, permissions et paramètres en ligne', currentGameLocale()) }}</span></span>
+            </button>
+            <button v-if="career.isCareer.value && career.contract.value" class="cu-row" type="button" @click="menuOpen = false; career.result.value ? (careerResultOpen = true) : (careerBriefOpen = true)">
+              <span class="cu-tile"><CuIcon name="career" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">{{ career.result.value ? 'Rapport de fin de contrat' : 'Mon contrat' }}</span><span class="cu-row__sub">{{ career.result.value ? 'Étoiles, salaire et réputation' : 'Objectifs, échéance, résiliation' }}</span></span>
+            </button>
+            <button class="cu-row pause-quit" type="button" :disabled="isSaving" @click="saveAndQuit">
+              <span class="cu-tile"><CuIcon name="home" /></span>
+              <span class="cu-row__copy"><span class="cu-row__title">{{ onlineAccepted ? (online.estAdmin.value ? translateGameText('Sauvegarder et fermer la partie en ligne', currentGameLocale()) : translateGameText('Quitter la partie en ligne', currentGameLocale())) : 'Sauvegarder et quitter' }}</span><span class="cu-row__sub">{{ onlineAccepted ? (online.estAdmin.value ? translateGameText('Tous les autres joueurs seront déconnectés.', currentGameLocale()) : translateGameText('Cette partie ne sera pas ajoutée à vos sauvegardes.', currentGameLocale())) : 'Retour à l’accueil de CLU Métropole' }}</span></span>
+            </button>
+          </nav>
+          <section class="cu-detail pause-summary">
+            <header class="pause-summary__head">
+              <span class="pause-state"><CuIcon name="pause" :size="14" />Partie en pause</span>
+              <h2 id="pause-title" data-i18n-skip>{{ gameName }}</h2>
+              <p>{{ simulation.currentCalendarLabel.value }} · Jour {{ simulation.day.value }}</p>
+            </header>
+            <div class="cu-stats pause-stats">
+              <div class="cu-stat" :class="{ 'is-bad': !economy.unlimitedMoney.value && economy.balance.value < 0 }"><span class="cu-stat__value">{{ economy.unlimitedMoney.value ? '∞' : formatGameCurrencyCompact(economy.balance.value) }}</span><span class="cu-stat__label">trésorerie</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ formatGameNumberCompact(simulation.lastDayReport.value?.passengers ?? 0) }}</span><span class="cu-stat__label">voyageurs hier</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ network.lines.value.filter(line => line.status === 'OPERATIONAL').length }}</span><span class="cu-stat__label">lignes en service</span></div>
+              <div class="cu-stat"><span class="cu-stat__value">{{ Math.round(simulation.networkMoraleScore.value) }}/100</span><span class="cu-stat__label">moral · {{ moraleUi.label }}</span></div>
+            </div>
+            <div class="cu-facts">
+              <div class="cu-fact"><span>Économie</span><strong>{{ freePlaySettings?.cheatUnlimitedMoney ? 'Argent illimité' : freePlaySettings?.economyProfile === 'GENEROUS' ? 'Généreuse' : freePlaySettings?.economyProfile === 'HARD' ? 'Exigeante' : 'Standard' }}</strong></div>
+              <div class="cu-fact"><span>Événements</span><strong>{{ freePlaySettings?.eventFrequency === 'CALM' ? 'Calmes' : freePlaySettings?.eventFrequency === 'FREQUENT' ? 'Fréquents' : 'Standard' }}</strong></div>
+              <div class="cu-fact"><span>Objectifs</span><strong>{{ freePlaySettings?.objectivesEnabled === false ? 'Désactivés' : 'Actifs' }}</strong></div>
+            </div>
+            <p class="pause-hint">Échap pour reprendre.</p>
+          </section>
+        </div>
       </section>
     </div>
 
@@ -2868,19 +3334,28 @@ onUnmounted(() => {
       <HelpCenter :article-id="help.wikiArticleId.value" @close="help.closeWiki()" />
     </div>
 
-    <div v-if="challengeResultOpen && challenge.result.value" class="challenge-result-backdrop" @click.self="challengeResultOpen = false">
-      <ChallengeResultDialog @close="challengeResultOpen = false" />
+    <div v-if="careerBriefOpen && career.contract.value" class="result-backdrop career-backdrop">
+      <CareerBriefDialog @close="careerBriefOpen = false" />
+    </div>
+
+    <div v-if="careerResultOpen && career.result.value" class="result-backdrop career-backdrop">
+      <CareerResultDialog @close="careerResultOpen = false" />
     </div>
 
     <div v-if="settingsOpen" class="menu-backdrop" @click.self="settingsOpen = false">
-      <section class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title">
-        <header class="settings-dialog__header">
-          <div><span class="eyebrow">CLU Métropole</span><h2 id="settings-dialog-title">Paramètres</h2></div>
-          <button type="button" aria-label="Fermer" @click="settingsOpen = false">×</button>
+      <section class="settings-window cu-shell" role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title">
+        <header class="cu-head">
+          <span class="cu-tile"><CuIcon name="settings" /></span>
+          <div class="cu-head__copy">
+            <h2 id="settings-dialog-title" class="cu-head__title">Paramètres</h2>
+            <p class="cu-head__sub">Pour toutes vos parties. Les règles de la partie ne changent pas.</p>
+          </div>
+          <button class="cu-close" type="button" aria-label="Fermer" @click="settingsOpen = false"><CuIcon name="close" :size="18" /></button>
         </header>
-        <div class="settings-dialog__scroll">
+        <div class="settings-window__body">
           <GameSettingsPanel />
-          <section v-if="!challenge.readOnly.value" class="settings-online-section">
+          <p v-if="game.state.value.save?.mode === 'CAREER'" class="cu-note settings-career-note">Un contrat de carrière se joue en solo : il ne peut pas être mis en ligne.</p>
+          <section v-else class="settings-online-section">
             <div>
               <span class="eyebrow">{{ translateGameText('En ligne', currentGameLocale()) }}</span>
               <strong>{{ onlineAccepted ? translateGameText('Cette métropole est actuellement en ligne', currentGameLocale()) : translateGameText('Partager cette sauvegarde en ligne', currentGameLocale()) }}</strong>
@@ -2900,7 +3375,7 @@ onUnmounted(() => {
 <style scoped>
 .launch-config-backdrop{position:absolute;inset:0;z-index:59;background:rgba(0,0,0,.56);backdrop-filter:blur(9px);display:grid;place-items:center;padding:16px}.launch-config-dialog{width:min(900px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:20px;border:1px solid rgba(255,255,255,.12);border-radius:20px;background:#0f181e;box-shadow:0 28px 90px rgba(0,0,0,.52);display:grid;gap:15px}.launch-config-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.launch-config-head h2{margin:2px 0 0;font-size:calc(22px * var(--clu-text-scale,1))}.launch-config-head>button{width:34px;height:34px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:rgba(255,255,255,.05);color:inherit;font-size:calc(21px * var(--clu-text-scale,1));cursor:pointer}.launch-config-intro{margin:0;font-size:calc(11px * var(--clu-text-scale,1));line-height:1.55;opacity:.68}.launch-config-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.launch-config-summary>div{padding:10px;border-radius:10px;background:rgba(255,255,255,.04);display:grid;gap:2px}.launch-config-summary span{font-size:calc(9px * var(--clu-text-scale,1));opacity:.52}.launch-config-summary strong{font-size:calc(12px * var(--clu-text-scale,1))}.launch-config-actions-top{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid rgba(79,211,220,.15);border-radius:11px;background:rgba(79,211,220,.055)}.launch-config-actions-top .recommended{border:1px solid rgba(79,211,220,.38);background:rgba(79,211,220,.15);color:inherit;border-radius:9px;padding:8px 10px;cursor:pointer;white-space:nowrap}.launch-config-actions-top small{font-size:calc(9px * var(--clu-text-scale,1));line-height:1.4;opacity:.58}.launch-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.launch-config-grid>section{padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.025);display:grid;gap:9px}.launch-config-grid h3{margin:0;font-size:calc(12px * var(--clu-text-scale,1))}.launch-advanced{border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:0 12px;background:rgba(255,255,255,.018)}.launch-advanced>summary{cursor:pointer;padding:12px 0;font-size:calc(11px * var(--clu-text-scale,1));font-weight:800}.launch-advanced[open]>summary{margin-bottom:10px;border-bottom:1px solid rgba(255,255,255,.07)}.launch-config-grid--advanced{padding-bottom:12px}.launch-config-grid small{font-size:calc(9px * var(--clu-text-scale,1));line-height:1.45;opacity:.58}.launch-upgrades{grid-row:span 2}.launch-choice-row{display:flex;gap:6px;flex-wrap:wrap}.launch-choice-row button,.launch-fleet-counter button,.launch-level-counter button,.launch-config-footer button{border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:7px 9px;cursor:pointer}.launch-choice-row button.active{border-color:rgba(79,211,220,.45);background:rgba(79,211,220,.16)}.launch-fleet-counter{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.launch-fleet-counter input{width:76px;padding:7px;text-align:center;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:#121c23;color:inherit}.launch-fleet-counter .fit{margin-left:4px}.launch-upgrade-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:8px;border-radius:9px;background:rgba(255,255,255,.03)}.launch-upgrade-row>div:first-child{display:grid;gap:2px}.launch-level-counter{display:flex;align-items:center;gap:6px}.launch-level-counter b{min-width:34px;text-align:center;font-size:calc(10px * var(--clu-text-scale,1))}.launch-level-counter button:disabled{opacity:.35;cursor:not-allowed}.launch-warning{margin:0;padding:8px 10px;border:1px solid rgba(241,171,71,.22);border-radius:9px;background:rgba(190,116,31,.08);color:#f2c579;font-size:calc(10px * var(--clu-text-scale,1));line-height:1.45}.launch-cost-breakdown{display:flex;gap:8px;flex-wrap:wrap}.launch-cost-breakdown span{padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.04);font-size:calc(9px * var(--clu-text-scale,1));display:flex;gap:8px}.launch-cost-breakdown .total{margin-left:auto;border:1px solid rgba(79,211,220,.16);background:rgba(79,211,220,.055)}.project-financing-card{display:grid;gap:12px;padding:14px;border:1px solid rgba(79,211,220,.26);border-radius:14px;background:linear-gradient(135deg,rgba(79,211,220,.09),rgba(79,211,220,.025));box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}.project-financing-card.blocked{border-color:rgba(241,171,71,.28);background:linear-gradient(135deg,rgba(190,116,31,.09),rgba(190,116,31,.025))}.project-financing-copy{display:grid;gap:4px}.project-financing-kicker{font-size:calc(9px * var(--clu-text-scale,1));font-weight:850;text-transform:uppercase;letter-spacing:.11em;color:#7ce6ec}.project-financing-card.blocked .project-financing-kicker{color:#f2c579}.project-financing-missing{font-size:calc(18px * var(--clu-text-scale,1));line-height:1.15}.project-financing-copy p{max-width:680px;margin:1px 0 0;font-size:calc(10px * var(--clu-text-scale,1));line-height:1.48;color:rgba(255,255,255,.62)}.project-financing-proposal{display:grid;grid-template-columns:minmax(155px,.72fr) minmax(260px,1.28fr);grid-template-areas:'figure meta' 'actions actions';gap:8px}.project-financing-figure{grid-area:figure;display:grid;gap:3px;padding:11px 12px;border-radius:11px;background:rgba(7,14,18,.44);border:1px solid rgba(255,255,255,.07)}.project-financing-figure small,.project-financing-meta small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.project-financing-figure strong{font-size:calc(16px * var(--clu-text-scale,1));color:#a4f1f3}.project-financing-meta{grid-area:meta;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.project-financing-meta span{display:grid;gap:3px;padding:10px 11px;border-radius:11px;background:rgba(7,14,18,.32);border:1px solid rgba(255,255,255,.055)}.project-financing-meta b{font-size:calc(11px * var(--clu-text-scale,1));overflow-wrap:anywhere}.project-financing-actions{grid-area:actions;display:flex;justify-content:flex-end;gap:8px;padding-top:2px}.project-financing-actions button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:9px 11px;cursor:pointer;font-weight:750}.project-financing-actions .primary{border-color:rgba(79,211,220,.42);background:rgba(79,211,220,.17)}.project-financing-actions .secondary{color:rgba(255,255,255,.72)}.project-financing-actions button:disabled{opacity:.42;cursor:not-allowed}.project-financing-unavailable{display:flex;flex-wrap:wrap;gap:7px}.project-financing-unavailable span{padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.04);font-size:calc(9px * var(--clu-text-scale,1))}.project-financing-feedback{padding:8px 10px;border-radius:9px;background:rgba(79,211,220,.07);font-size:calc(9px * var(--clu-text-scale,1));line-height:1.45;color:#a4f1f3}.borrow-confirmation-backdrop{position:fixed!important;inset:0!important;z-index:10050!important;background:rgba(0,0,0,.62)!important;backdrop-filter:blur(10px);display:grid;place-items:center;padding:18px}.borrow-confirmation-dialog{width:min(500px,calc(100vw - 36px));padding:22px;border-radius:18px;border:1px solid rgba(79,211,220,.28);background:#10191f;box-shadow:0 28px 90px rgba(0,0,0,.62)}.borrow-confirmation-dialog h3{margin:5px 0 7px;font-size:calc(20px * var(--clu-text-scale,1))}.borrow-confirmation-dialog>p{margin:0;font-size:calc(11px * var(--clu-text-scale,1));line-height:1.55;color:rgba(255,255,255,.66)}.borrow-confirmation-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:15px}.borrow-confirmation-summary span{display:grid;gap:3px;padding:10px;border-radius:10px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.045)}.borrow-confirmation-summary small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.borrow-confirmation-summary strong{font-size:calc(11px * var(--clu-text-scale,1));overflow-wrap:anywhere}.borrow-confirmation-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.borrow-confirmation-dialog .dialog-actions button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:inherit;border-radius:9px;padding:9px 11px;cursor:pointer}.borrow-confirmation-dialog .dialog-actions .finance-action{background:rgba(79,211,220,.17);border-color:rgba(79,211,220,.42)}.borrow-confirmation-dialog .dialog-actions button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:760px){.project-financing-proposal{grid-template-columns:1fr;grid-template-areas:'figure' 'meta' 'actions'}.project-financing-meta{grid-template-columns:1fr}.project-financing-actions{flex-direction:column-reverse}.project-financing-actions button{width:100%}.borrow-confirmation-summary{grid-template-columns:1fr}.borrow-confirmation-dialog .dialog-actions{flex-direction:column-reverse}.borrow-confirmation-dialog .dialog-actions button{width:100%}}.launch-config-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}.launch-config-footer .primary{background:rgba(79,211,220,.17);border-color:rgba(79,211,220,.42)}.launch-config-footer button:disabled{opacity:.4;cursor:not-allowed}@media(max-width:760px){.launch-config-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.launch-config-grid{grid-template-columns:1fr}.launch-upgrades{grid-row:auto}.launch-config-actions-top{align-items:flex-start;flex-direction:column}.launch-config-footer{flex-direction:column-reverse}.launch-config-footer button{width:100%}}
 .budget-kpi{position:relative}.financial-pulse{position:absolute;z-index:6;left:50%;top:100%;transform:translate(-50%,5px);padding:3px 7px;border-radius:7px;font-style:normal;font-size:calc(14px * var(--clu-text-scale,1));line-height:1.15;font-weight:950;letter-spacing:.01em;white-space:nowrap;background:rgba(8,14,19,.92);border:1px solid currentColor;box-shadow:0 5px 18px rgba(0,0,0,.34);animation:money-pulse 2s ease forwards;pointer-events:none}.financial-pulse.positive{color:#62f09b}.financial-pulse.negative{color:#ff6f79}.time-controls{position:absolute;z-index:22;left:18px;bottom:18px;display:flex;align-items:center;gap:7px;padding:7px 8px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(8,14,19,.82);backdrop-filter:blur(16px)}.time-controls button{border:1px solid rgba(255,255,255,.1);border-radius:8px;background:rgba(255,255,255,.05);color:inherit;padding:6px 8px;cursor:pointer}.time-controls strong{min-width:40px;font-size:calc(11px * var(--clu-text-scale,1));font-variant-numeric:tabular-nums}.speed-tabs{display:flex;gap:3px}.speed-tabs button{padding:5px 6px;font-size:calc(8px * var(--clu-text-scale,1))}.speed-tabs button.active{border-color:rgba(79,211,220,.42);background:rgba(79,211,220,.16);color:#a8f5f8}.day-progress{position:absolute;z-index:21;left:50%;bottom:18px;transform:translateX(-50%);width:min(420px,42vw);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:11px;padding:7px 10px;border:1px solid rgba(255,255,255,.08);border-radius:11px;background:rgba(8,14,19,.72);backdrop-filter:blur(14px)}.day-progress span{display:grid;gap:1px;min-width:150px;white-space:nowrap}.day-progress span b{font-size:calc(9px * var(--clu-text-scale,1));font-weight:800}.day-progress span small{font-size:calc(7px * var(--clu-text-scale,1));opacity:.5}.day-progress>div{height:5px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}.day-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#4fd3dc,#9cecf0);transition:width .2s linear}.time-notices{position:absolute;z-index:40;left:18px;bottom:76px;width:min(390px,calc(100vw - 36px));display:grid;gap:6px;pointer-events:none}.pause-entry-notice{padding:8px 11px;border:1px solid rgba(79,211,220,.22);border-radius:10px;background:rgba(11,31,36,.94);font-size:calc(10px * var(--clu-text-scale,1));line-height:1.4;box-shadow:0 8px 30px rgba(0,0,0,.25)}.pause-entry-notice--warning{border-color:rgba(239,184,75,.3);color:#f2cf80}.project-trace-actions{display:flex;align-items:center}.project-trace-actions button.active{border-color:rgba(79,211,220,.42);background:rgba(79,211,220,.16)}@keyframes money-pulse{0%{opacity:0;transform:translate(-50%,10px) scale(.88)}10%{opacity:1;transform:translate(-50%,4px) scale(1.08)}22%{transform:translate(-50%,2px) scale(1)}78%{opacity:1;transform:translate(-50%,-2px) scale(1)}100%{opacity:0;transform:translate(-50%,-18px) scale(1.03)}}
-.help-backdrop{position:absolute;inset:0;z-index:78;background:rgba(0,0,0,.58);backdrop-filter:blur(10px);display:grid;place-items:center;padding:18px}.game-shell{position:fixed;inset:0;z-index:9999;width:100%;height:100%;min-height:100vh;overflow:hidden;background:#091015;color:#edf6f7;font-family:Inter,ui-sans-serif,system-ui,sans-serif;color-scheme:dark}.challenge-result-backdrop{position:absolute;inset:0;z-index:75;background:rgba(0,0,0,.58);backdrop-filter:blur(10px);display:grid;place-items:center;padding:18px}.challenge-clock{display:grid;gap:1px;min-width:92px;padding:5px 8px;border:1px solid rgba(242,193,64,.25);border-radius:9px;background:rgba(105,76,13,.13);color:#ffe18a}.challenge-clock small{font-size:calc(7px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.08em;opacity:.6}.challenge-clock strong{font-size:calc(11px * var(--clu-text-scale,1));font-variant-numeric:tabular-nums}.challenge-clock.ended{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#bfc9cc}.topbar{position:absolute;z-index:30;top:14px;min-height:58px;padding:8px 11px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(8,14,19,.84);backdrop-filter:blur(16px);display:flex;align-items:center;gap:12px;box-shadow:0 10px 34px rgba(0,0,0,.22)}.topbar--brand{left:16px;right:auto;width:max-content;max-width:min(390px,42vw);padding-left:14px}.topbar--stats{right:16px;left:auto;width:max-content;max-width:calc(100vw - 470px)}.brand{display:flex;align-items:center;gap:10px;min-width:0}.brand>b{font-size:calc(20px * var(--clu-text-scale,1));letter-spacing:.08em}.brand span,.top-kpis span{display:grid;min-width:0}.brand strong{max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brand small,.top-kpis small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.48;margin-top:2px}.top-kpis{display:flex;gap:11px;align-items:center}.top-kpis strong{font-size:calc(12px * var(--clu-text-scale,1));white-space:nowrap}.debt-kpi-button{display:grid;gap:2px;min-width:92px;padding:5px 9px;border:1px solid rgba(255,104,112,.24);border-radius:10px;background:rgba(175,44,54,.10);color:inherit;text-align:left;cursor:pointer}.debt-kpi-button:hover,.debt-kpi-button:focus-visible{border-color:rgba(255,104,112,.5);background:rgba(175,44,54,.17);outline:none}.debt-kpi-button small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.66;margin:0}.debt-kpi-button strong{color:#ff6f79;font-size:calc(12px * var(--clu-text-scale,1));font-variant-numeric:tabular-nums}.debt{color:#ff9c9c}.day-action{position:relative;display:flex}.day-button,.bilan-button,.menu-button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);color:inherit;border-radius:11px;padding:9px 12px;cursor:pointer}.day-button{background:rgba(77,211,220,.16);border-color:rgba(77,211,220,.32);white-space:nowrap}.bilan-button{display:flex;align-items:center;gap:6px;white-space:nowrap}.bilan-button b{font-size:calc(13px * var(--clu-text-scale,1))}.bilan-button span{font-size:calc(10px * var(--clu-text-scale,1));font-weight:700}.day-button:disabled{opacity:.4;cursor:not-allowed}.day-tooltip{position:absolute;right:0;top:46px;width:290px;padding:9px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:#10191f;color:#edf6f7;font-size:calc(10px * var(--clu-text-scale,1));line-height:1.45;box-shadow:0 14px 34px rgba(0,0,0,.42);opacity:0;pointer-events:none;transform:translateY(-3px);transition:opacity .15s ease,transform .15s ease;z-index:80}.day-action:hover .day-tooltip,.day-action:focus-within .day-tooltip{opacity:1;transform:translateY(0)}.menu-button{font-size:calc(17px * var(--clu-text-scale,1))}.city-search{position:relative;width:210px;flex:none}.city-search>input{width:100%;height:38px;padding:0 12px 0 32px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:#101a20;color:#edf6f7;outline:none}.city-search>input:focus{border-color:rgba(79,211,220,.52);box-shadow:0 0 0 3px rgba(79,211,220,.08)}.search-icon{position:absolute;left:11px;top:8px;font-size:calc(16px * var(--clu-text-scale,1));opacity:.55;z-index:2}.city-suggestions{position:absolute;left:0;right:0;top:44px;padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#0e171d;box-shadow:0 18px 50px rgba(0,0,0,.48);display:grid;gap:3px}.city-suggestions button{border:0;background:transparent;color:inherit;border-radius:8px;padding:8px 9px;text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer}.city-suggestions button:hover{background:rgba(79,211,220,.1)}.city-suggestions span{display:grid}.city-suggestions small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.48;margin-top:2px}.city-search-empty{position:absolute;left:0;right:0;top:44px;padding:10px 11px;border-radius:11px;border:1px solid rgba(255,255,255,.1);background:#0e171d;box-shadow:0 18px 50px rgba(0,0,0,.42);font-size:calc(10px * var(--clu-text-scale,1));line-height:1.4;color:#b7c1c7}.project-dock{position:absolute;z-index:26;top:91px;left:50%;transform:translateX(-50%);width:min(1180px,calc(100vw - 210px));min-height:96px;padding:10px 12px;border:1px solid rgba(79,211,220,.28);border-radius:15px;background:rgba(7,14,19,.91);backdrop-filter:blur(18px);box-shadow:0 16px 45px rgba(0,0,0,.34);display:grid;grid-template-columns:minmax(200px,1fr) auto;grid-template-areas:'copy stats' 'routing buttons';align-items:center;gap:8px 13px}.project-dock.with-panel{left:575px;right:18px;width:auto;transform:none}.project-dock.edit-focus{left:16px;right:16px;width:auto;transform:none;grid-template-columns:minmax(190px,1fr) minmax(360px,auto);grid-template-areas:'copy stats' 'edit edit' 'routing buttons'}.project-dock.edit-focus .project-stats{display:grid;grid-template-columns:repeat(5,minmax(76px,1fr));min-width:0}.project-dock.edit-focus .project-stats span{min-width:0}.project-dock.edit-focus .project-copy{min-width:0}.project-dock.warning{border-color:rgba(242,179,80,.46)}.project-copy{grid-area:copy;display:grid;gap:2px;min-width:190px}.project-copy strong{font-size:calc(13px * var(--clu-text-scale,1))}.project-copy small{font-size:calc(10px * var(--clu-text-scale,1));opacity:.58;line-height:1.35}.project-kicker{font-size:calc(8px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.13em;color:#75dbe2}.project-stats{grid-area:stats;display:flex;gap:7px;min-width:0}.project-stats span{min-width:92px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.045);display:grid;gap:1px}.project-stats small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.48}.project-stats b{font-size:calc(11px * var(--clu-text-scale,1))}.project-stats em{font-size:calc(8px * var(--clu-text-scale,1));font-style:normal;color:#83dfe5;margin-top:1px}.project-preview-stat{box-shadow:inset 0 0 0 1px rgba(79,211,220,.16);background:rgba(79,211,220,.065)!important}.project-preview-over{box-shadow:inset 0 0 0 1px rgba(255,121,121,.32);background:rgba(176,55,55,.1)!important}.project-preview-over b,.project-preview-over em{color:#ff9d9d!important}.project-warning b{color:#f0bd68}.project-edit-actions,.project-routing-actions,.project-buttons{display:flex;gap:6px;align-items:center;min-width:0}.project-routing-actions{grid-area:routing}.project-buttons{grid-area:buttons;justify-content:flex-end;flex-wrap:wrap}.project-edit-actions{grid-area:edit}.project-routing-actions{padding:4px 6px;border-radius:10px;background:rgba(6,13,18,.38);border:1px solid rgba(255,255,255,.06)}.project-routing-actions>span{display:grid;min-width:54px}.project-routing-actions small{font-size:calc(7px * var(--clu-text-scale,1));opacity:.45}.project-routing-actions b{font-size:calc(9px * var(--clu-text-scale,1))}.project-routing-actions button{padding:7px 8px!important;font-size:calc(9px * var(--clu-text-scale,1))}.project-routing-actions button.active{background:rgba(79,211,220,.16)!important;border-color:rgba(79,211,220,.38)!important;color:#a9f7fb}.project-edit-actions{min-width:0}.selected-edit-station{display:grid;min-width:140px;max-width:220px;padding:6px 9px;border-radius:9px;background:rgba(79,211,220,.08);border:1px solid rgba(79,211,220,.14)}.selected-edit-station small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.selected-edit-station b{font-size:calc(10px * var(--clu-text-scale,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.danger-edit{color:#ff9d9d!important}.project-dock button:disabled{opacity:.36;cursor:not-allowed}.project-dock button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:8px 10px;cursor:pointer;white-space:nowrap}.project-primary{background:rgba(79,211,220,.17)!important;border-color:rgba(79,211,220,.42)!important}.project-cancel{color:#ff9d9d!important}.project-history-actions{display:flex;gap:4px;padding-right:3px;border-right:1px solid rgba(255,255,255,.08)}.project-history-actions button{padding:8px 9px}.project-history-actions span{display:none;font-size:calc(9px * var(--clu-text-scale,1))}.bilan-backdrop{position:absolute;inset:0;z-index:64;background:rgba(0,0,0,.5);backdrop-filter:blur(9px);display:grid;place-items:center}.tool-dock{position:absolute;z-index:20;left:18px;top:94px;display:grid;gap:6px;padding:7px;border-radius:15px;border:1px solid rgba(255,255,255,.09);background:rgba(8,14,19,.76);backdrop-filter:blur(16px)}.tool-dock button{position:relative;width:56px;min-height:49px;border:0;border-radius:10px;background:transparent;color:inherit;display:grid;place-items:center;gap:1px;cursor:pointer}.tool-dock button.active{background:rgba(255,255,255,.10)}.tool-dock b{font-size:calc(16px * var(--clu-text-scale,1))}.tool-dock span{font-size:calc(8px * var(--clu-text-scale,1));opacity:.6}.tool-dock i{position:absolute;right:3px;top:3px;min-width:15px;height:15px;padding:0 3px;border-radius:99px;background:#f5b45f;color:#111;font:700 calc(9px * var(--clu-text-scale,1))/15px sans-serif}.side-panel{position:absolute;z-index:17;left:87px;top:94px;bottom:18px;width:min(410px,calc(100vw - 120px));border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(8,14,19,.86);backdrop-filter:blur(20px);box-shadow:0 18px 55px rgba(0,0,0,.28);overflow:hidden}.panel-top{height:38px;padding:0 12px 0 16px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;font-size:calc(10px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.12em;opacity:.65}.panel-top-actions{display:flex;align-items:center;gap:8px;padding-left:6px}.panel-top button{width:28px;height:28px;border:0;background:transparent;color:inherit;font-size:calc(20px * var(--clu-text-scale,1));cursor:pointer;display:grid;place-items:center}.panel-top-actions button:first-child{border:1px solid rgba(79,211,220,.14);border-radius:8px;color:#9cecf0;font-size:calc(12px * var(--clu-text-scale,1));font-weight:800}.panel-top-actions button:last-child{opacity:.78}.panel-scroll{height:calc(100% - 38px);overflow:auto;padding:18px;scrollbar-width:thin}.menu-backdrop,.action-backdrop,.borrow-confirmation-backdrop{position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.44);backdrop-filter:blur(8px);display:grid;place-items:center}.borrow-confirmation-backdrop{z-index:66;background:rgba(0,0,0,.56)}.pause-menu{width:min(390px,calc(100vw - 40px));animation:pause-in .18s ease-out;padding:22px;border-radius:20px;background:#10181e;border:1px solid rgba(255,255,255,.12);display:grid;gap:9px;box-shadow:0 24px 80px rgba(0,0,0,.45)}.pause-menu h2{margin:2px 0 0}.pause-hero p{margin:5px 0 8px;font-size:calc(11px * var(--clu-text-scale,1));opacity:.55}.pause-rules{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 10px}.pause-rules span{padding:5px 7px;border-radius:999px;background:rgba(255,255,255,.05);font-size:calc(9px * var(--clu-text-scale,1));color:rgba(255,255,255,.62)}.pause-menu button{padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.055);color:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:11px;transition:transform .16s ease,background .16s ease,border-color .16s ease}.pause-menu button:hover{transform:translateY(-1px);background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18)}.pause-menu button span{display:grid;gap:2px}.pause-menu button small{opacity:.5}.pause-menu button.resume{background:rgba(69,211,219,.14);border-color:rgba(69,211,219,.35)}.settings-dialog{width:min(820px,calc(100vw - 40px));max-height:min(760px,calc(100vh - 40px));display:grid;grid-template-rows:auto minmax(0,1fr);border-radius:20px;background:#10181e;border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 80px rgba(0,0,0,.45);overflow:hidden}.settings-dialog__header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 19px;border-bottom:1px solid rgba(255,255,255,.08)}.settings-dialog__header h2{margin:2px 0 0;font-size:calc(20px * var(--clu-text-scale,1))}.settings-dialog__header button{width:34px;height:34px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:rgba(255,255,255,.05);color:inherit;font-size:calc(21px * var(--clu-text-scale,1));cursor:pointer}.settings-dialog__scroll{min-height:0;overflow:auto;padding:18px;scrollbar-width:thin}.action-dialog{width:min(430px,calc(100vw - 38px));padding:22px;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:#10191f;box-shadow:0 24px 80px rgba(0,0,0,.5)}.action-dialog h3{margin:5px 0 7px}.action-dialog p{margin:0;font-size:calc(12px * var(--clu-text-scale,1));line-height:1.6;opacity:.72}.borrow-confirmation-dialog{width:min(470px,calc(100vw - 38px));padding:22px;border-radius:18px;border:1px solid rgba(79,211,220,.22);background:#10191f;box-shadow:0 24px 80px rgba(0,0,0,.55)}.borrow-confirmation-dialog h3{margin:5px 0 7px}.borrow-confirmation-dialog>p{margin:0;font-size:calc(12px * var(--clu-text-scale,1));line-height:1.55;opacity:.72}.borrow-confirmation-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:15px}.borrow-confirmation-summary span{display:grid;gap:3px;padding:10px;border-radius:10px;background:rgba(255,255,255,.045)}.borrow-confirmation-summary small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.borrow-confirmation-summary strong{font-size:calc(11px * var(--clu-text-scale,1));overflow-wrap:anywhere}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.dialog-actions button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:inherit;border-radius:9px;padding:8px 11px;cursor:pointer}.dialog-actions .finance-action{background:rgba(79,211,220,.16);border-color:rgba(79,211,220,.38)}.station-name-backdrop{position:absolute;inset:0;z-index:57;background:rgba(0,0,0,.38);backdrop-filter:blur(5px);display:grid;place-items:center;padding:12px;box-sizing:border-box}.station-name-dialog{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:18px 20px;border:1px solid rgba(255,255,255,.13);border-radius:18px;background:#0f181e;box-shadow:0 24px 70px rgba(0,0,0,.48);overflow:auto;scrollbar-width:thin}.station-name-dialog h3{margin:6px 0}.station-name-dialog p{font-size:calc(11px * var(--clu-text-scale,1));line-height:1.55;opacity:.62}.station-name-dialog input{width:100%;box-sizing:border-box;margin:8px 0 10px;padding:10px 11px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:#142027;color:inherit;outline:none}.station-name-suggestions{display:grid;gap:7px;margin:10px 0}.station-name-suggestions__head{display:flex;align-items:center;justify-content:space-between;gap:10px}.station-name-suggestions__head strong,.station-name-free>span,.station-pmr-choice>div>strong{font-size:calc(9px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.06em;opacity:.72}.station-name-suggestions__head button{padding:5px 7px!important;font-size:calc(8px * var(--clu-text-scale,1));opacity:.78}.station-name-refresh{width:30px;height:30px;display:grid;place-items:center;padding:0!important;font-size:17px!important;line-height:1;opacity:.9!important}.station-name-suggestions>div:last-child{display:flex;flex-wrap:wrap;gap:6px}.station-name-suggestions>div:last-child button{padding:7px 8px;font-size:calc(9px * var(--clu-text-scale,1));text-align:left}.station-name-suggestions button.active{border-color:rgba(79,211,220,.48);background:rgba(79,211,220,.13)}.station-name-free{display:grid}.station-name-free input{margin-top:5px}.station-urban-preview{display:grid;gap:8px;padding:10px;border:1px solid rgba(79,211,220,.14);border-radius:11px;background:rgba(79,211,220,.035)}.station-urban-preview__head{display:flex;justify-content:flex-end;gap:12px;align-items:start}.station-urban-preview__head>span{display:grid;gap:2px}.station-urban-preview__head small,.station-urban-preview__places>small{font-size:calc(8px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.08em;opacity:.5}.station-urban-preview__head strong{font-size:calc(10px * var(--clu-text-scale,1))}.station-urban-preview__head em{margin-left:6px;font-size:calc(8px * var(--clu-text-scale,1));font-style:normal;color:#7ce2e8}.station-urban-preview__places{display:grid;gap:5px}.station-urban-preview__places>div{display:flex;flex-wrap:wrap;gap:5px}.station-urban-preview__places span{padding:4px 6px;border-radius:999px;background:rgba(255,255,255,.055);font-size:calc(8px * var(--clu-text-scale,1));line-height:1.1}.station-urban-preview__places p{margin:0;font-size:calc(9px * var(--clu-text-scale,1));opacity:.52}
+.help-backdrop{position:absolute;inset:0;z-index:78;background:rgba(0,0,0,.58);backdrop-filter:blur(10px);display:grid;place-items:center;padding:18px}.game-shell{position:fixed;inset:0;z-index:9999;width:100%;height:100%;min-height:100vh;overflow:hidden;background:#091015;color:#edf6f7;font-family:Inter,ui-sans-serif,system-ui,sans-serif;color-scheme:dark}.result-backdrop{position:absolute;inset:0;z-index:75;background:rgba(0,0,0,.58);backdrop-filter:blur(10px);display:grid;place-items:center;padding:18px}.topbar{position:absolute;z-index:30;top:14px;min-height:58px;padding:8px 11px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(8,14,19,.84);backdrop-filter:blur(16px);display:flex;align-items:center;gap:12px;box-shadow:0 10px 34px rgba(0,0,0,.22)}.topbar--brand{left:16px;right:auto;width:max-content;max-width:min(390px,42vw);padding-left:14px}.topbar--stats{right:16px;left:auto;width:max-content;max-width:calc(100vw - 470px)}.brand{display:flex;align-items:center;gap:10px;min-width:0}.brand>b{font-size:calc(20px * var(--clu-text-scale,1));letter-spacing:.08em}.brand span,.top-kpis span{display:grid;min-width:0}.brand strong{max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brand small,.top-kpis small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.48;margin-top:2px}.top-kpis{display:flex;gap:11px;align-items:center}.top-kpis strong{font-size:calc(12px * var(--clu-text-scale,1));white-space:nowrap}.debt-kpi-button{display:grid;gap:2px;min-width:92px;padding:5px 9px;border:1px solid rgba(255,104,112,.24);border-radius:10px;background:rgba(175,44,54,.10);color:inherit;text-align:left;cursor:pointer}.debt-kpi-button:hover,.debt-kpi-button:focus-visible{border-color:rgba(255,104,112,.5);background:rgba(175,44,54,.17);outline:none}.debt-kpi-button small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.66;margin:0}.debt-kpi-button strong{color:#ff6f79;font-size:calc(12px * var(--clu-text-scale,1));font-variant-numeric:tabular-nums}.debt{color:#ff9c9c}.day-action{position:relative;display:flex}.day-button,.bilan-button,.menu-button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);color:inherit;border-radius:11px;padding:9px 12px;cursor:pointer}.day-button{background:rgba(77,211,220,.16);border-color:rgba(77,211,220,.32);white-space:nowrap}.bilan-button{display:flex;align-items:center;gap:6px;white-space:nowrap}.bilan-button b{font-size:calc(13px * var(--clu-text-scale,1))}.bilan-button span{font-size:calc(10px * var(--clu-text-scale,1));font-weight:700}.day-button:disabled{opacity:.4;cursor:not-allowed}.day-tooltip{position:absolute;right:0;top:46px;width:290px;padding:9px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:#10191f;color:#edf6f7;font-size:calc(10px * var(--clu-text-scale,1));line-height:1.45;box-shadow:0 14px 34px rgba(0,0,0,.42);opacity:0;pointer-events:none;transform:translateY(-3px);transition:opacity .15s ease,transform .15s ease;z-index:80}.day-action:hover .day-tooltip,.day-action:focus-within .day-tooltip{opacity:1;transform:translateY(0)}.menu-button{font-size:calc(17px * var(--clu-text-scale,1))}.city-search{position:relative;width:210px;flex:none}.city-search>input{width:100%;height:38px;padding:0 12px 0 32px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:#101a20;color:#edf6f7;outline:none}.city-search>input:focus{border-color:rgba(79,211,220,.52);box-shadow:0 0 0 3px rgba(79,211,220,.08)}.search-icon{position:absolute;left:11px;top:8px;font-size:calc(16px * var(--clu-text-scale,1));opacity:.55;z-index:2}.city-suggestions{position:absolute;left:0;right:0;top:44px;padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#0e171d;box-shadow:0 18px 50px rgba(0,0,0,.48);display:grid;gap:3px}.city-suggestions button{border:0;background:transparent;color:inherit;border-radius:8px;padding:8px 9px;text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer}.city-suggestions button:hover{background:rgba(79,211,220,.1)}.city-suggestions span{display:grid}.city-suggestions small{font-size:calc(9px * var(--clu-text-scale,1));opacity:.48;margin-top:2px}.city-search-empty{position:absolute;left:0;right:0;top:44px;padding:10px 11px;border-radius:11px;border:1px solid rgba(255,255,255,.1);background:#0e171d;box-shadow:0 18px 50px rgba(0,0,0,.42);font-size:calc(10px * var(--clu-text-scale,1));line-height:1.4;color:#b7c1c7}.project-dock{position:absolute;z-index:26;top:91px;left:50%;transform:translateX(-50%);width:min(1180px,calc(100vw - 210px));min-height:96px;padding:10px 12px;border:1px solid rgba(79,211,220,.28);border-radius:15px;background:rgba(7,14,19,.91);backdrop-filter:blur(18px);box-shadow:0 16px 45px rgba(0,0,0,.34);display:grid;grid-template-columns:minmax(200px,1fr) auto;grid-template-areas:'copy stats' 'routing buttons';align-items:center;gap:8px 13px}.project-dock.with-panel{left:575px;right:18px;width:auto;transform:none}.project-dock.edit-focus{left:16px;right:16px;width:auto;transform:none;grid-template-columns:minmax(190px,1fr) minmax(360px,auto);grid-template-areas:'copy stats' 'edit edit' 'routing buttons'}.project-dock.edit-focus .project-stats{display:grid;grid-template-columns:repeat(5,minmax(76px,1fr));min-width:0}.project-dock.edit-focus .project-stats span{min-width:0}.project-dock.edit-focus .project-copy{min-width:0}.project-dock.warning{border-color:rgba(242,179,80,.46)}.project-copy{grid-area:copy;display:grid;gap:2px;min-width:190px}.project-copy strong{font-size:calc(13px * var(--clu-text-scale,1))}.project-copy small{font-size:calc(10px * var(--clu-text-scale,1));opacity:.58;line-height:1.35}.project-kicker{font-size:calc(8px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.13em;color:#75dbe2}.project-stats{grid-area:stats;display:flex;gap:7px;min-width:0}.project-stats span{min-width:92px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.045);display:grid;gap:1px}.project-stats small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.48}.project-stats b{font-size:calc(11px * var(--clu-text-scale,1))}.project-stats em{font-size:calc(8px * var(--clu-text-scale,1));font-style:normal;color:#83dfe5;margin-top:1px}.project-preview-stat{box-shadow:inset 0 0 0 1px rgba(79,211,220,.16);background:rgba(79,211,220,.065)!important}.project-preview-over{box-shadow:inset 0 0 0 1px rgba(255,121,121,.32);background:rgba(176,55,55,.1)!important}.project-preview-over b,.project-preview-over em{color:#ff9d9d!important}.project-warning b{color:#f0bd68}.project-edit-actions,.project-routing-actions,.project-buttons{display:flex;gap:6px;align-items:center;min-width:0}.project-routing-actions{grid-area:routing}.project-buttons{grid-area:buttons;justify-content:flex-end;flex-wrap:wrap}.project-edit-actions{grid-area:edit}.project-routing-actions{padding:4px 6px;border-radius:10px;background:rgba(6,13,18,.38);border:1px solid rgba(255,255,255,.06)}.project-routing-actions>span{display:grid;min-width:54px}.project-routing-actions small{font-size:calc(7px * var(--clu-text-scale,1));opacity:.45}.project-routing-actions b{font-size:calc(9px * var(--clu-text-scale,1))}.project-routing-actions button{padding:7px 8px!important;font-size:calc(9px * var(--clu-text-scale,1))}.project-routing-actions button.active{background:rgba(79,211,220,.16)!important;border-color:rgba(79,211,220,.38)!important;color:#a9f7fb}.project-edit-actions{min-width:0}.selected-edit-station{display:grid;min-width:140px;max-width:220px;padding:6px 9px;border-radius:9px;background:rgba(79,211,220,.08);border:1px solid rgba(79,211,220,.14)}.selected-edit-station small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.selected-edit-station b{font-size:calc(10px * var(--clu-text-scale,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.danger-edit{color:#ff9d9d!important}.project-dock button:disabled{opacity:.36;cursor:not-allowed}.project-dock button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.055);color:inherit;border-radius:9px;padding:8px 10px;cursor:pointer;white-space:nowrap}.project-primary{background:rgba(79,211,220,.17)!important;border-color:rgba(79,211,220,.42)!important}.project-cancel{color:#ff9d9d!important}.project-history-actions{display:flex;gap:4px;padding-right:3px;border-right:1px solid rgba(255,255,255,.08)}.project-history-actions button{padding:8px 9px}.project-history-actions span{display:none;font-size:calc(9px * var(--clu-text-scale,1))}.bilan-backdrop{position:absolute;inset:0;z-index:64;background:rgba(0,0,0,.5);backdrop-filter:blur(9px);display:grid;place-items:center}.tool-dock{position:absolute;z-index:20;left:18px;top:94px;display:grid;gap:6px;padding:7px;border-radius:15px;border:1px solid rgba(255,255,255,.09);background:rgba(8,14,19,.76);backdrop-filter:blur(16px)}.tool-dock button{position:relative;width:56px;min-height:49px;border:0;border-radius:10px;background:transparent;color:inherit;display:grid;place-items:center;gap:1px;cursor:pointer}.tool-dock button.active{background:rgba(255,255,255,.10)}.tool-dock b{font-size:calc(16px * var(--clu-text-scale,1))}.tool-dock span{font-size:calc(8px * var(--clu-text-scale,1));opacity:.6}.tool-dock i{position:absolute;right:3px;top:3px;min-width:15px;height:15px;padding:0 3px;border-radius:99px;background:#f5b45f;color:#111;font:700 calc(9px * var(--clu-text-scale,1))/15px sans-serif}.side-panel{position:absolute;z-index:17;left:87px;top:94px;bottom:18px;width:min(410px,calc(100vw - 120px));border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(8,14,19,.86);backdrop-filter:blur(20px);box-shadow:0 18px 55px rgba(0,0,0,.28);overflow:hidden}.panel-top{height:38px;padding:0 12px 0 16px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;font-size:calc(10px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.12em;opacity:.65}.panel-top-actions{display:flex;align-items:center;gap:8px;padding-left:6px}.panel-top button{width:28px;height:28px;border:0;background:transparent;color:inherit;font-size:calc(20px * var(--clu-text-scale,1));cursor:pointer;display:grid;place-items:center}.panel-top-actions button:first-child{border:1px solid rgba(79,211,220,.14);border-radius:8px;color:#9cecf0;font-size:calc(12px * var(--clu-text-scale,1));font-weight:800}.panel-top-actions button:last-child{opacity:.78}.panel-scroll{height:calc(100% - 38px);overflow:auto;padding:18px;scrollbar-width:thin}.menu-backdrop,.action-backdrop,.borrow-confirmation-backdrop{position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.44);backdrop-filter:blur(8px);display:grid;place-items:center}.borrow-confirmation-backdrop{z-index:66;background:rgba(0,0,0,.56)}.pause-menu{width:min(390px,calc(100vw - 40px));animation:pause-in .18s ease-out;padding:22px;border-radius:20px;background:#10181e;border:1px solid rgba(255,255,255,.12);display:grid;gap:9px;box-shadow:0 24px 80px rgba(0,0,0,.45)}.pause-menu h2{margin:2px 0 0}.pause-hero p{margin:5px 0 8px;font-size:calc(11px * var(--clu-text-scale,1));opacity:.55}.pause-rules{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 10px}.pause-rules span{padding:5px 7px;border-radius:999px;background:rgba(255,255,255,.05);font-size:calc(9px * var(--clu-text-scale,1));color:rgba(255,255,255,.62)}.pause-menu button{padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.055);color:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:11px;transition:transform .16s ease,background .16s ease,border-color .16s ease}.pause-menu button:hover{transform:translateY(-1px);background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18)}.pause-menu button span{display:grid;gap:2px}.pause-menu button small{opacity:.5}.pause-menu button.resume{background:rgba(69,211,219,.14);border-color:rgba(69,211,219,.35)}.settings-dialog{width:min(820px,calc(100vw - 40px));max-height:min(760px,calc(100vh - 40px));display:grid;grid-template-rows:auto minmax(0,1fr);border-radius:20px;background:#10181e;border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 80px rgba(0,0,0,.45);overflow:hidden}.settings-dialog__header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 19px;border-bottom:1px solid rgba(255,255,255,.08)}.settings-dialog__header h2{margin:2px 0 0;font-size:calc(20px * var(--clu-text-scale,1))}.settings-dialog__header button{width:34px;height:34px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:rgba(255,255,255,.05);color:inherit;font-size:calc(21px * var(--clu-text-scale,1));cursor:pointer}.settings-dialog__scroll{min-height:0;overflow:auto;padding:18px;scrollbar-width:thin}.action-dialog{width:min(430px,calc(100vw - 38px));padding:22px;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:#10191f;box-shadow:0 24px 80px rgba(0,0,0,.5)}.action-dialog h3{margin:5px 0 7px}.action-dialog p{margin:0;font-size:calc(12px * var(--clu-text-scale,1));line-height:1.6;opacity:.72}.borrow-confirmation-dialog{width:min(470px,calc(100vw - 38px));padding:22px;border-radius:18px;border:1px solid rgba(79,211,220,.22);background:#10191f;box-shadow:0 24px 80px rgba(0,0,0,.55)}.borrow-confirmation-dialog h3{margin:5px 0 7px}.borrow-confirmation-dialog>p{margin:0;font-size:calc(12px * var(--clu-text-scale,1));line-height:1.55;opacity:.72}.borrow-confirmation-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:15px}.borrow-confirmation-summary span{display:grid;gap:3px;padding:10px;border-radius:10px;background:rgba(255,255,255,.045)}.borrow-confirmation-summary small{font-size:calc(8px * var(--clu-text-scale,1));opacity:.5}.borrow-confirmation-summary strong{font-size:calc(11px * var(--clu-text-scale,1));overflow-wrap:anywhere}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.dialog-actions button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:inherit;border-radius:9px;padding:8px 11px;cursor:pointer}.dialog-actions .finance-action{background:rgba(79,211,220,.16);border-color:rgba(79,211,220,.38)}.station-name-backdrop{position:absolute;inset:0;z-index:57;background:rgba(0,0,0,.38);backdrop-filter:blur(5px);display:grid;place-items:center;padding:12px;box-sizing:border-box}.station-name-dialog{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:18px 20px;border:1px solid rgba(255,255,255,.13);border-radius:18px;background:#0f181e;box-shadow:0 24px 70px rgba(0,0,0,.48);overflow:auto;scrollbar-width:thin}.station-name-dialog h3{margin:6px 0}.station-name-dialog p{font-size:calc(11px * var(--clu-text-scale,1));line-height:1.55;opacity:.62}.station-name-dialog input{width:100%;box-sizing:border-box;margin:8px 0 10px;padding:10px 11px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:#142027;color:inherit;outline:none}.station-name-suggestions{display:grid;gap:7px;margin:10px 0}.station-name-suggestions__head{display:flex;align-items:center;justify-content:space-between;gap:10px}.station-name-suggestions__head strong,.station-name-free>span,.station-pmr-choice>div>strong{font-size:calc(9px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.06em;opacity:.72}.station-name-suggestions__head button{padding:5px 7px!important;font-size:calc(8px * var(--clu-text-scale,1));opacity:.78}.station-name-refresh{width:30px;height:30px;display:grid;place-items:center;padding:0!important;font-size:17px!important;line-height:1;opacity:.9!important}.station-name-suggestions>div:last-child{display:flex;flex-wrap:wrap;gap:6px}.station-name-suggestions>div:last-child button{padding:7px 8px;font-size:calc(9px * var(--clu-text-scale,1));text-align:left}.station-name-suggestions button.active{border-color:rgba(79,211,220,.48);background:rgba(79,211,220,.13)}.station-name-free{display:grid}.station-name-free input{margin-top:5px}.station-urban-preview{display:grid;gap:8px;padding:10px;border:1px solid rgba(79,211,220,.14);border-radius:11px;background:rgba(79,211,220,.035)}.station-urban-preview__head{display:flex;justify-content:flex-end;gap:12px;align-items:start}.station-urban-preview__head>span{display:grid;gap:2px}.station-urban-preview__head small,.station-urban-preview__places>small{font-size:calc(8px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.08em;opacity:.5}.station-urban-preview__head strong{font-size:calc(10px * var(--clu-text-scale,1))}.station-urban-preview__head em{margin-left:6px;font-size:calc(8px * var(--clu-text-scale,1));font-style:normal;color:#7ce2e8}.station-urban-preview__places{display:grid;gap:5px}.station-urban-preview__places>div{display:flex;flex-wrap:wrap;gap:5px}.station-urban-preview__places span{padding:4px 6px;border-radius:999px;background:rgba(255,255,255,.055);font-size:calc(8px * var(--clu-text-scale,1));line-height:1.1}.station-urban-preview__places p{margin:0;font-size:calc(9px * var(--clu-text-scale,1));opacity:.52}
 .station-pmr-choice{display:grid;gap:8px;margin:5px 0 12px;padding:10px;border:1px solid rgba(255,255,255,.09);border-radius:11px;background:rgba(255,255,255,.025)}.station-pmr-choice>div:first-child{display:grid;gap:3px}.station-pmr-choice>div>small{font-size:calc(8px * var(--clu-text-scale,1));line-height:1.35;opacity:.5}.station-pmr-buttons{display:grid;grid-template-columns:1fr 1fr;gap:6px}.station-pmr-buttons button{display:flex;align-items:center;justify-content:center;gap:5px;font-size:calc(9px * var(--clu-text-scale,1))}.station-pmr-buttons button.active{border-color:rgba(91,222,162,.42);background:rgba(91,222,162,.10)}.station-pmr-buttons small{font-size:calc(7px * var(--clu-text-scale,1));opacity:.7}.station-name-actions{display:grid;grid-template-columns:auto 1fr;gap:8px}.station-name-dialog button{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.055);color:inherit;cursor:pointer}.station-name-dialog .confirm{border-color:rgba(79,211,220,.38);background:rgba(79,211,220,.16)}.station-name-dialog .cancel{color:#ffc0c0}.outside-territory{padding:9px 10px;border-radius:9px;background:rgba(238,172,70,.08);border:1px solid rgba(238,172,70,.16)}.outside-territory strong{color:#f1bd6e}.bankruptcy-backdrop{position:absolute;inset:0;z-index:58;background:rgba(20,4,7,.65);backdrop-filter:blur(9px);display:grid;place-items:center}.bankruptcy-card{width:min(470px,calc(100vw - 40px));padding:24px;border:1px solid rgba(255,105,105,.28);border-radius:20px;background:#171014;box-shadow:0 28px 90px rgba(0,0,0,.55)}.bankruptcy-card h2{margin:4px 0 8px;color:#ff9393}.bankruptcy-card p{font-size:calc(12px * var(--clu-text-scale,1));line-height:1.6;opacity:.72}.bankruptcy-card>div{display:flex;gap:8px;margin-top:16px}.bankruptcy-card button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:inherit;border-radius:10px;padding:9px 12px;cursor:pointer}.creation-backdrop{position:absolute;inset:0;z-index:55;background:rgba(0,0,0,.36);backdrop-filter:blur(7px);display:grid;place-items:center;padding:12px;box-sizing:border-box}.creation-modal{width:min(500px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:18px 18px 10px;border-radius:20px;background:#0f181e;border:1px solid rgba(255,255,255,.12);box-shadow:0 28px 90px rgba(0,0,0,.5);overflow:hidden}.create-line-button{margin-top:3px;border-top:1px solid rgba(255,255,255,.07)!important}.create-line-button b{font-size:calc(22px * var(--clu-text-scale,1))!important;color:#7ce6ec}.morale-kpi{padding:4px 7px;border-radius:8px}.morale-very-happy{background:rgba(26,112,69,.22);color:#6ce7a3}.morale-happy{background:rgba(66,129,75,.12);color:#9ee8b5}.morale-medium{background:rgba(173,143,46,.11);color:#f2d36d}.morale-tense{background:rgba(168,98,37,.13);color:#f3aa62}.morale-unhappy{background:rgba(163,58,58,.13);color:#ff8b8b}.morale-critical{background:rgba(128,27,27,.24);color:#ff6262}.eyebrow{font-size:calc(9px * var(--clu-text-scale,1));text-transform:uppercase;letter-spacing:.14em;opacity:.5}@keyframes pause-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}@media(max-width:1180px){.city-search{width:170px}.top-kpis .passengers-kpi{display:none}.project-dock,.project-dock.with-panel{left:96px;right:16px;width:auto;transform:none;grid-template-columns:minmax(190px,1fr) auto}.project-stats span:nth-child(-n+2){display:none}.project-dock.edit-focus .project-stats{grid-template-columns:repeat(3,minmax(72px,1fr))}.project-dock.edit-focus .project-stats span:nth-child(-n+2){display:none}.project-history-actions span{display:none}}@media(max-width:880px){.borrow-confirmation-summary{grid-template-columns:1fr} .date{display:none}.top-kpis .passengers-kpi,.top-kpis .morale-kpi{display:none}.brand{min-width:0}.city-search{display:none}.side-panel{left:78px;width:calc(100vw - 92px)}.tool-dock{left:10px}.topbar{left:10px;right:10px}.day-button{margin-left:auto}.bilan-button span{display:none}.bilan-button{padding:9px 10px}.project-dock,.project-dock.with-panel,.project-dock.edit-focus{left:12px;right:12px;width:auto;transform:none;top:88px;grid-template-columns:1fr;grid-template-areas:'copy' 'routing' 'edit' 'buttons';gap:7px}.project-stats,.project-dock.edit-focus .project-stats{display:none}.project-edit-actions{flex-wrap:wrap;width:100%}.selected-edit-station{flex:1}.project-routing-actions{width:max-content;max-width:100%;flex-wrap:wrap}.project-buttons{justify-content:flex-start;width:100%}}
 
 /* V45 polish final — recherche, lisibilité financière et préparation d'exploitation */
@@ -3018,7 +3493,7 @@ onUnmounted(() => {
 @media(max-width:1080px){.topbar--brand{max-width:34vw}.topbar--stats{max-width:62vw}.top-kpis{gap:8px}}
 @media(min-width:821px){.topbar--stats .passengers-kpi,.topbar--stats .morale-kpi{display:grid!important}}
 @media(min-width:761px) and (max-width:880px){.topbar--brand{left:10px;right:auto}.topbar--stats{right:10px;left:auto}}
-@media(max-width:760px){.topbar--brand{left:8px;right:auto;top:8px;max-width:46vw;min-height:50px}.topbar--stats{right:8px;left:auto;top:8px;max-width:50vw;min-height:50px}.topbar--stats .morale-kpi,.topbar--stats .passengers-kpi,.topbar--stats .challenge-clock{display:none}.top-kpis{gap:5px}.debt-kpi-button{min-width:0}.brand small{display:none}.line-visibility-panel{position:fixed;right:56px;bottom:145px;width:min(320px,calc(100vw - 76px));max-height:calc(100vh - 180px)}.line-social-panel{position:fixed;z-index:29;right:56px;top:96px;bottom:96px;width:min(450px,calc(100vw - 76px));max-height:none}}
+@media(max-width:760px){.topbar--brand{left:8px;right:auto;top:8px;max-width:46vw;min-height:50px}.topbar--stats{right:8px;left:auto;top:8px;max-width:50vw;min-height:50px}.topbar--stats .morale-kpi,.topbar--stats .passengers-kpi,.topbar--stats .top-kpis{gap:5px}.debt-kpi-button{min-width:0}.brand small{display:none}.line-visibility-panel{position:fixed;right:56px;bottom:145px;width:min(320px,calc(100vw - 76px));max-height:calc(100vh - 180px)}.line-social-panel{position:fixed;z-index:29;right:56px;top:96px;bottom:96px;width:min(450px,calc(100vw - 76px));max-height:none}}
 
 </style>
 
@@ -3039,7 +3514,216 @@ onUnmounted(() => {
 /* Online Phase 2.9 — permissions lisibles + publication d'une sauvegarde existante. */
 .online-permission-lock{min-height:220px;display:grid;place-items:center;align-content:center;gap:7px;padding:24px;text-align:center;border:1px dashed rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.025);color:rgba(238,248,252,.78)}
 .online-permission-lock>span{width:44px;height:44px;display:grid;place-items:center;border-radius:999px;background:rgba(255,255,255,.06);font-size:20px;filter:grayscale(1)}.online-permission-lock strong{font-size:14px}.online-permission-lock p{margin:0;max-width:310px;font-size:11px;line-height:1.45}.online-permission-lock small{max-width:330px;font-size:9px;line-height:1.45;opacity:.5}
-.settings-online-section{margin:14px 0 2px;padding:14px 15px;border:1px solid rgba(86,220,229,.22);border-radius:14px;background:linear-gradient(135deg,rgba(58,186,197,.09),rgba(255,255,255,.018));display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}.settings-online-section>div{display:grid;gap:3px}.settings-online-section strong{font-size:12px}.settings-online-section small{font-size:9px;line-height:1.45;opacity:.58}.settings-online-section>button{border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(255,255,255,.055);color:inherit;padding:9px 12px;cursor:pointer;font-weight:800}.settings-online-section>button.primary{border-color:rgba(83,218,227,.42);background:rgba(83,218,227,.14)}.settings-online-member{font-size:9px;opacity:.58}
+.settings-career-note{margin:14px 0 2px}.settings-online-section{margin:14px 0 2px;padding:14px 15px;border:1px solid rgba(86,220,229,.22);border-radius:14px;background:linear-gradient(135deg,rgba(58,186,197,.09),rgba(255,255,255,.018));display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}.settings-online-section>div{display:grid;gap:3px}.settings-online-section strong{font-size:12px}.settings-online-section small{font-size:9px;line-height:1.45;opacity:.58}.settings-online-section>button{border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(255,255,255,.055);color:inherit;padding:9px 12px;cursor:pointer;font-weight:800}.settings-online-section>button.primary{border-color:rgba(83,218,227,.42);background:rgba(83,218,227,.14)}.settings-online-member{font-size:9px;opacity:.58}
 .online-publish-backdrop{position:fixed;inset:0;z-index:10080;display:grid;place-items:center;padding:18px;background:rgba(3,10,15,.72);backdrop-filter:blur(10px)}.online-publish-dialog{width:min(720px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto;padding:20px;border:1px solid rgba(255,255,255,.13);border-radius:18px;background:#0e181f;color:#f2f8fa;box-shadow:0 28px 90px rgba(0,0,0,.58);display:grid;gap:14px}.online-publish-dialog>header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.online-publish-dialog h2{margin:3px 0 0;font-size:21px}.online-publish-dialog>header>button{width:34px;height:34px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:rgba(255,255,255,.045);color:inherit;font-size:19px;cursor:pointer}.online-publish-dialog>p{margin:0;font-size:10px;line-height:1.55;opacity:.65}.online-publish-grid{display:grid;grid-template-columns:1.3fr .85fr .85fr;gap:9px}.online-publish-grid>label{display:grid;gap:5px}.online-publish-grid>label>span{font-size:9px;font-weight:800;opacity:.72}.online-publish-grid input,.online-publish-grid select{min-height:39px;box-sizing:border-box;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:#111d25;color:inherit;padding:8px 9px}.online-publish-switch{grid-column:1/-1!important;display:flex!important;align-items:center!important;gap:9px;padding:10px;border:1px solid rgba(255,255,255,.07);border-radius:10px;background:rgba(255,255,255,.025)}.online-publish-switch input{min-height:auto;width:auto;accent-color:#5bd7de}.online-publish-switch>span{display:grid;gap:2px}.online-publish-switch small{font-size:8px;opacity:.5}.online-publish-error{padding:9px 11px;border:1px solid rgba(255,106,106,.28);border-radius:9px;background:rgba(180,50,50,.08);color:#ffb0b0!important;opacity:1!important}.online-publish-dialog>footer{display:flex;justify-content:flex-end;gap:8px}.online-publish-dialog>footer button{padding:9px 12px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:rgba(255,255,255,.05);color:inherit;cursor:pointer}.online-publish-dialog>footer button.primary{border-color:rgba(83,218,227,.4);background:rgba(83,218,227,.15);font-weight:850}.online-publish-dialog button:disabled{opacity:.42;cursor:not-allowed}
-@media(max-width:720px){.settings-online-section{grid-template-columns:1fr}.online-publish-grid{grid-template-columns:1fr}.online-publish-switch{grid-column:auto!important}.online-publish-dialog{width:calc(100vw - 18px);padding:15px}}
+@media(max-width:720px){.settings-online-section{grid-template-columns:1fr}.settings-career-note{margin-top:14px}.online-publish-grid{grid-template-columns:1fr}.online-publish-switch{grid-column:auto!important}.online-publish-dialog{width:calc(100vw - 18px);padding:15px}}
+</style>
+
+<style scoped>
+/* =========================================================
+ * V2 — Le Fil : pastille de nouveautés et bandeau en direct
+ * ========================================================= */
+.social-dock-button { position: relative; }
+
+.social-unread {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #ff6b6b;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  box-shadow: 0 0 0 2px rgb(8 14 19 / 92%);
+  animation: social-pop .5s cubic-bezier(.22, 1, .36, 1);
+}
+
+
+/* Vitesses du temps : boutons lisibles (×1 ×3 ×10 ×30). */
+.speed-tabs button { min-width: 34px; font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; }
+
+@keyframes social-pop {
+  0% { transform: scale(.4); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@media (min-width: 761px) {
+  /* Quatre vitesses : la barre de journée commence après les commandes de temps. */
+  .day-progress { left: 504px; transform: none; width: min(440px, calc(100vw - 600px)); }
+}
+
+
+/* V2 — outils de carte (calques, visibilité, Le Fil, assistant) : même famille que la barre de gauche. */
+.map-context-dock { right: 14px; gap: 2px; padding: 5px; border: 1px solid var(--cu-line); border-radius: 16px; background: var(--cu-panel); box-shadow: var(--cu-shadow), var(--cu-rim); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+.map-context-dock button { width: 40px; height: 40px; border: 0; border-radius: 11px; background: transparent; box-shadow: none; color: var(--cu-text-2); -webkit-backdrop-filter: none; backdrop-filter: none; transition: background .15s ease, color .15s ease; }
+.map-context-dock button:hover { background: var(--cu-hover); color: var(--cu-text); }
+.map-context-dock button.active { background: var(--cu-accent-soft); color: var(--cu-accent); border: 0; }
+.map-context-dock i { right: 1px; top: 1px; min-width: 16px; height: 16px; background: var(--cu-accent); color: var(--cu-accent-ink); font-family: var(--cu-font-display); font-size: 10px; font-weight: 700; }
+.map-context-dock i.insight-badge { min-width: 8px; width: 8px; height: 8px; padding: 0; right: 6px; top: 6px; }
+.map-context-dock .social-unread { top: 1px; right: 1px; box-shadow: 0 0 0 2px var(--cu-panel-solid); }
+
+/* V2 — menu de pause : les actions à gauche, l'état de la partie à droite. */
+.pause-window { width: min(880px, calc(100vw - 32px)); height: min(560px, calc(100dvh - 32px)); display: grid; overflow: hidden; animation: pause-in .18s ease-out; }
+.pause-split { --cu-list-width: 340px; height: 100%; }
+.pause-actions { padding: 14px 10px; }
+.pause-actions .pause-resume { background: var(--cu-accent-soft); }
+.pause-actions .pause-resume .cu-tile { background: var(--cu-accent); color: var(--cu-accent-ink); }
+.pause-actions .pause-quit { margin-top: 10px; }
+.pause-summary { gap: 22px; padding: 28px 30px; }
+.pause-summary__head { display: grid; gap: 6px; }
+.pause-summary__head h2 { margin: 0; font-family: var(--cu-font-display); font-size: calc(34px * var(--cu-s)); font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; }
+.pause-summary__head p { margin: 0; color: var(--cu-text-2); font-size: calc(14.5px * var(--cu-s)); }
+.pause-state { display: inline-flex; align-items: center; gap: 6px; width: max-content; padding: 4px 10px; border-radius: 999px; background: var(--cu-raised); color: var(--cu-text-2); font-size: calc(12.5px * var(--cu-s)); font-weight: 600; }
+.pause-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pause-hint { margin: 0; color: var(--cu-text-3); font-size: calc(12.5px * var(--cu-s)); }
+@media (max-width: 760px) { .pause-window { height: min(720px, calc(100dvh - 24px)); } .pause-summary { padding: 18px; } }
+
+/* V2 — paramètres : fenêtre à deux panneaux. */
+.settings-window { width: min(960px, calc(100vw - 32px)); height: min(680px, calc(100dvh - 32px)); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; animation: pause-in .18s ease-out; }
+.settings-window__body { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.settings-window__body :deep(.settings-v2) { min-height: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.settings-window .settings-online-section { margin: 0; padding: 12px 20px; border: 0; border-top: 1px solid var(--cu-line); border-radius: 0; background: var(--cu-list-bg); }
+.settings-window .settings-online-section strong { font-size: calc(14px * var(--cu-s)); }
+.settings-window .settings-online-section small { font-size: calc(12.5px * var(--cu-s)); opacity: 1; color: var(--cu-text-2); }
+.settings-window .settings-online-section .eyebrow { display: none; }
+.settings-window .settings-online-section > button { min-height: 38px; border-radius: 11px; font-weight: 600; }
+.settings-window .settings-online-section > button.primary { border-color: transparent; background: var(--cu-accent); color: var(--cu-accent-ink); }
+
+/* V2 — barres du haut et du temps : même famille que les panneaux. */
+.topbar { min-height: 60px; padding: 8px 12px; border: 1px solid var(--cu-line); border-radius: 18px; background: var(--cu-panel); box-shadow: var(--cu-shadow), var(--cu-rim); -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); color: var(--cu-text); font-family: var(--cu-font-body); }
+.brand > b { font-family: var(--cu-font-display); font-size: calc(24px * var(--cu-s)); font-weight: 700; letter-spacing: .06em; }
+.brand strong { font-size: calc(14.5px * var(--cu-s)); font-weight: 600; }
+.brand small, .top-kpis small { margin-top: 1px; color: var(--cu-text-2); font-size: calc(11.5px * var(--cu-s)); opacity: 1; }
+.top-kpis { gap: 16px; }
+.top-kpis strong { font-family: var(--cu-font-display); font-size: calc(17px * var(--cu-s)); font-weight: 700; font-variant-numeric: tabular-nums; }
+.top-kpis .morale-kpi { padding: 5px 9px; border-radius: 11px; }
+.menu-button { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border: 1px solid var(--cu-line); border-radius: 12px; background: var(--cu-raised); color: var(--cu-text); }
+.menu-button:hover { border-color: var(--cu-line-strong); }
+.time-controls { left: 16px; bottom: 16px; gap: 6px; padding: 6px; border: 1px solid var(--cu-line); border-radius: 16px; background: var(--cu-panel); box-shadow: var(--cu-shadow), var(--cu-rim); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); color: var(--cu-text); font-family: var(--cu-font-body); }
+.time-controls button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: transparent; color: var(--cu-text-2); font: inherit; font-size: calc(13.5px * var(--cu-s)); font-weight: 600; }
+.time-controls button:hover:not(:disabled) { background: var(--cu-hover); color: var(--cu-text); }
+.time-controls .time-toggle { display: inline-flex; align-items: center; gap: 7px; background: var(--cu-accent); color: var(--cu-accent-ink); }
+.time-controls .time-toggle:hover:not(:disabled) { background: var(--cu-accent); color: var(--cu-accent-ink); filter: brightness(1.06); }
+.time-controls .time-toggle[aria-pressed='true'] { background: var(--cu-raised-2, var(--cu-raised)); color: var(--cu-text); }
+/* Carrière : pas de pause pendant un contrat, seulement la vitesse. */
+.time-live { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 11px; background: var(--cu-raised-2, var(--cu-raised)); color: var(--cu-text); font-size: calc(13px * var(--cu-s)); font-weight: 600; white-space: nowrap; }
+.time-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--cu-green); box-shadow: 0 0 0 0 color-mix(in srgb, var(--cu-green) 60%, transparent); animation: time-live-pulse 1.8s ease-out infinite; }
+@keyframes time-live-pulse { to { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) { .time-live i { animation: none; } }
+.time-readout { min-width: 76px; padding: 0 4px; }
+.time-readout strong { font-family: var(--cu-font-display); font-size: calc(19px * var(--cu-s)) !important; font-weight: 700; line-height: 1.05; }
+.time-readout small { color: var(--cu-text-3); font-size: calc(11px * var(--cu-s)) !important; opacity: 1 !important; }
+.speed-tabs { gap: 2px; padding: 3px; border-radius: 12px; background: var(--cu-raised); }
+.speed-tabs button { min-width: 38px; min-height: 30px; padding: 0 8px; font-family: var(--cu-font-display); font-size: calc(13px * var(--cu-s)); border-radius: 9px; }
+.speed-tabs button.active { background: var(--cu-accent-soft); color: var(--cu-accent); border: 0; }
+.time-controls .day-next-inline { margin-left: 2px; border: 1px solid var(--cu-accent-line); background: transparent; color: var(--cu-text); font-weight: 600; }
+.time-controls .day-next-inline:disabled { opacity: .4; }
+.day-progress { bottom: 16px; padding: 10px 14px; border: 1px solid var(--cu-line); border-radius: 16px; background: var(--cu-panel); box-shadow: var(--cu-shadow); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); color: var(--cu-text); font-family: var(--cu-font-body); }
+.day-progress span b { font-size: calc(13.5px * var(--cu-s)); font-weight: 600; }
+.day-progress span small { color: var(--cu-text-3); font-size: calc(11.5px * var(--cu-s)); opacity: 1; }
+.day-progress > div { height: 6px; background: var(--cu-line); }
+.day-progress i { background: var(--cu-accent); }
+.day-progress > .day-progress__body { height: auto; display: grid; gap: 6px; overflow: visible; border-radius: 0; background: none; min-width: 0; }
+.day-progress__bar { height: 6px; border-radius: 99px; background: var(--cu-line); overflow: hidden; }
+.day-progress__eta { display: grid; gap: 2px; margin: 0; min-width: 0; color: var(--cu-text-3); font-size: calc(11.5px * var(--cu-s)); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.day-progress__eta em { font-style: normal; overflow-wrap: anywhere; }
+.day-progress__eta .day-progress__contract { color: var(--cu-text-2); font-weight: 600; }
+
+/* V2 — barre de conception de ligne : même peau que le reste, textes lisibles. */
+.project-dock.project-dock--topbar.project-dock--compact { padding: 8px 10px !important; border: 1px solid var(--cu-accent-line) !important; border-radius: 18px !important; background: var(--cu-panel) !important; box-shadow: var(--cu-shadow), var(--cu-rim) !important; -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); color: var(--cu-text); font-family: var(--cu-font-body); }
+.project-dock.warning { border-color: color-mix(in srgb, var(--cu-amber) 55%, transparent) !important; }
+.project-dock .project-kicker { color: var(--cu-accent); font-size: calc(12px * var(--cu-s)) !important; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.project-dock .project-copy strong { font-family: var(--cu-font-display); font-size: calc(18px * var(--cu-s)) !important; font-weight: 700; }
+.project-dock .project-copy small { color: var(--cu-text-2); font-size: calc(12px * var(--cu-s)) !important; opacity: 1 !important; }
+.project-dock small { color: var(--cu-text-3); font-size: calc(11px * var(--cu-s)) !important; opacity: 1 !important; }
+.project-dock b { font-family: var(--cu-font-display); font-size: calc(15px * var(--cu-s)) !important; font-weight: 700; font-variant-numeric: tabular-nums; }
+.project-dock .project-stats--inline span { border-radius: 11px; background: var(--cu-raised) !important; }
+.project-dock .project-global-kpis--inline :is(strong, b, span > b, span > strong) { font-family: var(--cu-font-display); font-size: calc(15px * var(--cu-s)) !important; font-weight: 700; }
+.project-dock :is(.project-stats--inline, .project-routing-actions--inline, .project-buttons--inline, .project-global-kpis--inline, .project-edit-secondary-tools--summary) { border-left-color: var(--cu-line) !important; }
+.project-dock .project-routing-actions--inline { background: transparent !important; }
+.project-dock button { min-height: 34px; border: 1px solid var(--cu-line-strong) !important; border-radius: 10px !important; background: transparent !important; color: var(--cu-text) !important; font-family: var(--cu-font-body); font-size: calc(12.5px * var(--cu-s)) !important; font-weight: 600; }
+.project-dock button:hover:not(:disabled) { background: var(--cu-hover) !important; }
+.project-dock button.active { border-color: transparent !important; background: var(--cu-accent-soft) !important; color: var(--cu-accent) !important; }
+.project-dock .project-primary { border-color: transparent !important; background: var(--cu-accent) !important; color: var(--cu-accent-ink) !important; }
+.project-dock .project-cancel { color: var(--cu-rose) !important; border-color: transparent !important; }
+
+/* V2 — raison visible quand « Jour suivant » est bloqué. */
+.day-blocked-note { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid color-mix(in srgb, var(--cu-rose) 45%, transparent); border-radius: 14px; background: var(--cu-panel); box-shadow: var(--cu-shadow), var(--cu-rim); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--cu-text); font-family: var(--cu-font-body); font-size: calc(13px * var(--cu-s)); }
+.day-blocked-note .cu-icon { color: var(--cu-rose); }
+.day-blocked-note span { flex: 1; min-width: 0; }
+.day-blocked-note button { flex: none; min-height: 30px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--cu-rose); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* V2 — barre d'outils : chaque module à un clic. */
+.game-dock { position: absolute; z-index: 23; left: 16px; top: 92px; display: grid; gap: 2px; width: 74px; max-height: calc(100dvh - 190px); overflow-y: auto; scrollbar-width: none; padding: 7px 6px; border: 1px solid var(--cu-line); border-radius: 20px; background: var(--cu-panel); box-shadow: var(--cu-shadow), var(--cu-rim); -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); font-family: var(--cu-font-body); }
+.game-dock > button { position: relative; display: grid; justify-items: center; gap: 3px; width: 100%; min-height: 52px; padding: 7px 2px 6px; border: 0; border-radius: 13px; background: transparent; color: var(--cu-text-2); font: inherit; font-size: calc(11.5px * var(--cu-s)); font-weight: 600; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.game-dock > button:hover { background: var(--cu-hover); color: var(--cu-text); }
+.game-dock > button.active { background: var(--cu-accent-soft); color: var(--cu-text); }
+.game-dock > button.active::before { content: ''; position: absolute; left: -6px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--cu-accent); }
+.game-dock > button:disabled { opacity: .4; cursor: not-allowed; }
+.game-dock > button.game-dock__create { background: var(--cu-accent); color: var(--cu-accent-ink); }
+.game-dock > button.game-dock__create:hover { filter: brightness(1.07); }
+.game-dock > button > i { position: absolute; top: 4px; right: 7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--cu-rose); color: #fff; font-family: var(--cu-font-display); font-style: normal; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.game-dock__rule { display: block; height: 1px; margin: 4px 10px; background: var(--cu-line); }
+
+/* V2 — espace de gestion : liste à gauche, fiche à droite. */
+.workspace { position: absolute; z-index: 24; left: 102px; top: 92px; bottom: 84px; width: min(1100px, calc(100vw - 120px)); animation: workspace-in .28s var(--cu-ease) both; }
+.workspace__head { padding: 12px 14px 12px 16px; gap: 12px; }
+.workspace__head .cu-head__title { font-size: calc(21px * var(--cu-s)); }
+.workspace__body { min-height: 0; display: grid; }
+.workspace__body > * { min-height: 0; }
+.workspace__legacy { gap: 0; }
+@keyframes workspace-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+
+@media (max-height: 780px) {
+  .game-dock > button { min-height: 42px; padding: 4px 2px; }
+  .game-dock > button > span { display: none; }
+  .game-dock { width: 58px; }
+  .workspace { left: 86px; width: min(1100px, calc(100vw - 104px)); }
+}
+@media (max-width: 760px) {
+  .game-dock { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: none; display: flex; overflow-x: auto; overflow-y: hidden; padding: 5px; border-radius: 18px; }
+  .game-dock > button { flex: none; width: 62px; min-height: 50px; }
+  .game-dock > button.active::before { left: 12px; right: 12px; top: auto; bottom: -5px; width: auto; height: 3px; }
+  .game-dock__rule { width: 1px; height: auto; margin: 8px 2px; }
+  .workspace { left: 8px; right: 8px; top: 76px; bottom: 78px; width: auto; }
+  /* Horloge sur téléphone : « Jour suivant » reste visible, le compte à rebours a la largeur de l'écran. */
+  .time-controls { left: 8px !important; right: 8px !important; bottom: 80px !important; justify-content: space-between; gap: 6px; }
+  .time-live { font-size: 0; padding: 0 12px; }
+  .time-readout small { display: none; }
+  .day-progress { left: 64px !important; right: 58px !important; width: auto !important; transform: none !important; bottom: 136px !important; padding: 8px 10px !important; gap: 10px !important; }
+  .day-progress { grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important; }
+  .day-progress span { min-width: 0 !important; display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 2px 8px !important; white-space: normal !important; }
+}
+@media (prefers-reduced-motion: reduce) { .workspace { animation: none; } }
+
+/* V2 — fenêtre de création de ligne à deux panneaux. */
+.creation-modal { width: min(1020px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 32px)); max-height: none; padding: 0; border: 0; border-radius: var(--cu-r-xl); background: transparent; box-shadow: none; overflow: visible; }
+
+@media (prefers-reduced-motion: reduce) {
+  .social-unread { animation: none; }
+}
+
+/* Lot 3 — carrière : pastille du chapitre dans la carte du haut, fenêtres. */
+.career-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 10px; border: 1px solid var(--cu-line-strong); border-radius: 99px; background: var(--cu-raised); color: var(--cu-text); font: 600 calc(13px * var(--cu-s)) / 1 var(--cu-font-display); cursor: pointer; }
+.career-chip:hover { border-color: var(--cu-amber); }
+.career-chip:focus-visible { outline: 2px solid var(--cu-amber); outline-offset: 2px; }
+.career-backdrop { z-index: 76; }
+</style>
+
+<style scoped>
+/* Projection plein écran : la carte occupe tout le jeu. L'unique commande de
+   cette interface est le bouton de sortie placé en haut à gauche. */
+.game-shell.cinematic-mode > :not(.map-shell):not(.cinematic-exit) { display: none !important; }
+.cinematic-exit { position: absolute; z-index: 200; top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); }
+.cinematic-exit button { display: inline-flex; align-items: center; gap: 11px; padding: 12px 17px; border: 1px solid rgba(255,255,255,.26); border-radius: 12px; background: rgba(6,13,20,.75); color: #f7fbff; font: 650 13px/1.2 Inter, system-ui, sans-serif; letter-spacing: .015em; box-shadow: 0 10px 32px rgba(0,0,0,.22); backdrop-filter: blur(15px); cursor: pointer; transition: background .2s, border-color .2s; }
+.cinematic-exit button span { font-size: 19px; line-height: .8; }
+.cinematic-exit button:hover, .cinematic-exit button:focus-visible { background: rgba(19,42,57,.96); border-color: rgba(162,229,241,.72); outline: none; }
+.pause-cinema { border: 1px solid rgba(94,218,232,.25) !important; border-radius: 11px; background: rgba(94,218,232,.065) !important; }
+.pause-cinema:hover { border-color: rgba(94,218,232,.6) !important; }
+@media (prefers-reduced-motion: reduce) { .cinematic-exit button { transition: none; } }
 </style>

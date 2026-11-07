@@ -1,11 +1,12 @@
 import { getTransportModeDefinition, isNativeRailMode } from '../../config/transportModes'
-import { currentGameLocale, translateGameText } from '../../config/i18n'
+import { currentGameLocale, currentGameLocaleTag, translateGameText } from '../../config/i18n'
 import { calculateLineLengthKm } from '../economy'
 import { getLineAllStations, getLineBranches, getLineTerminusStations } from '../network/geometry'
 import { getBundledLineRenderChunks } from '../network/renderGeometry'
-import type { GameLine, GameNetworkState, GameStation, GameTransportMode } from '../../types/network'
+import type { GameLine, GameNetworkState, GameStation, GameTransportMode, GameWalkingTransfer } from '../../types/network'
 import type { GameMunicipality } from '../../types/territory'
-import { renderGameMapExportBasemap } from '../../utils/mapBridge'
+import { collectGameMapExportFeatures, renderGameMapExportBasemap } from '../../utils/mapBridge'
+import { drawPlanPoster } from './plan/poster'
 import { spaceSchematicNodes } from './schematicSpacing'
 
 export type GameWorldExportLabelDensity = 'AUTO' | 'ALL' | 'NONE'
@@ -59,6 +60,8 @@ export interface GameWorldExportStation {
 
 export interface GameWorldExportModel {
   lines: GameLine[]
+  /** Correspondances à pied (liaisons pointillées sur le plan). */
+  walkingTransfers: GameWalkingTransfer[]
   sequences: GameWorldExportSequence[]
   stations: GameWorldExportStation[]
   municipalities: readonly GameMunicipality[]
@@ -235,7 +238,7 @@ function lineStationUsage(network: Pick<GameNetworkState, 'lines'>) {
 }
 
 export function buildWorldExportModel(
-  network: Pick<GameNetworkState, 'lines'>,
+  network: Pick<GameNetworkState, 'lines'> & Partial<Pick<GameNetworkState, 'walkingTransfers'>>,
   stats: GameWorldExportStats,
   municipalities: readonly GameMunicipality[] = [],
 ): GameWorldExportModel {
@@ -317,8 +320,10 @@ export function buildWorldExportModel(
 
   const stations = [...stationsByPhysicalId.values()]
   const physicalStations = new Set(stations.map(station => station.physicalId))
+  const operationalIds = new Set(operational.map(line => line.id))
   return {
     lines: operational,
+    walkingTransfers: (network.walkingTransfers ?? []).filter(transfer => operationalIds.has(transfer.fromLineId) && operationalIds.has(transfer.toLineId)),
     sequences,
     stations,
     municipalities,
@@ -2821,6 +2826,62 @@ function drawMunicipalityBackground(
   ctx.restore()
 }
 
+async function loadPlanFonts() {
+  if (typeof document === 'undefined' || !document.fonts?.load) return
+  try {
+    await Promise.race([
+      Promise.all([document.fonts.load('400 16px "CLU Fira"'), document.fonts.load('600 16px "CLU Fira"')]),
+      new Promise(resolve => setTimeout(resolve, 2500)),
+    ])
+  }
+  catch { /* Police système en repli. */ }
+}
+
+/**
+ * Plan schématique : tracés octilinéaires, correspondances, noms placés sans
+ * chevauchement, fond (mer, fleuves, forêts) déformé comme le plan, légende
+ * par mode et index des gares avec repères de grille.
+ */
+async function renderSchematicPlanPng(model: GameWorldExportModel, options: GameWorldExportOptions) {
+  const width = 2560
+  const height = 1975
+  const [features] = await Promise.all([
+    options.showBasemap ? collectGameMapExportFeatures(model.bounds).catch(() => null) : Promise.resolve(null),
+    loadPlanFonts(),
+  ])
+  await yieldExportFrame()
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
+  if (!ctx) throw new Error('Canvas 2D indisponible.')
+  ctx.fillStyle = '#46505b'
+  ctx.fillRect(0, 0, width, height)
+  await yieldExportFrame()
+  await drawPlanPoster(ctx, {
+    lines: model.lines,
+    walkingTransfers: model.walkingTransfers ?? [],
+    stats: model.stats,
+    background: features,
+    translate: translatedExportText,
+    locale: currentGameLocaleTag(),
+    attribution: features ? `© OpenStreetMap contributors · ${features.provider}` : undefined,
+  }, {
+    width,
+    height,
+    labels: options.labels,
+    showLegend: options.showLegend,
+    showStationIndex: options.showStationIndex !== false,
+    showStats: options.showStats,
+    yieldFrame: yieldExportFrame,
+  })
+  await yieldExportFrame()
+  const blob = await canvasBlob(canvas)
+  canvas.width = 1
+  canvas.height = 1
+  return blob
+}
+
 function gridReferenceForPoint(
   point: ExportCanvasPoint,
   frameLeft: number,
@@ -2837,6 +2898,12 @@ function gridReferenceForPoint(
 
 export async function renderWorldExportPng(model: GameWorldExportModel, options: GameWorldExportOptions) {
   if (typeof document === 'undefined') throw new Error('L’export PNG nécessite un navigateur.')
+  // Mode « lisible » : plan schématique complet dans l'esprit des plans régionaux.
+  // En cas d'échec inattendu, l'ancien rendu prend le relais : l'export aboutit toujours.
+  if ((options.layout ?? 'READABLE') === 'READABLE') {
+    try { return await renderSchematicPlanPng(model, options) }
+    catch (error) { console.warn('[CLU] Plan schématique indisponible, rendu simplifié', error) }
+  }
   // Export volontairement fixé au QHD : qualité suffisante pour un grand plan,
   // sans le pic mémoire/GPU des anciens exports 4K.
   // QHD au ratio du plan imprimé (2048×1580), moins coûteux que l’ancien

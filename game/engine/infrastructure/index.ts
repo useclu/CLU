@@ -45,6 +45,7 @@ function normalizedState(raw?: Partial<GameInfrastructureSegmentState> | null): 
     capacityLevel: normalizeInfrastructureUpgradeLevel(raw?.capacityLevel),
     speedLevel: normalizeInfrastructureUpgradeLevel(raw?.speedLevel),
     reliabilityLevel: normalizeInfrastructureUpgradeLevel(raw?.reliabilityLevel),
+    ...(raw?.tracks === 1 || raw?.tracks === 4 ? { tracks: raw.tracks } : {}),
   }
 }
 
@@ -86,6 +87,7 @@ export function listInfrastructureSegments(line: Pick<GameLine, 'stations' | 'br
       capacityLevel,
       speedLevel,
       reliabilityLevel,
+      ...(state.tracks ? { tracks: state.tracks } : {}),
       capacityMultiplier: 1 + capacityLevel * 0.15,
       speedMultiplier: 1 + speedLevel * 0.06,
       reliabilityScore: Math.min(100, 76 + reliabilityLevel * 8),

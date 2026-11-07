@@ -11,6 +11,7 @@ import type {
 import { effectiveAverageSpeedKmH, rollingStockPerformance } from '../rollingStock'
 import { findLineStation, getLineAllStations, getLineServiceRoutes, getLineTerminusStations } from '../network/geometry'
 import { getSegmentCoordinates } from '../network/pathGeometry'
+import { skippedStopGainFactors } from '../infrastructure/tracks'
 
 const EARTH_RADIUS_M = 6_371_000
 const MAX_MISSIONS = 96
@@ -121,6 +122,7 @@ export function normalizeLineSchedule(line: Pick<GameLine, 'stations' | 'branche
       stopStationIds,
       dwellMinutes: Number.isFinite(Number(mission.dwellMinutes)) ? Math.min(5, Math.max(0, Number(mission.dwellMinutes))) : 0.6,
       departures: normalizeMissionDepartures(mission.departures),
+      ...normalizeMissionSimpleFields(mission),
     })
   }
 
@@ -128,6 +130,39 @@ export function normalizeLineSchedule(line: Pick<GameLine, 'stations' | 'branche
     mode: line.schedule?.mode === 'TIMETABLE' ? 'TIMETABLE' : 'FREQUENCY',
     missions,
   }
+}
+
+const MISSION_PATTERNS = new Set(['OMNIBUS', 'SEMI_DIRECT', 'DIRECT', 'CUSTOM'])
+
+/** Lot 3 — champs des missions simples (modèle, fréquence), conservés au chargement. */
+function normalizeMissionSimpleFields(mission: Partial<GameLineMission>): Partial<GameLineMission> {
+  const result: Partial<GameLineMission> = {}
+  if (typeof mission.groupId === 'string' && mission.groupId) result.groupId = mission.groupId.slice(0, 120)
+  if (typeof mission.pattern === 'string' && MISSION_PATTERNS.has(mission.pattern)) result.pattern = mission.pattern
+  const headway = Number(mission.headwayMinutes)
+  if (mission.headwayMinutes !== undefined && Number.isFinite(headway) && headway >= 2) result.headwayMinutes = Math.min(120, Math.round(headway))
+  if (mission.peakBoost === true) result.peakBoost = true
+  const offset = Number(mission.offsetMinutes)
+  if (Number.isFinite(offset) && offset > 0) result.offsetMinutes = Math.min(119, Math.round(offset))
+  return result
+}
+
+/**
+ * Lot 3 — temps perdu à chaque arrêt commercial (freinage + redémarrage), hors temps
+ * d'arrêt. Une gare sautée rend ce temps : c'est le gain d'un semi-direct ou d'un direct.
+ */
+export const MISSION_STOP_LOSS_MINUTES: Record<GameLine['mode'], number> = {
+  METRO: 0.6,
+  TRAM: 0.5,
+  RER: 1.4,
+  TRAIN: 1.6,
+  TER: 1.6,
+  TGV: 2.6,
+  CAR: 0.7,
+  BUS: 0.5,
+  BRT: 0.5,
+  CABLE: 0.2,
+  FERRY: 1.2,
 }
 
 export function scheduleDayType(day: number, calendarStartDate: string): GameServiceDayType {
@@ -312,12 +347,25 @@ export function missionStationOffsets(line: GameLine, mission: GameLineMission) 
   const speed = Math.max(1, effectiveAverageSpeedKmH(line))
   const dwellMultiplier = rollingStockPerformance(line).dwellTimeMultiplier
   const stops = new Set(mission.stopStationIds)
+  const stopLoss = MISSION_STOP_LOSS_MINUTES[line.mode] ?? 0.6
+  const lastIndex = route.length - 1
+  const skipped = (index: number) => index > 0 && index < lastIndex && !stops.has(route[index]!.id)
+  // Lot 3 — sans quatre voies ni gare d'évitement, un direct reste derrière l'omnibus.
+  let gain: number[] | null = null
+  const gainAt = (index: number) => {
+    gain ??= skippedStopGainFactors(line, route.map(station => station.id))
+    return gain[index] ?? 1
+  }
   let offset = 0
   result.set(route[0]!.id, 0)
   for (let index = 1; index < route.length; index += 1) {
     const previous = route[index - 1]!
     const station = route[index]!
-    offset += segmentDistanceKm(line, previous, station) / speed * 60
+    const base = segmentDistanceKm(line, previous, station) / speed * 60
+    // Une gare sautée économise la moitié de son freinage sur le tronçon d'avant
+    // et la moitié de son redémarrage sur le tronçon d'après.
+    const saved = (skipped(index) ? stopLoss / 2 * gainAt(index) : 0) + (skipped(index - 1) ? stopLoss / 2 * gainAt(index - 1) : 0)
+    offset += Math.max(base * 0.45, base - saved)
     result.set(station.id, offset)
     if (index < route.length - 1 && stops.has(station.id)) offset += Math.max(0, mission.dwellMinutes) * dwellMultiplier
   }
@@ -331,7 +379,7 @@ export function missionDurationMinutes(line: GameLine, mission: GameLineMission)
   return Math.max(1, offsets.get(route[route.length - 1]!.id) ?? 0)
 }
 
-function peakConcurrentTrips(line: GameLine, trips: Array<{ mission: GameLineMission; departure: number }>) {
+export function peakConcurrentTrips(line: GameLine, trips: Array<{ mission: GameLineMission; departure: number }>) {
   const turnaround = getRollingStockDefinition(line.mode).turnaroundMinutes
   const events: Array<{ minute: number; delta: number }> = []
   for (const trip of trips) {

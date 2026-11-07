@@ -7,6 +7,7 @@ import TRAIN_L from '~/assets/svg/lines/train/train_L.svg'
 import TRAIN_N from '~/assets/svg/lines/train/train_N.svg'
 import TRAIN_P from '~/assets/svg/lines/train/train_P.svg'
 import TRAIN_R from '~/assets/svg/lines/train/train_R.svg'
+import TRAIN_S from '~/assets/svg/lines/train/train_S.svg'
 import TRAIN_U from '~/assets/svg/lines/train/train_U.svg'
 import TRAIN_V from '~/assets/svg/lines/train/train_V.svg'
 import TRAIN_Y from '~/assets/svg/lines/train/train_Y.svg'
@@ -33,6 +34,8 @@ const picto = computed(() => {
       return TRAIN_P
     case 'R':
       return TRAIN_R
+    case 'S':
+      return TRAIN_S
     case 'U':
       return TRAIN_U
     case 'V':

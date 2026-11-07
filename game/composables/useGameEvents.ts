@@ -21,7 +21,6 @@ export function useGameEvents() {
   const online = useCluOnline()
 
   function assertWritable() {
-    if (game.isReadOnly.value) throw new Error('Ce défi est terminé : la partie est en lecture seule.')
     if (online.sessionActive.value && online.moi.value?.statut === 'accepte' && !online.estAdmin.value && !online.peut('gerer_evenements')) {
       throw new Error('Vous n’avez pas la permission de gérer les événements.')
     }

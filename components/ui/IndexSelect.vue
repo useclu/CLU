@@ -36,6 +36,13 @@ function localizeBuiltinLine(
     }
   }
 
+  if (lineMode === 'TRAM_TRAIN') {
+    return {
+      ...choice,
+      label: `Tram-Train TT${lineIndex.replace(/^(?:TT|T)/i, '')}`,
+    }
+  }
+
   if (lineMode === 'TRAM') {
     return {
       ...choice,

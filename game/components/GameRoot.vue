@@ -7,6 +7,7 @@ import GameDialogHost from './common/GameDialogHost.vue'
 import LegalCenterModal from './commercial/LegalCenterModal.vue'
 import CookieConsent from './commercial/CookieConsent.vue'
 import OnlineGamePanel from './online/OnlineGamePanel.vue'
+import '../assets/ui/clu-ui.css'
 
 import {
   useMetropoleGame,
@@ -137,7 +138,7 @@ onUnmounted(() => {
     <GamePlay
       v-else-if="game.state.value.status === 'PLAYING'"
       id="clu-main-content"
-      key="play"
+      :key="`play-${game.state.value.save?.id ?? ''}`"
     />
   </Transition>
   <OnlineGamePanel v-if="game.state.value.status === 'PLAYING'" />
@@ -691,7 +692,7 @@ html[data-clu-game-view='playing'] .game-shell .pause-menu > button small{
 
 /* Thème clair : l'interface change, la cartographie conserve son style propre. */
 html[data-clu-game-theme='light'] :is(.setup,.game-shell){color:#111}
-html[data-clu-game-theme='light'] .game-shell :is(.topbar-left,.topbar-right,.tool-dock,.side-panel,.management-hub,.pause-menu,.settings-dialog,.creation-modal,.action-dialog,.borrow-confirmation-dialog,.station-name-dialog,.tutorial-coach),
+html[data-clu-game-theme='light'] .game-shell :is(.topbar-left,.topbar-right,.tool-dock,.side-panel,.management-hub,.pause-menu,.settings-dialog,.action-dialog,.borrow-confirmation-dialog,.station-name-dialog),
 html[data-clu-game-theme='light'] .help-center{
   background:rgba(247,250,252,.96)!important;
   color:#18232c!important;
@@ -757,7 +758,7 @@ html[data-clu-game-theme='light'] .game-shell{
   --game-muted:var(--clu-light-muted);
   --game-accent:var(--clu-light-accent);
 }
-html[data-clu-game-theme='light'] .game-shell :is(.side-panel,.management-hub,.topbar-left,.topbar-right,.tool-dock,.pause-menu,.creation-modal,.action-dialog,.borrow-confirmation-dialog,.station-name-dialog,.settings-dialog,.tutorial-coach),
+html[data-clu-game-theme='light'] .game-shell :is(.side-panel,.management-hub,.topbar-left,.topbar-right,.tool-dock,.pause-menu,.action-dialog,.borrow-confirmation-dialog,.station-name-dialog,.settings-dialog),
 html[data-clu-game-theme='light'] .help-center{
   background:rgba(250,252,253,.97)!important;
   color:var(--clu-light-text)!important;
@@ -1004,14 +1005,14 @@ html[data-clu-game-theme='light'] :is(.legal-modal,.cookie-banner,.cookie-panel)
 
 
 /* Thème clair — inspecteurs, assistant, pulsations et exports. */
-html[data-clu-game-theme='light'] .game-shell :is(.assistant-panel,.station-inspector,.vehicle-inspector),
+html[data-clu-game-theme='light'] .game-shell :is(.assistant-panel),
 html[data-clu-game-theme='light'] :is(.share-panel,.editor-export-panel){
   background:rgba(250,252,253,.98)!important;
   color:var(--clu-light-text,#172630)!important;
   border-color:var(--clu-light-border,rgba(25,47,60,.14))!important;
   box-shadow:0 14px 38px rgba(24,42,53,.16)!important;
 }
-html[data-clu-game-theme='light'] .game-shell :is(.assistant-panel,.station-inspector,.vehicle-inspector) :is(
+html[data-clu-game-theme='light'] .game-shell :is(.assistant-panel) :is(
   article,.directions,.passages article,.facility,.grid>div,.grid>button,.line-badges button,.route-shortcuts button,.rename input,.rename button,.facility button
 ),
 html[data-clu-game-theme='light'] :is(.share-panel,.editor-export-panel) :is(
@@ -1021,7 +1022,7 @@ html[data-clu-game-theme='light'] :is(.share-panel,.editor-export-panel) :is(
   color:var(--clu-light-text,#172630)!important;
   border-color:var(--clu-light-border,rgba(25,47,60,.14))!important;
 }
-html[data-clu-game-theme='light'] .game-shell :is(.assistant-panel,.station-inspector,.vehicle-inspector) :is(small,p,.eyebrow,.section-label,.hint,.direction,.grid span),
+html[data-clu-game-theme='light'] .game-shell :is(.assistant-panel) :is(small,p,.eyebrow,.section-label,.hint,.direction,.grid span),
 html[data-clu-game-theme='light'] :is(.share-panel,.editor-export-panel) :is(small,p,.intro,.empty,.options-grid span){
   color:var(--clu-light-muted,#5c6c76)!important;
   opacity:1!important;
@@ -1058,10 +1059,9 @@ html[data-clu-game-theme='light'] .game-shell{
 html[data-clu-game-theme='light'] .game-shell :is(
   .topbar,.tool-dock,.side-panel,.management-hub,.pause-menu,.settings-dialog,
   .action-dialog,.borrow-confirmation-dialog,.station-name-dialog,.bankruptcy-card,
-  .creation-modal,.launch-config-dialog,.event-preparation-dialog,.project-dock,
+  .launch-config-dialog,.event-preparation-dialog,.project-dock,
   .project-forecast-panel,.project-financing-card,.line-visibility-panel,
-  .time-controls,.day-progress,.assistant-panel,.station-inspector,.vehicle-inspector,
-  .tutorial-coach
+  .time-controls,.day-progress,.assistant-panel
 ){
   background:rgba(250,252,253,.97)!important;
   color:var(--clu-light-text,#172630)!important;
@@ -1102,15 +1102,6 @@ html[data-clu-game-theme='light'] .game-shell .tool-dock button.active{
   background:rgba(37,167,181,.12)!important;color:#0d6570!important
 }
 html[data-clu-game-theme='light'] .game-shell .create-line-button{border-top-color:var(--clu-light-border,rgba(25,47,60,.14))!important}
-html[data-clu-game-theme='light'] .game-shell .map-context-dock button{
-  background:rgba(250,252,253,.97)!important;
-  color:#22363f!important;
-  border-color:var(--clu-light-border,rgba(25,47,60,.14))!important;
-  box-shadow:0 7px 22px rgba(24,42,53,.14)!important;
-}
-html[data-clu-game-theme='light'] .game-shell .map-context-dock button.active{
-  background:rgba(37,167,181,.13)!important;border-color:rgba(37,167,181,.28)!important;color:#0d6570!important
-}
 html[data-clu-game-theme='light'] .game-shell .line-visibility-panel__head{border-bottom-color:var(--clu-light-border,rgba(25,47,60,.14))!important}
 html[data-clu-game-theme='light'] .game-shell .line-visibility-panel__head small,
 html[data-clu-game-theme='light'] .game-shell .line-visibility-panel__list small,
@@ -1401,30 +1392,28 @@ html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell{
 }
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell :is(
   .topbar,.tool-dock,.side-panel,.management-hub,.pause-menu,.settings-dialog,
-  .creation-modal,.action-dialog,.borrow-confirmation-dialog,.station-name-dialog,
+  .action-dialog,.borrow-confirmation-dialog,.station-name-dialog,
   .launch-config-dialog,.event-preparation-dialog,.project-dock,.project-forecast-panel,
   .project-financing-card,.line-visibility-panel,.time-controls,.day-progress,
-  .assistant-panel,.station-inspector,.vehicle-inspector,.tutorial-coach
+  .assistant-panel
 ){background:#fff!important;border-color:rgba(0,0,0,.14)!important;color:#111!important}
 
 /* Le texte et les glyphes UI sont noirs, y compris +, grilles, yeux, éclairs, bulles. */
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell :is(
-  .topbar,.tool-dock,.management-hub,.side-panel,.time-controls,.day-progress,.map-context-dock,
-  .line-visibility-panel,.pause-menu,.settings-dialog,.creation-modal,.action-dialog,
-  .launch-config-dialog,.event-preparation-dialog,.project-dock,.assistant-panel,
-  .station-inspector,.vehicle-inspector,.tutorial-coach
+  .topbar,.tool-dock,.management-hub,.side-panel,.time-controls,.day-progress,
+  .line-visibility-panel,.pause-menu,.settings-dialog,.action-dialog,
+  .launch-config-dialog,.event-preparation-dialog,.project-dock,.assistant-panel
 ) :is(button,b,strong,span,label,small,p,em,i,summary,dt,dd,h1,h2,h3,h4){
   color:#111!important;
   text-shadow:none!important;
 }
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell :is(
   .tool-dock button b,.create-line-button b,.management-hub-button b,.divers-hub-button b,
-  .map-context-dock button span,.map-context-dock button,.menu-button,.bilan-button
+  .menu-button,.bilan-button
 ){color:#111!important;opacity:1!important}
 
 /* Le cyan sert au fond d'action, pas à rendre les icônes pâles. */
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell .tool-dock button.active,
-html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell .map-context-dock button.active,
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell :is(.active,.selected,[aria-pressed='true']){
   color:#111!important;
 }
@@ -1432,9 +1421,6 @@ html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell .too
   background:#fff!important
 }
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell .tool-dock button:hover,
-html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell .map-context-dock button:hover{
-  background:#f3f4f5!important
-}
 
 /* Jour suivant : progression sombre et lisible sur fond blanc. */
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell .day-progress>div{
@@ -1482,7 +1468,7 @@ html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell .sid
 
 /* Garder les modules réellement colorés : leur fond reste sémantique, le texte reste noir. */
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] .game-shell :is(
-  .morale-kpi,.challenge-clock,.warning,.danger,.success,.attention,.active-disruption,
+  .morale-kpi,.warning,.danger,.success,.attention,.active-disruption,
   .territory-notice,.setup-error,.cheat-badge,.event-badge,.status-badge
 ){color:#111!important}
 
@@ -1588,6 +1574,13 @@ html[data-clu-game-theme='light'][data-clu-game-view='home'] .latest-card__previ
   border-color:rgba(0,0,0,.15)!important;
   /* La miniature de carte reste une vraie carte sombre. */
 }
+/* Sans sauvegarde, pas de carte à montrer : un emplacement clair et discret. */
+html[data-clu-game-theme='light'][data-clu-game-view='home'] .latest-card__preview--empty{
+  background:repeating-linear-gradient(135deg,rgba(0,0,0,.025) 0 10px,transparent 10px 20px),#f3f5f7!important;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.04)!important;
+}
+html[data-clu-game-theme='light'][data-clu-game-view='home'] .latest-card__preview--empty::after{display:none}
+html[data-clu-game-theme='light'][data-clu-game-view='home'] .latest-card__preview--empty .latest-card__preview-empty{color:#5b6670!important}
 html[data-clu-game-theme='light'][data-clu-game-view='home'] .latest-card__continue{
   background:#54dce8!important;color:#111!important;border-color:#33c6d3!important
 }
@@ -1610,8 +1603,8 @@ html[data-clu-game-theme='light'][data-clu-game-view='home'] .locale-picker__men
 }
 html[data-clu-game-theme='light'][data-clu-game-view='home'] .locale-picker__menu button b{color:#111!important}
 
-/* Fenêtres ouvertes depuis l'accueil : Sauvegardes / Défi / Paramètres. */
-html[data-clu-game-theme='light'][data-clu-game-view='home'] :is(.dialog,.dialog--settings,.dialog--challenge,.dialog--saves),
+/* Fenêtres ouvertes depuis l'accueil : Sauvegardes / Carrière / Paramètres. */
+html[data-clu-game-theme='light'][data-clu-game-view='home'] :is(.dialog,.dialog--settings,.dialog--career,.dialog--saves),
 html[data-clu-game-theme='light'][data-clu-game-view='home'] :is(.dialog__header,.dialog__body){
   background:#fff!important;
   color:#111!important;
@@ -1619,7 +1612,8 @@ html[data-clu-game-theme='light'][data-clu-game-view='home'] :is(.dialog__header
   box-shadow:none!important;
   backdrop-filter:none!important;
 }
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .dialog :is(h1,h2,h3,h4,b,strong,span,small,p,em,i,label,li,dt,dd,button){
+/* L'écran Carrière suit les jetons clairs de l'interface : on ne force pas sa couleur de texte. */
+html[data-clu-game-theme='light'][data-clu-game-view='home'] .dialog :is(h1,h2,h3,h4,b,strong,span,small,p,em,i,label,li,dt,dd,button):not(.career-hub *){
   color:#111!important;
   text-shadow:none!important;
 }
@@ -1627,23 +1621,6 @@ html[data-clu-game-theme='light'][data-clu-game-view='home'] .dialog__header but
   background:#f3f4f5!important;color:#111!important;border-color:rgba(0,0,0,.14)!important
 }
 
-/* Défi du jour : conserver l'identité or, mais sur des surfaces claires. */
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel :is(.daily-facts article,.daily-grid>div){
-  background:#fff!important;color:#111!important;border-color:rgba(0,0,0,.13)!important
-}
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel .daily-hero{
-  background:#fff9e8!important;color:#111!important;border-color:#e3c46b!important
-}
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel .daily-mark,
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel .daily-hero>b{
-  background:#f8e8ad!important;color:#111!important
-}
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel :is(.daily-hero p,.daily-grid li b){color:#7a5b00!important}
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel :is(.daily-hero small,.daily-facts span,.daily-facts small,.daily-grid h4,.daily-grid li span,.daily-actions>span){color:#444!important;opacity:1!important}
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel .daily-actions button{
-  background:#f6dc83!important;color:#111!important;border-color:#d1aa31!important
-}
-html[data-clu-game-theme='light'][data-clu-game-view='home'] .daily-panel .daily-actions button b{color:#111!important}
 
 /* Sauvegardes : aucune carte bleu nuit. */
 html[data-clu-game-theme='light'][data-clu-game-view='home'] .saves-panel :is(
@@ -1793,17 +1770,17 @@ html[data-clu-game-theme='light'][data-clu-game-view='playing'] :is(.module-inpu
 }
 
 /* Wiki, Bilan, exports et inspecteurs : cartes internes neutralisées. */
-html[data-clu-game-theme='light'] :is(.help-center,.bilan-shell,.share-panel,.editor-export-panel,.assistant-panel,.station-inspector,.vehicle-inspector,.legal-modal,.cookie-panel) :is(
+html[data-clu-game-theme='light'] :is(.help-center,.bilan-shell,.share-panel,.editor-export-panel,.assistant-panel,.legal-modal,.cookie-panel) :is(
   article,section,details,fieldset,.help-nav,.help-article,.steps-block,.tips-block,.related button,
   .bilan-card,.summary-card,.info-card,.identity-preview,.preview-copy,.options-grid>*,.route-shortcuts button,.service-actions button
 ){
   background:#fff!important;color:#111!important;border-color:rgba(0,0,0,.13)!important
 }
-html[data-clu-game-theme='light'] :is(.help-center,.bilan-shell,.share-panel,.editor-export-panel,.assistant-panel,.station-inspector,.vehicle-inspector,.legal-modal,.cookie-panel) :is(
+html[data-clu-game-theme='light'] :is(.help-center,.bilan-shell,.share-panel,.editor-export-panel,.assistant-panel,.legal-modal,.cookie-panel) :is(
   h1,h2,h3,h4,b,strong,span,small,p,em,i,label,button,li,dt,dd,summary
 ){color:#111!important;text-shadow:none!important;opacity:1!important}
 
-/* Fenêtres de défi / résultats / online hors accueil. */
+/* Fenêtres de carrière / résultats / online hors accueil. */
 html[data-clu-game-theme='light'] :is(.result-card,.online-panel,.clu-dialog-card){
   background:#fff!important;color:#111!important;border-color:rgba(0,0,0,.15)!important
 }
@@ -1814,16 +1791,16 @@ html[data-clu-game-theme='light'] :is(.result-card,.online-panel,.clu-dialog-car
 /* Inputs / selects sombres restants dans les panneaux en jeu. */
 html[data-clu-game-theme='light'][data-clu-game-view='playing'] :is(
   .side-panel,.divers-panel,.management-hub,.search-hub,.bilan-shell,.assistant-panel,
-  .station-inspector,.vehicle-inspector,.share-panel,.editor-export-panel,.help-center
+  .share-panel,.editor-export-panel,.help-center
 ) :is(input,select,textarea){
   background:#fff!important;color:#111!important;border-color:rgba(0,0,0,.20)!important;color-scheme:light!important
 }
 
 /* Le texte secondaire est gris foncé, jamais blanc/pâle sur blanc. */
 html[data-clu-game-theme='light'] :is(
-  .dialog,.settings-panel,.daily-panel,.saves-panel,.divers-panel,.commune-card,.map-insight-legend,
+  .dialog,.settings-panel,.saves-panel,.divers-panel,.commune-card,.map-insight-legend,
   .management-hub,.side-panel,.search-hub,.help-center,.bilan-shell,.assistant-panel,
-  .station-inspector,.vehicle-inspector,.share-panel,.editor-export-panel,.legal-modal
+  .share-panel,.editor-export-panel,.legal-modal
 ) :is(.muted,.hint,[class*='subtitle'],[class*='description']){
   color:#444!important;opacity:1!important
 }

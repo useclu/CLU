@@ -43,7 +43,7 @@ const tramStyle = computed<TramStyle>(() =>
 )
 
 const isTramMode = computed(() =>
-  project.line.mode === 'TRAM',
+  (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode)),
 )
 
 const isHorizontalTram = computed(() =>
