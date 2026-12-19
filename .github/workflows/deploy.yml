@@ -32,7 +32,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: npm run build -- --base=/CLU/
+      - run: npm run build -- --base=/
 
       - run: touch dist/.nojekyll
 
