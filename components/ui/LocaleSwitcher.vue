@@ -2,13 +2,8 @@
 import type Popover from 'primevue/popover'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import en from '~/assets/svg/flags/en.svg'
-import fr from '~/assets/svg/flags/fr.svg'
-
-const LOCALES = [
-  { label: 'Français', value: 'fr', flag: fr },
-  { label: 'English', value: 'en', flag: en },
-] as const
+import {languages, type SupportedLocale} from '~/core/locale'
+const LOCALES=languages.map(l=>({label:l.name,value:l.code,flag:l.flag}))
 
 const { locale: currentLocale } = useI18n()
 const op = ref<InstanceType<typeof Popover> | null>(null)
@@ -17,7 +12,7 @@ function toggle(event: MouseEvent) {
   op.value?.toggle(event)
 }
 
-function selectMember(locale: 'fr' | 'en') {
+function selectMember(locale: SupportedLocale) {
   currentLocale.value = locale
   op.value?.hide()
 }
@@ -45,7 +40,7 @@ function selectMember(locale: 'fr' | 'en') {
         @click="selectMember(locale.value)"
       >
         <template #icon>
-          <img :src="locale.flag" :alt="locale.label" class="w-6 h-6 mr-2">
+          <span aria-hidden="true" class="mr-2">{{locale.flag}}</span>
         </template>
       </Button>
     </div>

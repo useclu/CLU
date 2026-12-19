@@ -1769,7 +1769,7 @@ const forkStyles = [
         <div class="property-card-header">
           <div class="property-card-heading">
             <div class="property-card-icon">
-              <i class="i-bulb-parallel-branches" />
+              <i class="i-clu-parallel-branches" />
             </div>
 
             <div>

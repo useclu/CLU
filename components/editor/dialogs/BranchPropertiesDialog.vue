@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import WarpAddDialog from './WarpAddDialog.vue'
+import { computed, inject, ref } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
+import { addBranchLine, deleteBranchLine, updateBranchLineMode, updateBranchLineColor } from '~/core/schematic/branch-properties'
 import { useProject } from '~/stores/useProject'
 
 const visible = defineModel<boolean>('visible', {
@@ -12,6 +14,9 @@ const branch = defineModel<Branch>({
 })
 
 const project = useProject()
+const pathActions=inject<{edit:(id:string)=>void;redraw:(id:string)=>void}>('clu-free-path-actions')
+function editPath(){if(!pathActions)return;visible.value=false;pathActions.edit(branch.value.id)}
+function redrawPath(){if(!pathActions)return;visible.value=false;pathActions.redraw(branch.value.id)}
 
 const showWarpAddDialog = ref(false)
 
@@ -35,73 +40,10 @@ const visibleLineCount = computed(() =>
   + additionalLines.value.length,
 )
 
-function addLine() {
-  if (!branch.value.$branch.additionalLines) {
-    branch.value.$branch.additionalLines = []
-  }
-
-  branch.value.$branch.additionalLines.push({
-    id: uuidv4(),
-    mode: project.line.mode ?? 'RER',
-    index: null,
-    color: project.line.color ?? '#000000',
-  })
-}
-
-function deleteLine(id: string) {
-  const lines =
-    branch.value.$branch.additionalLines
-
-  if (!lines) {
-    return
-  }
-
-  const index =
-    lines.findIndex(
-      line => line.id === id,
-    )
-
-  if (index === -1) {
-    return
-  }
-
-  lines.splice(index, 1)
-
-  if (
-    lines.length === 0
-    && !primaryLineVisible.value
-  ) {
-    primaryLineVisible.value = true
-  }
-}
-
-function updateLineMode(
-  line: BranchAdditionalLine,
-  mode: Mode | null,
-) {
-  if (!mode) {
-    return
-  }
-
-  if (line.mode === mode) {
-    return
-  }
-
-  line.mode = mode
-  line.index = null
-  line.color = '#000000'
-}
-
-function updateLineColor(
-  line: BranchAdditionalLine,
-  color: string | null,
-) {
-  if (!color) {
-    return
-  }
-
-  line.color = color
-}
+function addLine() { addBranchLine(branch.value, uuidv4(), project.line.mode, project.line.color) }
+function deleteLine(id: string) { deleteBranchLine(branch.value, id) }
+const updateLineMode = updateBranchLineMode
+const updateLineColor = updateBranchLineColor
 </script>
 
 <template>
@@ -141,6 +83,16 @@ function updateLineColor(
     </template>
 
     <div class="branch-properties">
+      <section v-if="branch.$branch.freePath" class="property-card free-path-settings">
+        <strong>Géométrie de la branche</strong>
+        <label>Nom de la branche <input type="text" v-model="branch.$branch.freePath.name" :placeholder="$clu('Tracé libre','Free drawing')"/></label>
+        <button type="button" class="free-path-action" @click="editPath" :disabled="!pathActions">Modifier le tracé</button>
+        <button type="button" class="free-path-action" @click="redrawPath" :disabled="!pathActions">Redessiner la branche</button>
+        <label>Arrondi des angles <input type="range" min="0" max="60" v-model.number="branch.$branch.freePath.rounding"/> {{branch.$branch.freePath.rounding}}</label>
+        <label><input type="checkbox" v-model="branch.$branch.freePath.snap"/> Magnétisme à 45° / 90°</label>
+        <label><input type="checkbox" v-model="branch.$branch.freePath.closed" :disabled="branch.$branch.freePath.points.length<3"/> Fermer le tracé</label>
+        <small>Glissez les outils sur la branche comme sur les autres branches. Redessiner conserve les arrêts et leurs propriétés.</small>
+      </section>
       <section class="property-card lines-card">
         <div class="property-card-header">
           <div class="property-card-heading">
@@ -1355,3 +1307,8 @@ function updateLineColor(
   }
 }
 </style>
+<style scoped>
+.free-path-settings{display:grid;gap:12px;padding:12px}.free-path-settings label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.free-path-settings input[type=range]{max-width:110px}.free-path-settings small{opacity:.75}
+</style>
+
+<style scoped>.free-path-action{border:1px solid var(--p-content-border-color,#555);padding:8px 12px;border-radius:8px;color:inherit;background:transparent;text-align:left;cursor:pointer}.free-path-settings input[type=text]{min-width:0;max-width:100%;padding:6px;border:1px solid var(--p-content-border-color,#555);border-radius:6px;background:transparent;color:inherit}</style>

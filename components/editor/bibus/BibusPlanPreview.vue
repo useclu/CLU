@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « BIBUS — BREST » (lecture seule)
@@ -2030,7 +2033,7 @@ const badgeLetterSize = computed(() => {
   return Math.min(2.7, 2.2 / Math.max(0.5, textWidth(text, 1, 800) / 0.95))
 })
 
-const creditText = 'Aperçu CLU inspiré des plans Bibus — document non officiel · fond de carte généré'
+const creditText = 'Inspiré des plans Bibus — document non officiel · fond de carte généré'
 </script>
 
 <template>
@@ -2402,7 +2405,7 @@ const creditText = 'Aperçu CLU inspiré des plans Bibus — document non offici
     </div>
 
     <div class="bb-credit">
-      <span>{{ creditText }}</span>
+      <span>{{ signature }} · {{ creditText }}</span>
     </div>
   </div>
 </template>

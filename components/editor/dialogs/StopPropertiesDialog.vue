@@ -1,25 +1,31 @@
 <script setup lang="ts">
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { v4 as uuidv4 } from 'uuid'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, ref, shallowRef, watch, Teleport, type Ref } from 'vue'
+import Dialog from '~/src/workspace/DockedDialog.vue'
 import { useI18n } from 'vue-i18n'
 import { useProject } from '~/stores/useProject'
+import { shiftedStopGaps, stopPositionOffset, boundedPositionDelta, stopPositionLabels } from '~/src/workspace/classic-selection'
+import { stationFraction, stationRange, repositionStation } from '~/core/schematic/freePath'
+import { ensureStopNameStyle, syncStopLegacyImageFields, normalizeStopSpacing, nextBranchStop } from '~/core/schematic/stop-properties'
 import { cleanName } from '~/utils/text'
-import {
-  getStopSuggestionById,
-  normalizeStopSuggestionText,
-  searchStopSuggestions,
-  type StopSuggestion,
-  type StopSuggestionMode,
-  type StopSuggestionService,
-} from '~/utils/stopSuggestionsCatalog'
+import { parsePersonalStopSuggestions, searchPersonalStopSuggestions as searchPersonalCatalogue, cloneStopCatalogValue, type PersonalStopPreset, type PersonalStopSuggestion } from '~/core/personal-stop-catalogue'
+import { normalizeStopSuggestionText } from '~/core/stop-suggestion-text'
+import { stopSuggestionResource } from '~/utils/loadStopSuggestions'
+import type { StopSuggestion, StopSuggestionMode, StopSuggestionService } from '~/utils/stopSuggestionsCatalog'
 
 const {
   allowCity,
   branch,
+  nested = false,
+  geographic = false,
+  geographicLine,
 } = defineProps<{
   allowCity: boolean
   branch: Branch
+  nested?: boolean
+  geographic?: boolean
+  geographicLine?: Pick<Line,'mode'|'index'|'color'>
 }>()
 
 const emit = defineEmits<{
@@ -29,6 +35,11 @@ const emit = defineEmits<{
 const visible = defineModel<boolean>('visible', { required: true })
 const stop = defineModel<Stop>({ required: true })
 const { t } = useI18n()
+const dockedSelection=inject<Ref<string|null>|null>('clu-classic-inspector',null)
+const docked=computed(()=>!geographic&&!!dockedSelection)
+const inlineDock=computed(()=>docked.value&&!nested)
+watch(visible,value=>{if(value&&inlineDock.value&&dockedSelection)dockedSelection.value=stop.value.id})
+if(dockedSelection)watch(dockedSelection,id=>{if(inlineDock.value&&visible.value&&id!==stop.value.id)visible.value=false})
 
 const accessibilityOptions = [
   {
@@ -88,60 +99,30 @@ const shouldAutofocusStopName = breakpoints.greaterOrEqual('xl')
  * - négatif : rapproche l'arrêt suivant ;
  * - positif : éloigne l'arrêt suivant.
  */
-const nextStop = computed<Stop | null>(() => {
-  const elements =
-    branch.$branch.elements ?? []
+const nextStop = computed(() => nextBranchStop(branch, stop.value.id))
 
-  const currentIndex =
-    elements.findIndex(
-      element => element.id === stop.value.id,
-    )
+const adjacentStops=computed(()=>{const elements=branch.$branch.elements??[];const i=elements.findIndex(e=>e.id===stop.value.id);const prev=elements[i-1],next=elements[i+1];return {previous:prev&&'$stop' in prev?prev:null,next:next&&'$stop' in next?next:null}})
+const movementStart=ref<{x:number;before:number;after:number}|null>(null)
+const freeIds=computed(()=>branch.$branch.elements.filter(e=>'$stop' in e).map(e=>e.id))
+const freeFraction=computed(()=>branch.$branch.freePath?stationFraction(branch.$branch.freePath,freeIds.value,stop.value.id):0)
+const freeRange=computed(()=>branch.$branch.freePath?stationRange(branch.$branch.freePath,freeIds.value,stop.value.id):[0,1] as [number,number])
+function moveFree(value:number){if(branch.$branch.freePath)repositionStation(branch.$branch.freePath,freeIds.value,stop.value.id,value)}
+const movementOffset=computed(()=>stopPositionOffset(Number(adjacentStops.value.previous?.$stop.spacingAfter??0),Number(stop.value.$stop.spacingAfter??0))*136)
+const positionLabels=computed(()=>stopPositionLabels(movementOffset.value,[adjacentStops.value.previous?.$stop.name,stop.value.$stop.name,adjacentStops.value.next?.$stop.name]))
+const positionColor=computed(()=>{const c=propertyLine.value.color;return !c||/^#(?:000|000000)$/i.test(c)?'#8c8c92':c})
+watch(()=>stop.value.id,()=>{movementStart.value=null})
+function beginMove(e:PointerEvent){const previous=adjacentStops.value.previous;if(!previous||!adjacentStops.value.next||e.button!==0)return;const el=e.currentTarget as SVGElement;el.setPointerCapture(e.pointerId);movementStart.value={x:e.clientX,before:Number(previous.$stop.spacingAfter??0),after:Number(stop.value.$stop.spacingAfter??0)};e.preventDefault()}
+function moveStop(e:PointerEvent){const initial=movementStart.value,previous=adjacentStops.value.previous;if(!initial||!previous)return;const rect=(e.currentTarget as SVGElement).getBoundingClientRect();const delta=(e.clientX-initial.x)/Math.max(1,rect.width)*480/136*12;const [before,after]=shiftedStopGaps(initial.before,initial.after,boundedPositionDelta(initial.before,initial.after,delta));previous.$stop.spacingAfter=before;stop.value.$stop.spacingAfter=after}
+function finishMove(){movementStart.value=null}
+function moveByKey(e:KeyboardEvent){const previous=adjacentStops.value.previous;if(!previous||!adjacentStops.value.next||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();const delta=e.key==='ArrowLeft'?-0.5:0.5;const [before,after]=shiftedStopGaps(Number(previous.$stop.spacingAfter??0),Number(stop.value.$stop.spacingAfter??0),boundedPositionDelta(Number(previous.$stop.spacingAfter??0),Number(stop.value.$stop.spacingAfter??0),delta));previous.$stop.spacingAfter=before;stop.value.$stop.spacingAfter=after}
+function recenterStop(){const previous=adjacentStops.value.previous;if(!previous)return;const total=Number(previous.$stop.spacingAfter??0)+Number(stop.value.$stop.spacingAfter??0);previous.$stop.spacingAfter=total/2;stop.value.$stop.spacingAfter=total/2}
 
-  if (currentIndex < 0) {
-    return null
-  }
-
-  for (
-    let index = currentIndex + 1;
-    index < elements.length;
-    index += 1
-  ) {
-    const element = elements[index]
-
-    if ('$stop' in element) {
-      return element
-    }
-  }
-
-  return null
-})
-
-const nextStopDisplayName = computed(() => {
-  const name =
-    nextStop.value?.$stop.name?.trim()
-
-  return name || t(
-    'ui.dialogs.stop_properties.spacing_next_stop_fallback',
-  )
-})
+const nextStopDisplayName = computed(() => nextStop.value?.$stop.name?.trim() || '')
 
 const spacingAfter = computed({
-  get: () => {
-    const value =
-      Number(stop.value.$stop.spacingAfter ?? 0)
-
-    return Number.isFinite(value)
-      ? Math.max(-100, Math.min(100, value))
-      : 0
-  },
-
+  get: () => normalizeStopSpacing(stop.value.$stop.spacingAfter),
   set: (value: number | string | null | undefined) => {
-    const parsed = Number(value ?? 0)
-
-    stop.value.$stop.spacingAfter =
-      Number.isFinite(parsed)
-        ? Math.max(-100, Math.min(100, parsed))
-        : 0
+    stop.value.$stop.spacingAfter = normalizeStopSpacing(value)
   },
 })
 
@@ -173,53 +154,7 @@ function resetSpacingAfter() {
 }
 
 function ensureNameStyle() {
-  if (!stop.value.$stop.nameStyle) {
-    stop.value.$stop.nameStyle = {
-      bold: true,
-      italic: false,
-      underline: false,
-      color: null,
-      image: null,
-      imageSize: 1,
-      images: [],
-    }
-  }
-
-  const style = stop.value.$stop.nameStyle
-
-  if (style.image === undefined) {
-    style.image = null
-  }
-
-  if (style.imageSize === undefined) {
-    style.imageSize = 1
-  }
-
-  /*
-   * Migration transparente des anciens projets.
-   *
-   * Un ancien arrêt peut encore contenir :
-   *   image + imageSize
-   *
-   * Lors de sa première ouverture, on transforme cette image
-   * en premier élément du nouveau tableau multi-images.
-   *
-   * On conserve malgré tout les anciens champs afin de ne pas
-   * casser les autres parties du projet qui pourraient encore
-   * les lire.
-   */
-  if (style.images === undefined) {
-    style.images =
-      style.image
-        ? [
-            {
-              id: uuidv4(),
-              image: style.image,
-              imageSize: style.imageSize ?? 1,
-            },
-          ]
-        : []
-  }
+  return ensureStopNameStyle(stop.value.$stop, uuidv4)
 }
 
 const nameStyle = computed(() => {
@@ -273,14 +208,7 @@ const imagePickerTargetId =
   ref<string | null>(null)
 
 function syncLegacyImageFields() {
-  const firstImage =
-    nameStyle.value.images?.[0]
-
-  nameStyle.value.image =
-    firstImage?.image ?? null
-
-  nameStyle.value.imageSize =
-    firstImage?.imageSize ?? 1
+  syncStopLegacyImageFields(nameStyle.value)
 }
 
 function enableCustomNameColor() {
@@ -464,6 +392,7 @@ type StopBranchLine = {
 }
 
 const project = useProject()
+const propertyLine = computed(() => geographicLine ?? project.line)
 
 const stopData = computed(() =>
   stop.value.$stop as MultiLineStopData,
@@ -486,30 +415,6 @@ type LineWithStopSuggestions = Line & {
   stopSuggestionsEnabled?: boolean
 }
 
-type PersonalStopPreset = {
-  connections: Stop['$stop']['connections']
-  nameStyle: Stop['$stop']['nameStyle'] | null
-  subtitle: string
-  placeName: string
-  interestPoint: boolean
-  preventSubtitleOverlapping: boolean
-}
-
-type PersonalStopSuggestion =
-  Omit<StopSuggestion, 'source'> & {
-    source: 'PERSONAL'
-    officialSuggestionId?: string | null
-
-    /*
-     * Copie riche de la station personnelle.
-     *
-     * Contrairement à `services`, ce preset conserve les objets CLU
-     * complets : TGV / TER / OrlyBus, ornements, pictogrammes
-     * personnalisés, indices personnalisés et images du nom.
-     */
-    preset?: PersonalStopPreset
-  }
-
 type AnyStopSuggestion =
   | StopSuggestion
   | PersonalStopSuggestion
@@ -529,6 +434,29 @@ const stopSuggestionsEnabled = computed(() =>
   ).stopSuggestionsEnabled
   ?? true,
 )
+
+const officialCatalogue = shallowRef<Awaited<ReturnType<typeof stopSuggestionResource.load>> | null>(null)
+const catalogueState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const linkedOfficialId = computed(() => stopData.value.officialStopSuggestionId
+  ?? (stopData.value.stopSuggestionSource === 'CLU' ? stopData.value.stopSuggestionId : null))
+
+async function ensureOfficialCatalogue() {
+  if (officialCatalogue.value) return
+  catalogueState.value = 'loading'
+  try {
+    officialCatalogue.value = await stopSuggestionResource.load()
+    catalogueState.value = 'ready'
+  } catch {
+    catalogueState.value = 'error'
+  }
+}
+
+// Linked records need reset and personal-save controls even with autocomplete disabled.
+watch([visible, linkedOfficialId, stopSuggestionsEnabled, stopNameFocused],
+  ([open, id, enabled, focused]) => {
+    if (open && (id || (enabled && focused))) void ensureOfficialCatalogue()
+  }, { immediate: true })
+
 
 function isStopSuggestionMode(
   mode: Mode | null | undefined,
@@ -562,28 +490,6 @@ function getBuiltinLineIndex(
   )
 }
 
-function isValidPersonalStopSuggestion(
-  value: unknown,
-): value is PersonalStopSuggestion {
-  if (
-    !value
-    || typeof value !== 'object'
-  ) {
-    return false
-  }
-
-  const candidate =
-    value as Partial<PersonalStopSuggestion>
-
-  return (
-    candidate.source === 'PERSONAL'
-    && typeof candidate.id === 'string'
-    && typeof candidate.name === 'string'
-    && Array.isArray(candidate.aliases)
-    && Array.isArray(candidate.services)
-  )
-}
-
 function loadPersonalStopSuggestions() {
   if (typeof window === 'undefined') {
     return
@@ -595,23 +501,7 @@ function loadPersonalStopSuggestions() {
         PERSONAL_STOP_SUGGESTIONS_STORAGE_KEY,
       )
 
-    if (!raw) {
-      personalStopSuggestions.value = []
-      return
-    }
-
-    const parsed =
-      JSON.parse(raw) as unknown
-
-    if (!Array.isArray(parsed)) {
-      personalStopSuggestions.value = []
-      return
-    }
-
-    personalStopSuggestions.value =
-      parsed.filter(
-        isValidPersonalStopSuggestion,
-      )
+    personalStopSuggestions.value = parsePersonalStopSuggestions(raw)
   }
   catch (error) {
     console.error(
@@ -650,121 +540,19 @@ onMounted(() => {
 
 const currentStopSuggestionMode =
   computed<StopSuggestionMode | null>(() =>
-    isStopSuggestionMode(project.line.mode)
-      ? project.line.mode
+    isStopSuggestionMode(propertyLine.value.mode)
+      ? propertyLine.value.mode
       : null,
   )
 
 const currentStopSuggestionIndex =
   computed(() =>
-    getBuiltinLineIndex(project.line.index),
+    getBuiltinLineIndex(propertyLine.value.index),
   )
 
-function getPersonalSuggestionScore(
-  suggestion: PersonalStopSuggestion,
-  query: string,
-) {
-  const candidates = [
-    suggestion.name,
-    ...suggestion.aliases,
-  ].map(
-    normalizeStopSuggestionText,
-  )
-
-  let score = 0
-
-  for (const candidate of candidates) {
-    if (candidate === query) {
-      score = Math.max(score, 1000)
-      continue
-    }
-
-    if (candidate.startsWith(query)) {
-      score = Math.max(score, 800)
-      continue
-    }
-
-    const words =
-      candidate.split(' ')
-
-    if (
-      words.some(
-        word => word.startsWith(query),
-      )
-    ) {
-      score = Math.max(score, 600)
-      continue
-    }
-
-    if (candidate.includes(query)) {
-      score = Math.max(score, 400)
-    }
-  }
-
-  if (
-    currentStopSuggestionMode.value
-    && currentStopSuggestionIndex.value
-    && suggestion.services.some(
-      service =>
-        service.served
-        && service.mode
-          === currentStopSuggestionMode.value
-        && service.index
-          === currentStopSuggestionIndex.value,
-    )
-  ) {
-    score += 250
-  }
-
-  return score
-}
-
-function searchPersonalStopSuggestions(
-  value: string,
-  limit = 6,
-) {
-  const query =
-    normalizeStopSuggestionText(value)
-
-  if (query.length < 2) {
-    return []
-  }
-
-  return personalStopSuggestions.value
-    .map((suggestion) => {
-      const score =
-        getPersonalSuggestionScore(
-          suggestion,
-          query,
-        )
-
-      if (score <= 0) {
-        return null
-      }
-
-      return {
-        suggestion,
-        score,
-      }
-    })
-    .filter(
-      (result): result is {
-        suggestion: PersonalStopSuggestion
-        score: number
-      } => result !== null,
-    )
-    .sort((a, b) => {
-      if (a.score !== b.score) {
-        return b.score - a.score
-      }
-
-      return a.suggestion.name.localeCompare(
-        b.suggestion.name,
-        'fr',
-      )
-    })
-    .slice(0, limit)
-    .map(result => result.suggestion)
+function searchPersonalStopSuggestions(value: string, limit = 6) {
+  return searchPersonalCatalogue(personalStopSuggestions.value, value,
+    currentStopSuggestionMode.value, currentStopSuggestionIndex.value, limit)
 }
 
 const stopSuggestions =
@@ -786,7 +574,7 @@ const stopSuggestions =
       )
 
     const officialSuggestions =
-      searchStopSuggestions(
+      officialCatalogue.value?.searchStopSuggestions(
         value,
         {
           currentMode:
@@ -799,7 +587,7 @@ const stopSuggestions =
            */
           limit: 12,
         },
-      )
+      ) ?? []
 
     const merged: AnyStopSuggestion[] = []
     const seen = new Set<string>()
@@ -864,11 +652,13 @@ watch(
 function onStopNameFocus() {
   stopNameFocused.value = true
   activeStopSuggestionIndex.value = 0
+  if (visible.value && stopSuggestionsEnabled.value) void ensureOfficialCatalogue()
 }
 
 function onStopNameInput() {
   stopNameFocused.value = true
   activeStopSuggestionIndex.value = 0
+  if (visible.value && stopSuggestionsEnabled.value) void ensureOfficialCatalogue()
 }
 
 function onStopNameBlur() {
@@ -946,21 +736,6 @@ function stopSuggestionSourceLabel(
   return suggestion.source === 'PERSONAL'
     ? t('ui.dialogs.stop_properties.personal_source')
     : 'CLU'
-}
-
-function cloneStopCatalogValue<T>(
-  value: T,
-): T {
-  /*
-   * Les données d'un arrêt CLU sont sérialisables en JSON.
-   *
-   * Cette copie profonde évite qu'une fiche personnelle stockée
-   * en mémoire partage des références Vue avec l'arrêt actuellement
-   * édité.
-   */
-  return JSON.parse(
-    JSON.stringify(value),
-  ) as T
 }
 
 function buildCurrentPersonalStopPreset():
@@ -1201,8 +976,8 @@ function applyStopSuggestion(
    * recocher la ligne secondaire pour obtenir le marqueur partagé.
    */
   if (
-    !stopData.value.lineIds
-    || stopData.value.lineIds.length === 0
+    !geographic && (!stopData.value.lineIds
+    || stopData.value.lineIds.length === 0)
   ) {
     const implicitIds =
       implicitStopLineIds()
@@ -1541,7 +1316,7 @@ const canSaveCurrentStopSuggestion =
     () =>
       normalizeStopSuggestionText(
         stop.value.$stop.name ?? '',
-      ).length > 0,
+      ).length > 0 && (!linkedOfficialId.value || catalogueState.value === 'ready'),
   )
 
 function createPersonalStopSuggestionId(
@@ -1562,7 +1337,8 @@ function createPersonalStopSuggestionId(
   ].join('-')
 }
 
-function saveCurrentStopToPersonalCatalog() {
+async function saveCurrentStopToPersonalCatalog(): Promise<void> {
+  if (!canSaveCurrentStopSuggestion.value) return
   const name =
     cleanName(
       stop.value.$stop.name ?? '',
@@ -1614,6 +1390,14 @@ function saveCurrentStopToPersonalCatalog() {
     ?? existing?.officialSuggestionId
     ?? null
 
+  if (officialSuggestionId && !officialCatalogue.value) {
+    const target = stop.value
+    await ensureOfficialCatalogue()
+    if (!officialCatalogue.value || !visible.value || stop.value !== target || cleanName(stop.value.$stop.name ?? '').trim() !== name) return
+    // Re-read all current fields after the asynchronous load.
+    return saveCurrentStopToPersonalCatalog()
+  }
+
   const aliases =
     new Set<string>(
       existing?.aliases ?? [],
@@ -1630,9 +1414,9 @@ function saveCurrentStopToPersonalCatalog() {
 
   const officialSuggestion =
     officialSuggestionId
-      ? getStopSuggestionById(
+      ? officialCatalogue.value?.getStopSuggestionById(
           officialSuggestionId,
-        )
+        ) ?? null
       : null
 
   if (
@@ -1817,9 +1601,9 @@ const officialStopSuggestion =
       return null
     }
 
-    return getStopSuggestionById(
+    return officialCatalogue.value?.getStopSuggestionById(
       officialId,
-    )
+    ) ?? null
   })
 
 const canResetOfficialStopSuggestion =
@@ -2468,16 +2252,17 @@ function syncPhysicalLineWithStopChoice(
  */
 const availableBranchLines =
   computed<StopBranchLine[]>(() => {
+    if (geographic) return []
     const lines: StopBranchLine[] = []
     const seen = new Set<string>()
 
-    if (project.line.mode) {
+    if (propertyLine.value.mode) {
       lines.push({
         id: 'primary',
-        mode: project.line.mode,
-        index: project.line.index,
+        mode: propertyLine.value.mode,
+        index: propertyLine.value.index,
         color:
-          project.line.color
+          propertyLine.value.color
           || '#000000',
         primary: true,
       })
@@ -2681,10 +2466,10 @@ const changesLineAfterStop = computed({
 
     transitionStopData.value.lineAfterStopId = null
     transitionStopData.value.lineAfterStopMode =
-      project.line.mode ?? 'RER'
+      propertyLine.value.mode ?? 'RER'
     transitionStopData.value.lineAfterStopIndex = null
     transitionStopData.value.lineAfterStopColor =
-      project.line.color ?? '#000000'
+      propertyLine.value.color ?? '#000000'
   },
 })
 
@@ -2742,17 +2527,13 @@ function updateLineAfterStopColor(
 
 function openConnectionsEditor() {
   emit('openConnections')
-  visible.value = false
+  if(!docked.value&&!geographic)visible.value = false
 }
 </script>
 
 <template>
-  <Dialog
-    v-model:visible="visible"
-    :header="$t('ui.dialogs.stop_properties.header')"
-    modal
-    class="stop-properties-dialog"
-  >
+  <component :is="geographic ? 'div' : inlineDock ? Teleport : Dialog" v-bind="geographic ? {} : inlineDock ? {to:'#clu-stop-inspector',defer:true} : {visible,header:$t('ui.dialogs.stop_properties.header'),modal:true,class:'stop-properties-dialog'}" @update:visible="visible=$event">
+    <div v-if="!docked||visible" :class="{'docked-stop-properties':docked||geographic}">
     <div class="stop-properties">
       <!--
         =========================================================
@@ -2788,7 +2569,8 @@ function openConnectionsEditor() {
             <div class="stop-name-suggestion-field">
               <Textarea
                 :id="`${stop.id}_title`"
-                v-model="stop.$stop.name"
+                 :model-value="stop.$stop.name"
+                @update:model-value="value => { if (!inlineDock || (visible && dockedSelection === stop.id)) stop.$stop = {...stop.$stop, name: cleanName(value)} }"
                 pt:root:class="important-h-auto"
                 :spellcheck="false"
                 auto-resize
@@ -2800,6 +2582,13 @@ function openConnectionsEditor() {
                 @keydown="onStopNameKeydown"
               />
 
+              <div v-if="catalogueState === 'loading' && (stopNameFocused || linkedOfficialId)" role="status" class="field-description">
+                {{ $i18n.locale === 'en' ? 'Loading station catalogue…' : 'Chargement du catalogue des arrêts…' }}
+              </div>
+              <div v-if="catalogueState === 'error'" role="status" class="field-description">
+                {{ $i18n.locale === 'en' ? 'Station catalogue unavailable.' : 'Catalogue des arrêts indisponible.' }}
+                <button type="button" class="underline" @click="ensureOfficialCatalogue()">{{ $i18n.locale === 'en' ? 'Retry' : 'Réessayer' }}</button>
+              </div>
               <div
                 v-if="showStopSuggestions"
                 class="stop-suggestions"
@@ -3416,6 +3205,7 @@ function openConnectionsEditor() {
             </label>
 
             <label
+              v-if="stop.$stop.subtitle?.trim()"
               :for="`${stop.id}_interestPoint`"
               class="option-row"
             >
@@ -3632,74 +3422,29 @@ function openConnectionsEditor() {
             </label>
           </div>
 
-          <div
-            v-if="nextStop"
-            class="stop-spacing-section"
-          >
-            <div class="option-content stop-spacing-heading">
-              <div class="option-icon">
-                <i class="i-tabler-arrows-horizontal" />
-              </div>
-
-              <div>
-                <div class="option-title">
-                  {{ $t('ui.dialogs.stop_properties.spacing_after') }}
-                </div>
-
-                <div class="option-description">
-                  {{
-                    $t(
-                      'ui.dialogs.stop_properties.spacing_after_with',
-                      { name: nextStopDisplayName },
-                    )
-                  }}
+          <Teleport to="#clu-stop-position" :disabled="!inlineDock" defer>
+            <div v-if="!geographic && branch.$branch.freePath && (!inlineDock || visible)" class="stop-position-control" :class="{'inline-position':!inlineDock}">
+              <div class="position-title">{{stop.$stop.name?.trim()?'Positionnement de '+stop.$stop.name.trim():'Positionnement de l’arrêt'}}</div>
+              <div class="position-edge"><input type="range" :min="freeRange[0]" :max="freeRange[1]" step="0.001" :value="freeFraction" @input="moveFree(Number(($event.target as HTMLInputElement).value))" aria-label="Position le long du tracé libre"/></div>
+              <button type="button" @click="moveFree((freeRange[0]+freeRange[1])/2)">Recentrer l’arrêt</button>
+            </div>
+            <div v-else-if="!geographic && nextStop && !branch.$branch.freePath && (!inlineDock || visible)" class="stop-position-control" :class="{'inline-position':!inlineDock}">
+              <div class="position-title" :title="stop.$stop.name || undefined">{{ adjacentStops.previous&&adjacentStops.next ? (stop.$stop.name?.trim() ? ($i18n.locale==='en'?'Position of ':'Positionnement de ')+stop.$stop.name.trim() : ($i18n.locale==='en'?'Stop position':'Positionnement de l’arrêt')) : $t('ui.dialogs.stop_properties.spacing_after') }}</div>
+              <div v-if="adjacentStops.previous&&adjacentStops.next" class="position-track">
+                <div class="position-help">{{ $i18n.locale==='en'?'Drag the centre dot or use the arrow keys to adjust spacing.':'Fais glisser le point central ou utilise les flèches du clavier pour ajuster l’écart.' }}</div>
+                <svg viewBox="0 0 480 42" role="slider" tabindex="0" :aria-label="$i18n.locale==='en'?'Stop position':'Position de l’arrêt sur sa branche'" :aria-valuenow="Math.round(movementOffset)" aria-valuemin="-136" aria-valuemax="136" @pointerdown="beginMove" @pointermove="moveStop" @pointerup="finishMove" @pointercancel="finishMove" @lostpointercapture="finishMove" @keydown="moveByKey">
+                  <path d="M50 21H430" :stroke="positionColor" stroke-width="3.5" stroke-linecap="round"/>
+                  <g fill="currentColor"><circle cx="50" cy="21" r="4"/><circle cx="430" cy="21" r="4"/></g>
+                  <g :transform="`translate(${240+movementOffset} 21)`"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="none" stroke="#4489d6" stroke-width="1.2" stroke-dasharray="3 2"/><circle r="7" fill="#2166c9" stroke="white" stroke-width="2"/><path d="M-14 0h-9m3-3-3 3 3 3M14 0h9m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1" opacity=".65" fill="none"/></g>
+                </svg>
+                <div class="position-labels">
+                  <span v-for="(label,index) in positionLabels" :key="index" :class="{'selected-position-label':index===1}" :style="{left:label.left+'%',maxWidth:label.width+'%'}" :title="label.name || undefined">{{label.name}}</span>
                 </div>
               </div>
+              <div v-else class="position-edge"><span v-if="nextStopDisplayName" :title="nextStopDisplayName">{{nextStopDisplayName}}</span><input type="range" min="-20" max="20" step="0.5" v-model.number="spacingAfter" :aria-label="$t('ui.dialogs.stop_properties.spacing_after')"/></div>
+              <button type="button" @click="adjacentStops.previous&&adjacentStops.next?recenterStop():resetSpacingAfter()">{{ $i18n.locale==='en'?'Recenter stop':'Recentrer l’arrêt' }}</button>
             </div>
-
-            <div class="stop-spacing-controls">
-              <Button
-                icon="i-tabler-minus"
-                severity="secondary"
-                text
-                rounded
-                :aria-label="$t('ui.dialogs.stop_properties.spacing_decrease')"
-                @click="adjustSpacingAfter(-0.5)"
-              />
-
-              <InputText
-                :model-value="String(spacingAfter)"
-                class="stop-spacing-input"
-                inputmode="decimal"
-                :aria-label="$t('ui.dialogs.stop_properties.spacing_after')"
-                @update:model-value="onSpacingAfterInput"
-              />
-
-              <span class="stop-spacing-unit" title="Unités d’écartement du plan">u.</span>
-
-              <Button
-                icon="i-tabler-plus"
-                severity="secondary"
-                text
-                rounded
-                :aria-label="$t('ui.dialogs.stop_properties.spacing_increase')"
-                @click="adjustSpacingAfter(0.5)"
-              />
-
-              <Button
-                icon="i-tabler-restore"
-                severity="secondary"
-                text
-                rounded
-                :aria-label="$t('ui.dialogs.stop_properties.reset')"
-                @click="resetSpacingAfter()"
-              />
-            </div>
-
-            <div class="stop-spacing-help">
-              {{ $t('ui.dialogs.stop_properties.spacing_after_summary') }}
-            </div>
-          </div>
+          </Teleport>
         </div>
       </section>
 
@@ -3808,7 +3553,7 @@ function openConnectionsEditor() {
       CORRESPONDANCES
       =========================================================
     -->
-    <div class="connections-section">
+    <div v-if="!geographic" class="connections-section">
       <button
         type="button"
         class="connections-button"
@@ -3831,7 +3576,8 @@ function openConnectionsEditor() {
         <i class="i-tabler-chevron-right connections-chevron" />
       </button>
     </div>
-  </Dialog>
+    </div>
+  </component>
 </template>
 
 <style scoped lang="scss">
@@ -5290,4 +5036,20 @@ function openConnectionsEditor() {
   }
 }
 
+
+.stop-position-control{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;min-width:0;color:inherit;box-sizing:border-box;font-size:12px;line-height:1.3}
+.stop-position-control{background:#fff;color:#1d314c;border:1px solid #bac8d8;border-radius:14px;padding:10px 14px;box-shadow:0 4px 18px #10223e1f}
+:global(.dark-mode .stop-position-control){background:#212833;color:#f5f7fb;border-color:#495467}
+.position-help{text-align:center;font-size:11px;line-height:1.35}
+.position-title{font-size:13px;font-weight:650;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.position-track{width:min(100%,460px);min-width:0;}
+.stop-position-control svg{display:block;width:100%;height:auto;touch-action:none;cursor:ew-resize;overflow:hidden}
+.position-labels{position:relative;height:16px;width:100%;min-width:0;}
+.position-labels span{position:absolute;top:0;transform:translateX(-50%);font-size:10px!important;font-weight:400;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;opacity:.92;}
+.position-labels .selected-position-label{opacity:1;font-weight:700}
+.stop-position-control button{border:0;background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer;padding:3px 10px;border-radius:5px;opacity:.85}
+.stop-position-control button:hover{background:var(--p-content-hover-background);opacity:1}
+.position-edge{display:flex;align-items:center;gap:10px;width:min(100%,360px);padding:8px 0;}
+.position-edge span{font-size:10px;max-width:33%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.position-edge input{flex:1;min-width:0}.inline-position{margin-top:12px}.stop-position-control svg:focus-visible{outline:1px solid #4489d6;outline-offset:2px}
 </style>

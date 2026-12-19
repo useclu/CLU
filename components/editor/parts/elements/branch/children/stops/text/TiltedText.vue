@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stopNameAngle, labelFootprint } from '~/core/schematic/visual-options'
 import { computed } from 'vue'
 import { useProject } from '~/stores/useProject'
 
@@ -48,12 +49,12 @@ const isTramMode = computed(() =>
 
 const isHorizontalTram = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'HORIZONTAL',
+  && stopNameAngle(project.line) === 0,
 )
 
 const isAngledTram = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'ANGLED',
+  && stopNameAngle(project.line) !== 0,
 )
 
 /*
@@ -69,52 +70,12 @@ const isAngledTram = computed(() =>
  * noms inclinés comme sur le rendu Bus.
  *
  * Les autres modes conservent
- * le rendu BULB classique.
+ * le rendu CLU classique.
  *
  * Si un angle est fourni explicitement par
  * un autre composant, il reste prioritaire.
  */
-const effectiveAngle = computed(() => {
-  if (props.angle !== undefined) {
-    return props.angle
-  }
-
-  /*
-   * =======================================================
-   * TRAMWAY
-   * =======================================================
-   */
-  if (isTramMode.value) {
-    if (tramStyle.value === 'HORIZONTAL') {
-      return 0
-    }
-
-    return -30
-  }
-
-  /*
-   * =======================================================
-   * BUS ET MODES UTILISANT LE STYLE BUS
-   * =======================================================
-   */
-  if (
-    project.line.mode === 'BUS'
-    || project.line.mode === 'BRT'
-    || project.line.mode === 'NOCTILIEN'
-    || project.line.mode === 'CABLE'
-    || project.line.mode === 'VELO'
-    || project.line.mode === 'BOAT'
-  ) {
-    return -38
-  }
-
-  /*
-   * =======================================================
-   * BULB CLASSIQUE
-   * =======================================================
-   */
-  return -30
-})
+const effectiveAngle = computed(() => props.angle ?? stopNameAngle(project.line))
 
 const angleInDeg = computed(() =>
   `${effectiveAngle.value}deg`,
@@ -128,7 +89,7 @@ const angleInDeg = computed(() =>
     :class="{
       reverse: props.reverse,
       'tram-mode': isTramMode,
-      'tram-horizontal': isHorizontalTram,
+      'tram-horizontal': effectiveAngle === 0,
       'tram-angled': isAngledTram,
     }"
   >
@@ -146,7 +107,7 @@ const angleInDeg = computed(() =>
  *
  * On conserve exactement ce comportement pour :
  *
- * - BULB classique ;
+ * - CLU classique ;
  * - Bus ;
  * - BRT ;
  * - Noctilien ;

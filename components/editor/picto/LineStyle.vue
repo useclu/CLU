@@ -7,30 +7,8 @@ const {
 </script>
 
 <template>
-  <div
-    class="container" :class="{
-      plain: style === 'PLAIN',
-      striped: style === 'STRIPED',
-    }"
-  />
+  <svg viewBox="0 0 46 16" width="42" height="16" aria-hidden="true">
+   <path d="M3 8H43" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" :stroke-dasharray="style==='DOTTED'?'0.5 7':style==='DASHED'?'8 5':style==='LONG_DASH'?'14 5':style==='DASH_DOT'?'10 4 1 4':undefined"/>
+   <path v-if="['STRIPED','DOUBLE','HOLLOW'].includes(style??'')" d="M3 8H43" stroke="var(--p-content-background)" :stroke-width="style==='STRIPED'?1.5:2.5" fill="none" stroke-linecap="round"/>
+  </svg>
 </template>
-
-<style scoped lang="scss">
-.container {
-  width: 2em;
-  height: 1em;
-  background-color: var(--p-text-color);
-}
-
-.plain {
-  mask: url(assets/svg/masks/line-plain.svg) no-repeat;
-  mask-size: 100%;
-  mask-position: center;
-}
-
-.striped {
-  mask: url(assets/svg/masks/line-striped.svg) no-repeat;
-  mask-size: 100%;
-  mask-position: center;
-}
-</style>

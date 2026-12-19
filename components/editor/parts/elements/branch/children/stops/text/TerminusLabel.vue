@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stopNameAngle, labelFootprint } from '~/core/schematic/visual-options'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useProject } from '~/stores/useProject'
@@ -134,12 +135,12 @@ const tramStyle = computed<TramStyle>(() =>
 
 const isTramHorizontal = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'HORIZONTAL',
+  && stopNameAngle(line.value) === 0,
 )
 
 const isTramAngled = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'ANGLED',
+  && stopNameAngle(line.value) !== 0,
 )
 
 const frameStyle = computed(() => {

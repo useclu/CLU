@@ -89,6 +89,7 @@ function restoreAllPictograms() {
 
 <template>
   <Dialog
+    management
     v-model:visible="visible"
     modal
     class="mode-pictograms-dialog"

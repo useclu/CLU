@@ -209,7 +209,7 @@ function getImageStyle(
 
 /*
  * =========================================================
- * BULB CLASSIQUE
+ * CLU CLASSIQUE
  * =========================================================
  *
  * Le léger décalage historique reste appliqué

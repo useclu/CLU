@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { editorLayoutRect } from '~/utils/editorViewportZoom'
+import { labelPairGap, labelQuad } from '~/core/schematic/label-spacing'
+import { bubbleOpacity, directionCaption, stopNameAngle, terminalArrowGeometry } from '~/core/schematic/visual-options'
+import { railAt, dragPoint, classicInsertion, type ScreenPoint } from '~/core/schematic/dropRail'
+import { branchContent, type NativeElement } from '~/core/schematic/nativeBranch'
+import { editorLayoutRect } from '~/core/schematic/editorViewportZoom'
 import type { DraggableEvent, SortableEvent } from 'vue-draggable-plus'
 import { useElementSize } from '@vueuse/core'
 import {
@@ -16,7 +20,7 @@ import { useI18n } from 'vue-i18n'
 import useElementGrabbing from '~/composables/useElementGrabbing'
 import { useProject } from '~/stores/useProject'
 import { LineContextKey } from '~/utils/symbols'
-import { stopMarkerBridgeEdge } from '~/utils/editorViewportZoom'
+import { stopMarkerBridgeEdge } from '~/core/schematic/editorViewportZoom'
 
 const {
   fluid = false,
@@ -418,8 +422,10 @@ function startOutOfFareZoneLabelDrag(
 }
 
 const emphasize = ref(false)
+const stopTargeting = ref(false)
 
 const { grab, release } = useElementGrabbing((event) => {
+  stopTargeting.value = event.type === 'STOP'
   emphasize.value = [
     'STOP',
     'SPACER',
@@ -1442,6 +1448,7 @@ let lineToForkMutationObserver:
   MutationObserver | null = null
 
 interface OutOfFareZoneSegment {
+  lineIds: string[]
   key: string
   startX: number
   endX: number
@@ -3449,6 +3456,15 @@ function updateHorizontalTerminusBounds() {
     lastStop?.$stop.terminus === true,
   )
 
+  // A new standalone one-stop branch must retain a visible working rail.
+  // Trimming to the only marker can collapse the path to zero length.
+  // Leave connected/fork outputs and established presets unchanged.
+  if (branchStops.value.length === 1
+    && !firstStop?.$stop.terminus
+    && !project.presetBased
+    && freeEnd
+    && isUnconnectedOuterBranchEnd('start')) return
+
   // Les bouts intérieurs d'un parallèle NE sont pas systématiquement des
   // terminus : il faut que la topologie parente soit elle aussi ouverte.
   // Massy–Palaiseau est le dernier arrêt d'une telle branche sans sortie.
@@ -4155,6 +4171,14 @@ const nextStopElement =
           lastNameBounds.right,
         )
 
+      const unit=sizeFactor.value*16
+      for(const stop of group.stops){
+        const stopElement=findStopElement(stop.id);if(!stopElement)continue
+        const bounds=stopNameBoundsX(stop,stopElement,wrapperRect),x=stopAnchorX(stopElement,wrapperRect)
+        zoneStartX=Math.min(zoneStartX,bounds.left,x-unit*.55)
+        zoneEndX=Math.max(zoneEndX,bounds.right,x+unit*.55)
+      }
+
       /*
        * Segment d'entrée :
        *
@@ -4172,6 +4196,7 @@ const nextStopElement =
 
         if (previousX !== firstX) {
           segments.push({
+            lineIds:stopDisplayedLineIds(previousStopElement).filter(id=>stopDisplayedLineIds(firstStopElement).includes(id)),
             key:
               `${group.key}-entry`
               + `-${previousStop!.id}`
@@ -4231,6 +4256,7 @@ const nextStopElement =
         }
 
         segments.push({
+          lineIds:stopDisplayedLineIds(currentStopElement).filter(id=>stopDisplayedLineIds(nextStopElement).includes(id)),
           key:
             `${group.key}`
             + `-${currentStop.id}`
@@ -4277,6 +4303,7 @@ const nextStopElement =
 
         if (lastX !== nextX) {
           segments.push({
+            lineIds:stopDisplayedLineIds(lastStopElement).filter(id=>stopDisplayedLineIds(nextStopAfterGroupElement).includes(id)),
             key:
               `${group.key}-exit`
               + `-${lastStop.id}`
@@ -4370,12 +4397,12 @@ const nextStopElement =
         )
       })
 
-      const padding = 6
+      const padding = Math.max(4,unit*.15)
 
       const backgroundTop =
         top - padding
 
-      const labelGap = 22
+      const labelGap = Math.max(8,unit*.45)
 
       const labelTop =
         bottom + labelGap
@@ -4481,7 +4508,7 @@ const backgroundBottom =
  * Règles :
  *
  * normal -> normal
- * = ligne BULB normale.
+ * = ligne CLU normale.
  *
  * normal -> hors plan
  * hors plan -> normal
@@ -5493,6 +5520,105 @@ function updateBusAreaVisuals() {
   busAreaHitRegions.value = hitRegions
 }
 
+const urbanZones=ref<{key:string;x:number;y:number;width:number;height:number;radius:number;label:string;opacity:number}[]>([])
+const terminalArrows=ref<{key:string;path:string;fill:string;x:number;y:number;label:string;side:string;unit:number;anchor:string;space:number}[]>([])
+// Reserve room outside a free terminal, without changing the distances
+// between its stops or extending the native rail through the caption.
+const arrowMargins=computed(()=>{
+ const start=Math.max(0,...terminalArrows.value.filter(a=>a.side==='start').map(a=>a.space))
+ const end=Math.max(0,...terminalArrows.value.filter(a=>a.side==='end').map(a=>a.space))
+ return {
+  ...(start?{marginLeft:`calc(${(branch.value.$branch.marginLeft??0)<0?leftMargin.value:'0px'} + ${start}px)`}:{}),
+  ...(end?{marginRight:`calc(${(branch.value.$branch.marginRight??0)<0?rightMargin.value:'0px'} + ${end}px)`}:{}),
+ }
+})
+function fareLabelFits(zone:{key:string;startX:number;endX:number}){
+ const settings=getOutOfFareZoneLabelSettings(zone.key)
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+ if(!ctx||!el.value)return false
+ const fs=parseFloat(getComputedStyle(el.value).fontSize)*Number(settings.fontSize||1)
+ ctx.font=(settings.bold?'700 ':'400 ')+fs+'px '+getComputedStyle(el.value).fontFamily
+ return ctx.measureText(settings.text??'').width+fs*.6<=zone.endX-zone.startX
+}
+function updateBranchDecorations(){
+ if(!el.value){urbanZones.value=[];terminalArrows.value=[];return}
+ const rect=editorLayoutRect(el.value),unit=Math.max(1,sizeFactor.value*16),groups:Stop[][]=[]
+ for(const stop of branchStops.value){
+  if(stop.$stop.urbanBubble===true){
+   const previous=groups.at(-1), index=branchStops.value.indexOf(stop)
+   if(previous&&index>0&&branchStops.value[index-1].id===previous.at(-1)?.id)previous.push(stop)
+   else groups.push([stop])
+  }
+ }
+ urbanZones.value=groups.flatMap(group=>{
+  const anchors=group.flatMap(stop=>{
+   const node=findStopElement(stop.id),marker=node?.querySelector('.dot-wrapper')
+   if(!node||!marker)return []
+   const m=editorLayoutRect(marker)
+   return [{x:m.left+m.width/2-rect.left,y:m.top+m.height/2-rect.top}]
+  })
+  if(!anchors.length)return []
+  const xs=anchors.map(a=>a.x),ys=anchors.map(a=>a.y),pad=unit*(1.2+Math.min(.65,group.length*.10))
+  const left=Math.min(...xs)-pad,right=Math.max(...xs)+pad,top=Math.min(...ys)-pad,bottom=Math.max(...ys)+pad
+  return [{key:group[0].id,x:left,y:top,width:right-left,height:bottom-top,radius:pad,opacity:bubbleOpacity(group.length),label:'Paris'}]
+ })
+ const arrows:typeof terminalArrows.value=[];const seen=new Set<string>()
+ for(const side of ['start','end'] as const){
+  const stop=side==='start'?branchStops.value[0]:branchStops.value.at(-1)
+  if(!stop||seen.has(stop.id)||!stop.$stop.terminus||!stop.$stop.terminusArrow||!isUnconnectedOuterBranchEnd(side,true))continue
+  const node=findStopElement(stop.id);if(!node)continue;seen.add(stop.id)
+  const x=stopAnchorX(node,rect)
+  const caption=directionCaption(stop.$stop.name??"",stop.$stop.terminusArrowText)
+  const ctx=document.createElement('canvas').getContext('2d')
+  if(ctx)ctx.font=`600 ${unit*.43}px ${getComputedStyle(el.value).fontFamily}`
+  let labelled=false
+  for(const id of stopDisplayedLineIds(node)){
+   const railIndex=branchLines.value.findIndex(l=>l.id===id);if(railIndex<0)continue
+   const rail=branchLines.value[railIndex],y=rect.height/2+branchLineCenterOffset(railIndex)
+   const g=terminalArrowGeometry(x,y,unit,lineWidth.value,side)
+   const label=labelled?'':caption
+   labelled=true
+   const width=label?(ctx?.measureText(label).width??label.length*unit*.28):0
+   arrows.push({key:stop.id+id,path:g.path,fill:rail.color,x:g.x,y:g.y,anchor:g.anchor,label,side,unit,space:Math.ceil(g.reach+width+unit*.35)})
+  }
+ }
+ terminalArrows.value=arrows
+}
+
+// Measure visible names at native scale, including custom fonts, multiline
+// labels and rotated titles. Only add space to the affected adjacent pair;
+// the normal flex spacing and manual spacing continue to be authoritative.
+function updateLabelSpacing(){
+ const list=el.value?.querySelector<HTMLElement>(':scope > .branch-elements');if(!list)return
+ const nodes=Array.from(list.children).filter((n):n is HTMLElement=>n instanceof HTMLElement)
+ const unit=parseFloat(getComputedStyle(list).fontSize)||16
+ const gap=parseFloat(getComputedStyle(list).columnGap)||0
+ const stations=nodes.map(node=>{
+  if(!node.matches('.stop-wrapper[data-id]')||node.matches('[data-clu-layer-hidden]'))return null
+  const dot=node.querySelector<HTMLElement>('.dot-wrapper');if(!dot)return null
+  const d=editorLayoutRect(dot),x=d.left+d.width/2,y=d.top+d.height/2,rect=editorLayoutRect(node),style=getComputedStyle(node)
+  const shapes=Array.from(node.querySelectorAll<HTMLElement>('.names .tilted-text > *')).flatMap(label=>{
+   if(!label.offsetWidth||!label.offsetHeight||getComputedStyle(label).visibility==='hidden')return []
+   const r=editorLayoutRect(label),transform=getComputedStyle(label).transform,m=transform==='none'?{a:1,b:0,c:0,d:1}:new DOMMatrixReadOnly(transform)
+   return [labelQuad(r.left-x,r.top-y,label.offsetWidth,label.offsetHeight,m)]
+  })
+  const extra=parseFloat(node.style.getPropertyValue('--clu-label-gap'))||0
+  return {node,x,y,rect,shapes,extra,marginRight:parseFloat(style.marginRight)||0,marginLeft:parseFloat(style.marginLeft)||0}
+ })
+ for(let i=0;i<stations.length;i++){
+  const a=stations[i];if(!a)continue
+  const b=stations[i+1];let extra=0
+  if(b&&a.shapes.length&&b.shapes.length){
+   const shift=b.y-a.y
+   let required=0
+   for(const left of a.shapes)for(const right of b.shapes)required=Math.max(required,labelPairGap(left,right.map(p=>({x:p.x,y:p.y+shift})),unit*.10))
+   const natural=a.rect.right-a.x+b.x-b.rect.left+gap+a.marginRight-a.extra+b.marginLeft
+   extra=Math.max(0,Math.ceil(required-natural))
+  }
+  if(Math.abs(extra-a.extra)>=1){if(extra)a.node.style.setProperty('--clu-label-gap',extra+'px');else a.node.style.removeProperty('--clu-label-gap')}
+ }
+}
+
 function scheduleConnectionBridgeUpdate() {
   if (
     typeof window === 'undefined'
@@ -5515,6 +5641,7 @@ function scheduleConnectionBridgeUpdate() {
 
         await nextTick()
 
+        updateLabelSpacing()
         updateMultiLineStopHorizontalPositions()
         updateMultiLineStopPositions()
 
@@ -5538,6 +5665,7 @@ function scheduleConnectionBridgeUpdate() {
         updateLineToForkExtensions()
         updateConnectionBridges()
         updateOutOfFareZoneSegments()
+        updateBranchDecorations()
         updateOffLineSegments()
         updateBusAreaVisuals()
       },
@@ -5553,6 +5681,11 @@ watch(
     deep: true,
   },
 )
+
+// The SVG width is delivered asynchronously by ResizeObserver. Recompute
+// endpoint clipping once its final native width becomes available.
+watch(() => [stopNameAngle(project.line),project.line.fontFamily], () => scheduleConnectionBridgeUpdate(), {flush:'post'})
+watch(branchLength, () => scheduleConnectionBridgeUpdate(), { flush: 'post' })
 
 watch(
   isTramHorizontal,
@@ -5746,6 +5879,9 @@ function getElementType(element: BranchElement) {
   return 'STOP'
 }
 
+function allowClassicDrop(to:any,from:any,_el:any,event:unknown){if(to.el.closest('[data-clu-layer-locked],[data-clu-layer-hidden]')||to.el.closest('[data-project-session]')!==from.el.closest('[data-project-session]'))return false;if(from.options.group?.name!=='branchElements')return false;const p=dragPoint(event);const hit=p&&railAt(to.el.closest('.editor-map-surface'),p);return !hit||(hit.kind==='classic'&&hit.id===branch.value.id)}
+function finishClassicTool(e:Event){const {point,item,index}=(e as CustomEvent<{point:ScreenPoint;item:NativeElement;index?:number}>).detail;if(!el.value||!item||!branchContent(item)||elements.value.some(v=>v.id===item.id))return;const hit=railAt(el.value.closest('.editor-map-surface'),point);if(hit?.kind!=='classic'||hit.id!==branch.value.id)return;elements.value.splice(index??classicInsertion(el.value,hit.point).index,0,item);e.preventDefault()}
+onMounted(()=>el.value?.addEventListener('clu-native-tool-drop',finishClassicTool));onBeforeUnmount(()=>el.value?.removeEventListener('clu-native-tool-drop',finishClassicTool))
 function onStart(event: DraggableEvent<BranchElement>) {
   grab(getElementType(event.data))
 }
@@ -5755,9 +5891,11 @@ function onStart(event: DraggableEvent<BranchElement>) {
   <div
     ref="el"
     class="branch-wrapper"
+    :style="arrowMargins"
     :data-branch-id="branch.id"
     :class="{
       empty: elements?.length === 0,
+      'single-editable-stop': !project.presetBased && elements.length === 1 && '$stop' in elements[0] && !elements[0].$stop.terminus,
       fluid,
       negativeLeftMargin: (branch.$branch.marginLeft ?? 0) < 0,
       negativeRightMargin: (branch.$branch.marginRight ?? 0) < 0,
@@ -5768,30 +5906,37 @@ function onStart(event: DraggableEvent<BranchElement>) {
         && busAreaHitRegions.length > 0,
     }"
   >
+    <svg v-if="urbanZones.length" class="clu-urban-zones" width="100%" height="100%" aria-hidden="true">
+      <g v-for="zone in urbanZones" :key="zone.key">
+        <rect :x="zone.x" :y="zone.y" :width="zone.width" :height="zone.height" :rx="zone.radius" fill="#bfe1d7" :fill-opacity="zone.opacity" stroke="#a6cfc2" stroke-width="1"/>
+        <text v-if="zone.label" :x="zone.x+zone.width/2" :y="zone.y+zone.height+zone.radius*.62" text-anchor="middle" font-size=".54em" font-weight="700" fill="#33766a">{{zone.label}}</text>
+      </g>
+    </svg>
+    <svg v-if="terminalArrows.length" class="clu-terminal-arrows" width="100%" height="100%" aria-hidden="true">
+      <g v-for="arrow in terminalArrows" :key="arrow.key"><path :d="arrow.path" :fill="arrow.fill"/><text v-if="arrow.label" :x="arrow.x" :y="arrow.y" :text-anchor="arrow.anchor" dominant-baseline="central" :font-size="arrow.unit*.43" font-weight="600" fill="#263b51">{{arrow.label}}</text></g>
+    </svg>
     <VueDraggable
+      :revert-on-spill="true"
       v-model="elements"
       :animation="150"
       class="branch-elements open"
       :class="{
       emphasize,
+      'stop-targeting': stopTargeting,
       'tram-horizontal': isTramHorizontal,
       }"
-      group="branchElements"
+      :group="{name:'branchElements',put:allowClassicDrop}"
       ghost-class="branch-element-ghost"
+      :move="(e:any)=>!e.related?.closest('[data-clu-layer-locked],[data-clu-layer-hidden]')&&!e.to?.closest('[data-clu-layer-locked],[data-clu-layer-hidden]')"
       :swap-threshold=".75"
       handle=".branch-element-handle"
       @remove="(e: SortableEvent) => moveOut(e as DraggableEvent<BranchElement>)"
       @start="e => onStart(e as DraggableEvent<BranchElement>)"
       @end="release()"
     >
-      <BranchElement
-        v-for="(element, i) in elements"
-        :key="element.id"
-        v-model="elements[i]"
-        :data-id="element.id"
-        :reverse="branch.$branch.invertedElements"
-        :branch="branch"
-      />
+      <BranchElement v-for="(element,i) in elements" :key="element.id"
+        v-model="elements[i]" :data-id="element.id"
+        :reverse="branch.$branch.invertedElements" :branch="branch" />
     </VueDraggable>
 
     <!--
@@ -5990,6 +6135,7 @@ function onStart(event: DraggableEvent<BranchElement>) {
   >
     <line
       v-for="(branchLine, lineIndex) in branchLines"
+      v-show="segment.lineIds.includes(branchLine.id)"
       :key="`${segment.key}-${branchLine.id}-mask`"
       class="out-of-fare-zone-mask"
       :x1="segment.startX"
@@ -6003,6 +6149,7 @@ function onStart(event: DraggableEvent<BranchElement>) {
 
     <line
       v-for="(branchLine, lineIndex) in branchLines"
+      v-show="segment.lineIds.includes(branchLine.id)"
       :key="`${segment.key}-${branchLine.id}-dashes`"
       class="out-of-fare-zone-dashes"
       :style="{
@@ -6075,6 +6222,7 @@ function onStart(event: DraggableEvent<BranchElement>) {
       : []
   )"
   :key="`${zone.key}-label`"
+  v-show="fareLabelFits(zone)"
       class="out-of-fare-zone-label"
       :class="{
   dragging:
@@ -6295,6 +6443,8 @@ function onStart(event: DraggableEvent<BranchElement>) {
 .shared-connection-hidden {
   display: none !important;
 }
+
+.out-of-fare-zone-label-text{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
 </style>
 
 <style scoped lang="scss">
@@ -6312,6 +6462,12 @@ function onStart(event: DraggableEvent<BranchElement>) {
   }
 
   &.empty {
+    min-width: 3em;
+  }
+
+  // Keep the same minimum working length after the first stop is placed.
+  // A fork output retains its original geometry.
+  .section:not(.inner) > .elements > .section-element:only-child > &.single-editable-stop {
     min-width: 3em;
   }
 
@@ -6516,6 +6672,9 @@ function onStart(event: DraggableEvent<BranchElement>) {
   opacity: 1;
 }
 
+.clu-urban-zones,.clu-terminal-arrows{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.clu-urban-zones{z-index:-2}
+.clu-terminal-arrows{z-index:4}
 .branch-elements {
   position: relative;
 
@@ -6536,7 +6695,7 @@ function onStart(event: DraggableEvent<BranchElement>) {
   flex-direction: row;
   justify-content: space-evenly;
   align-items: center;
-  gap: calc(v-bind(elementSpacing));
+  gap: max(.18em, v-bind(elementSpacing));
   pointer-events: fill;
 
   &:after {
@@ -6584,6 +6743,12 @@ function onStart(event: DraggableEvent<BranchElement>) {
   padding: 0 2em;
   margin: 0 -2em;
 
+  &.stop-targeting {
+    padding: 0;
+    margin: 0;
+    &:after { left: -2em; right: -2em; }
+  }
+
   &:after {
     background: color-mix(
       in srgb,
@@ -6593,6 +6758,11 @@ function onStart(event: DraggableEvent<BranchElement>) {
     border-color: var(--border-color);
     padding: 0;
     margin: 0;
+    /* Explicit border-box geometry shared with the STOP hit test. */
+    box-sizing: border-box;
+    bottom: auto;
+    height: max(50%, 5em);
+    min-height: 0;
   }
 }
 
@@ -6750,8 +6920,9 @@ function onStart(event: DraggableEvent<BranchElement>) {
 }
 
 .out-of-fare-zone-background {
-  fill: #d9dde2;
-  opacity: .7;
+  fill: #e7ebef;
+  opacity: .80;
+  rx: 6px;
 }
 
 .out-of-fare-zone-mask {
@@ -6767,7 +6938,7 @@ function onStart(event: DraggableEvent<BranchElement>) {
     calc(v-bind(lineWidth) * 1em);
   stroke-linecap: butt;
 
-  stroke-dasharray: 6 3;
+  stroke-dasharray: .36em .20em;
 }
 
 /*
@@ -6818,7 +6989,7 @@ function onStart(event: DraggableEvent<BranchElement>) {
  * Hors plan <-> hors plan.
  */
 .off-line-segment-dashed {
-  stroke-dasharray: 6 3;
+  stroke-dasharray: .36em .20em;
 }
 
 .out-of-fare-zone-label {
@@ -6929,4 +7100,6 @@ function onStart(event: DraggableEvent<BranchElement>) {
   transition:
     height .12s ease;
 }
+
+.out-of-fare-zone-label-text{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
 </style>

@@ -101,7 +101,7 @@ function doExport() {
             />
 
             <InputGroupAddon class="filename-extension">
-              .json
+              .clu
             </InputGroupAddon>
           </InputGroup>
         </div>

@@ -1,8 +1,9 @@
 <script lang="ts" setup>
-import { ref } from 'vue'
-import PresetSelector from '~/components/navigation/dialogs/PresetSelector.vue'
+import { defineAsyncComponent, ref } from 'vue'
+const PresetSelector = defineAsyncComponent(() => import('~/components/navigation/dialogs/PresetSelector.vue'))
 
 const showPresetSelector = ref(false)
+const presetLoaded = ref(false)
 </script>
 
 <template>
@@ -12,8 +13,8 @@ const showPresetSelector = ref(false)
     :label="$t('ui.properties.use_preset')"
     icon="i-tabler-blocks"
     text
-    @click="showPresetSelector = true"
+    @click="presetLoaded = true; showPresetSelector = true"
   />
 
-  <PresetSelector v-model:visible="showPresetSelector" />
+  <PresetSelector v-if="presetLoaded" v-model:visible="showPresetSelector" />
 </template>

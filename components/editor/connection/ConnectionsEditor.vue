@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { VueDraggable } from 'vue-draggable-plus'
 import { v4 as uuidv4 } from 'uuid'
+import Dialog from '~/src/workspace/DockedDialog.vue'
+const props=defineProps<{ inline?: boolean }>()
 
 const visible = defineModel<boolean>('visible')
 
@@ -76,23 +78,15 @@ function moveConnection(
 </script>
 
 <template>
-  <Dialog
-    v-model:visible="visible"
-    modal
+  <component
+    :is="props.inline ? 'section' : Dialog"
+    v-if="!props.inline || visible"
+    v-bind="props.inline ? {} : {visible, modal:true, pt:{root:{class:'connections-dialog-root'},header:{class:'connections-dialog-header'},content:{class:'connections-dialog-content'}}}"
+    @update:visible="visible=$event"
+    :class="{'geo-inline-connections':props.inline}"
     class="connections-editor-dialog"
-    :pt="{
-      root: {
-        class: 'connections-dialog-root',
-      },
-      header: {
-        class: 'connections-dialog-header',
-      },
-      content: {
-        class: 'connections-dialog-content',
-      },
-    }"
   >
-    <template #header>
+    <template v-if="!props.inline" #header>
       <div class="dialog-heading">
         <div class="dialog-heading-icon">
           <i class="i-tabler-arrows-transfer-up-down" />
@@ -122,6 +116,7 @@ function moveConnection(
     </template>
 
     <div class="editor-content">
+      <div v-if="props.inline" class="section-title">{{ $t('ui.dialogs.connections_editor.header', {stopName:stop.$stop.name}) }}</div>
       <!--
         =========================================================
         CORRESPONDANCES EXISTANTES
@@ -259,7 +254,7 @@ function moveConnection(
         </button>
       </div>
     </div>
-  </Dialog>
+  </component>
 </template>
 
 <style scoped lang="scss">

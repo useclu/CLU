@@ -1,0 +1,6 @@
+<script setup lang="ts">
+import { onErrorCaptured, ref } from 'vue'
+const emit = defineEmits<{error:[unknown]}>(); const failed = ref(false)
+onErrorCaptured(error => { failed.value = true; emit('error', error); return false })
+</script>
+<template><slot v-if="!failed" /></template>

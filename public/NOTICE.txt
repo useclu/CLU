@@ -1,0 +1,10 @@
+CLU — useclu.pro
+
+Historical open-source foundations (as credited by CLU):
+BULB — SlamaFR
+Nightrunner — notKamui
+
+CLU Core and the CLU interface continue the development of this software.
+This notice does not claim that all inherited code has been rewritten.
+The original copyright notices and MIT license are preserved in LICENSE.
+The individual font license notices are preserved in licenses/.

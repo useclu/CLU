@@ -1,4 +1,4 @@
-import { useColorMode } from '#build/imports'
+import { useColorMode } from '~/src/app/services'
 import { computed } from 'vue'
 
 export default function useDark() {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isMacOS } from '@basitcodeenv/vue3-device-detect'
+import { isMacOS } from '~/src/app/device'
 import { computed, ref } from 'vue'
 
 const emit = defineEmits<{
@@ -22,6 +22,7 @@ function cancel() {
 
 <template>
   <Dialog
+    management
     v-model:visible="visible"
     :header="$t('ui.dialogs.pdf_export_notice.header')"
     pt:root:class="max-w-40em"

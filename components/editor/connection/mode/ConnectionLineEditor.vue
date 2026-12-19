@@ -366,6 +366,7 @@ function removeCustomPictogram() {
               .lineIndex
           "
           :mode="mode"
+          toggleable
         />
       </div>
 

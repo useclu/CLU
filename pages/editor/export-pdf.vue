@@ -1,22 +1,39 @@
 <script setup lang="ts">
-import { definePageMeta } from '#imports'
 import * as htmlToImage from 'html-to-image'
-import { storeToRefs } from 'pinia'
-import { computed, onMounted, provide, ref } from 'vue'
-import useCluPreviewMode from '~/composables/useCluPreviewMode'
-import { useProject } from '~/stores/useProject.js'
-import { LineContextKey } from '~/utils/symbols.js'
+import { getActivePinia, storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
+import { createSessionIndices, SessionIndicesKey, useCustomLineIndices } from '~/stores/useCustomLineIndices'
+import { computed, nextTick, onMounted, provide, ref } from 'vue'
+import { waitForRegionalPreview } from '~/src/app/preview-readiness'
+import useCluPreviewMode, { SessionPreviewKey, PREVIEW_MODES, type PreviewMode } from '~/composables/useCluPreviewMode'
+import { createSessionProject, PlacementProjectKey, useProject } from '~/stores/useProject'
+import { LineContextKey } from '~/utils/symbols'
 import { classicSheetCropOptions, measureRightCropWidth } from '~/utils/exportAutoCrop'
 
 const PIXEL_DENSITY = 144
 const CHARSET_DECLARATION = encodeURIComponent('<?xml version="1.0" encoding="UTF-8" standalone="no"?>')
 
-const { line } = storeToRefs(useProject())
+const key=useRoute().query.cluExport
+const fallback=useProject(),library=useCustomLineIndices()
+let project=fallback
+const exportError=ref(false)
+let scopedPreview:ReturnType<typeof ref<PreviewMode|null>>|undefined
+if(typeof key==='string'){
+ try{
+  if(!key.startsWith('clu.pdf.'))throw Error('Invalid export')
+  const saved=JSON.parse(localStorage.getItem(key)??'null');localStorage.removeItem(key)
+  if(!saved?.project?.line||!Array.isArray(saved.project.line.topology))throw Error('Missing export')
+  project=createSessionProject(key,getActivePinia()!);Object.assign(project.line,saved.project.line);project.version=saved.project.version;project.presetBased=saved.project.presetBased
+  provide(PlacementProjectKey,project);provide(SessionIndicesKey,createSessionIndices(library,saved.project.customIndices??[]))
+  scopedPreview=ref(PREVIEW_MODES.includes(saved.preview)?saved.preview:null);provide(SessionPreviewKey,scopedPreview)
+ }catch{exportError.value=true}
+}
+const { line } = storeToRefs(project)
 const el = ref()
 const {
   previewMode,
   restorePreviewMode,
-} = useCluPreviewMode()
+} = useCluPreviewMode(scopedPreview)
 
 
 provide<LineContext>(LineContextKey, {
@@ -27,9 +44,6 @@ provide<LineContext>(LineContextKey, {
   frameTerminusNames: computed(() => line.value.frameTerminusNames),
 })
 
-definePageMeta({
-  layout: 'reset',
-})
 
 async function generateSvg() {
   const mapContainer = document.getElementById('canvas')!
@@ -99,15 +113,29 @@ async function generateSvg() {
   }, 1000)
 }
 
-onMounted(() => {
-  restorePreviewMode()
-
-  setTimeout(generateSvg, 100)
+onMounted(async () => {
+  if (exportError.value) return
+  if (!scopedPreview) restorePreviewMode()
+  await nextTick()
+  try {
+    const holder = document.getElementById('canvas-holder')
+    if (!holder) throw new Error('Plan indisponible.')
+    const mode = previewMode.value
+    await waitForRegionalPreview(holder, mode, () => previewMode.value === mode)
+    // Retain the original layout settling interval after the preview exists.
+    await new Promise(resolve => setTimeout(resolve, 100))
+    if (!holder.isConnected || previewMode.value !== mode) throw new Error('Le plan a changé.')
+    await generateSvg()
+  } catch (error) {
+    console.error(error)
+    exportError.value = true
+  }
 })
 </script>
 
 <template>
-  <div id="canvas-holder" class="absolute top-0 inline-block opacity-0">
+  <div v-if="exportError" role="alert" style="padding: 2rem">Export PDF indisponible. Relancez l’export depuis le projet.</div>
+  <div v-else id="canvas-holder" class="absolute top-0 inline-block opacity-0">
     <LineCanvas
       id="canvas"
       ref="el"
@@ -135,7 +163,7 @@ onMounted(() => {
   display: none !important;
 }
 
-html, body, #__nuxt {
+html, body, #app {
   min-height: 0;
 }
 

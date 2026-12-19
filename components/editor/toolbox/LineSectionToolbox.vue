@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { v4 as uuidv4 } from 'uuid'
-import { ref } from 'vue'
+import { finishPreviewedToolDrop } from '~/core/schematic/dropRail'
+import { createNativeElement, placeNativeOnFreeBranch } from '~/core/schematic/nativeBranch'
+import { inject, ref } from 'vue'
+import { useProject } from '~/stores/useProject'
+import type { ToolPlacementStarter } from '~/core/schematic/toolPlacement'
+const directPlacement=inject<ToolPlacementStarter|null>('clu-tool-placement',null)
+const project=useProject()
 import { useMediaQuery } from '@vueuse/core'
 import type { DraggableEvent } from 'vue-draggable-plus'
 import useElementGrabbing from '~/composables/useElementGrabbing'
@@ -12,7 +18,6 @@ interface Element {
   type:
     | 'BRANCH'
     | 'FORK'
-    | 'VERTICAL_SEGMENT'
     | 'PARALLEL_BRANCHES'
     | 'LOOP'
 }
@@ -22,133 +27,27 @@ const isCompactEditorViewport = useMediaQuery('(max-width: 1100px)')
 const elements = ref<Element[]>([
   {
     label: 'ui.map_editor.toolbox.branch',
-    icon: 'i-bulb-branch',
+    icon: 'i-clu-branch',
     type: 'BRANCH',
   },
   {
     label: 'ui.map_editor.toolbox.fork',
-    icon: 'i-bulb-fork',
+    icon: 'i-clu-fork',
     type: 'FORK',
   },
   {
-    label: 'ui.map_editor.toolbox.vertical_segment',
-    icon: 'i-tabler-arrows-vertical',
-    type: 'VERTICAL_SEGMENT',
-  },
-  {
     label: 'ui.map_editor.toolbox.parallel_branches',
-    icon: 'i-bulb-parallel-branches',
+    icon: 'i-clu-parallel-branches',
     type: 'PARALLEL_BRANCHES',
   },
   {
     label: 'ui.map_editor.toolbox.loop',
-    icon: 'i-bulb-u-turn',
+    icon: 'i-clu-u-turn',
     type: 'LOOP',
   },
 ])
 
-function createBranch(): Branch {
-  return {
-    id: uuidv4(),
-    $branch: {
-      elementSpacing: 0,
-      marginLeft: 0,
-      marginRight: 0,
-      invertedElements: false,
-      elements: [],
-    },
-  }
-}
-
-function createForkSection(
-  levelOffset: number,
-): LineSection {
-  return {
-    id: uuidv4(),
-    $lineSection: {
-      levelOffset,
-      elements: [
-        createBranch(),
-      ],
-    },
-  }
-}
-
-function clone(element: Element): LineElement {
-  switch (element.type) {
-    case 'BRANCH':
-      return createBranch()
-
-    case 'FORK':
-      return {
-        id: uuidv4(),
-        $fork: {
-          toward: 'RIGHT',
-          originOffset: 0,
-          linksOffset: [1, -1],
-          offsetMultiplier: 1,
-
-          /*
-           * Une nouvelle Fork cible explicitement la ligne principale.
-           *
-           * IMPORTANT :
-           * la Fork naît désormais SEULE, sans sections de sortie.
-           * L'utilisateur ajoute ensuite manuellement un vrai
-           * "Branches parallèles" depuis la toolbox.
-           *
-           * Si ce ParallelBranches est posé juste à côté de la Fork,
-           * SectionEditor les associe par IDs et toute la logique
-           * simple / multi-ligne reprend automatiquement.
-           */
-          lineId: 'primary',
-        },
-      }
-
-    case 'VERTICAL_SEGMENT':
-      return {
-        id: uuidv4(),
-        $verticalSegment: {
-          levelChange: 1,
-          side: 'RIGHT',
-          stops: [],
-        },
-      }
-
-    case 'PARALLEL_BRANCHES':
-      return {
-        id: uuidv4(),
-        $parallelBranches: {
-          alignement: 'FLUID',
-          sections: [
-            createForkSection(1),
-            createForkSection(-1),
-          ],
-        },
-      }
-
-    /*
-     * Le demi-tour redevient un vrai élément de SECTION.
-     *
-     * C'est volontaire : lorsqu'il accompagne des branches parallèles,
-     * il doit pouvoir être posé AVANT ou APRÈS le bloc (donc à gauche
-     * ou à droite visuellement), et non se comporter comme un arrêt
-     * inséré à l'intérieur d'une des branches.
-     *
-     * Les offsets +1 / -1 correspondent directement aux deux niveaux
-     * créés par défaut par `Branches parallèles`. Ils donnent aussi une
-     * géométrie visible lorsque le plan ne contient encore rien d'autre.
-     */
-    case 'LOOP':
-      return {
-        id: uuidv4(),
-        $loop: {
-          toward: 'LEFT',
-          linksOffsets: [1, -1],
-        },
-      }
-  }
-}
-
+function clone(element: Element): LineElement { return createNativeElement(element.type,uuidv4) as LineElement }
 
 interface BranchSpecialToolElement {
   label: string
@@ -159,25 +58,14 @@ interface BranchSpecialToolElement {
 const branchSpecialElements = ref<BranchSpecialToolElement[]>([
   {
     label: 'ui.map_editor.toolbox.one_way_loop',
-    icon: 'i-bulb-u-turn',
+    icon: 'i-clu-u-turn',
     type: 'ONE_WAY_LOOP',
   },
 ])
 
 const { grab, release } = useElementGrabbing()
 
-function cloneBranchSpecial(
-  _element: BranchSpecialToolElement,
-): BranchElement {
-  return {
-    id: uuidv4(),
-    $oneWayLoop: {
-      size: 6,
-      direction: 'RIGHT',
-      position: 'TOP',
-    },
-  }
-}
+function cloneBranchSpecial(element: BranchSpecialToolElement): BranchElement { return createNativeElement(element.type,uuidv4) as BranchElement }
 
 function onSectionElementStart(
   event: DraggableEvent<Element>,
@@ -190,11 +78,15 @@ function onBranchSpecialStart(
 ) {
   grab(event.data.type)
 }
+function onEndSection(e:DraggableEvent<Element>){const item=e.clonedData??clone(e.data);finishPreviewedToolDrop(e,item,(id,f)=>placeNativeOnFreeBranch(project.line.topology,id,item,f,uuidv4));release()}
+function onEndSpecial(e:DraggableEvent<BranchSpecialToolElement>){const item=e.clonedData??cloneBranchSpecial(e.data);finishPreviewedToolDrop(e,item,(id,f)=>placeNativeOnFreeBranch(project.line.topology,id,item,f,uuidv4));release()}
 </script>
 
 <template>
   <div class="toolbox-section">
     <VueDraggable
+      :revert-on-spill="true"
+      :disabled="!!directPlacement"
       v-model="elements"
       class="draggable-elements"
       :group="{ name: 'sectionElements', pull: 'clone', put: false }"
@@ -207,12 +99,16 @@ function onBranchSpecialStart(
       :scroll="!isCompactEditorViewport"
       fallback-class="clu-touch-drag-fallback"
       @start="e => onSectionElementStart(e as DraggableEvent<Element>)"
-      @end="release()"
+      @end="e => onEndSection(e as DraggableEvent<Element>)"
     >
       <div
         v-for="element in elements"
         :key="element.label"
         class="toolbox-item"
+        :data-creation-tool="element.type"
+        :title="$t(element.label)"
+        :aria-label="$t(element.label)"
+        @pointerdown.capture="directPlacement?.(element.type,clone(element),$event)"
       >
         <div class="item hidden">
           <div class="flex flex-col items-center">
@@ -232,6 +128,8 @@ function onBranchSpecialStart(
     </VueDraggable>
 
     <VueDraggable
+      :revert-on-spill="true"
+      :disabled="!!directPlacement"
       v-model="branchSpecialElements"
       class="draggable-elements one-way-loop-tools"
       :group="{
@@ -248,12 +146,16 @@ function onBranchSpecialStart(
       :scroll="!isCompactEditorViewport"
       fallback-class="clu-touch-drag-fallback"
       @start="e => onBranchSpecialStart(e as DraggableEvent<BranchSpecialToolElement>)"
-      @end="release()"
+      @end="e => onEndSpecial(e as DraggableEvent<BranchSpecialToolElement>)"
     >
       <div
         v-for="element in branchSpecialElements"
         :key="element.label"
         class="toolbox-item"
+        :data-creation-tool="element.type"
+        :title="$t(element.label)"
+        :aria-label="$t(element.label)"
+        @pointerdown.capture="directPlacement?.(element.type,cloneBranchSpecial(element),$event)"
       >
         <div class="item hidden">
           <div class="flex flex-col items-center">
@@ -318,3 +220,4 @@ function onBranchSpecialStart(
   }
 }
 </style>
+<style scoped>.toolbox-item{touch-action:none}</style>

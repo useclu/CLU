@@ -8,9 +8,9 @@ export function compareVersions(a: string | null, b: string | null) {
   const [aMajor, aMinor, aPatch, aPre] = a.match(VERSION_REGEX)!.slice(1)
   const [bMajor, bMinor, bPatch, bPre] = b.match(VERSION_REGEX)!.slice(1)
 
-  if (aMajor !== bMajor) return aMajor > bMajor ? 1 : -1
-  if (aMinor !== bMinor) return aMinor > bMinor ? 1 : -1
-  if (aPatch !== bPatch) return aPatch > bPatch ? 1 : -1
+  if (aMajor !== bMajor) return Number(aMajor) > Number(bMajor) ? 1 : -1
+  if (aMinor !== bMinor) return Number(aMinor) > Number(bMinor) ? 1 : -1
+  if (aPatch !== bPatch) return Number(aPatch) > Number(bPatch) ? 1 : -1
   if (aPre !== bPre) {
     if (!aPre && bPre) return 1
     if (!bPre && aPre) return -1

@@ -24,6 +24,8 @@ export default function useSaveProject() {
       .filter((index): index is CustomLineIndexDescription => index !== null)
 
     return JSON.stringify({
+      format: 'clu-classic',
+      schema: 2,
       version: version.value,
       line: line.value,
       presetBased: presetBased.value,
@@ -37,7 +39,7 @@ export default function useSaveProject() {
 
     const a = document.createElement('a')
     a.href = url
-    a.download = `${name?.replace(/(\.json)$/, '')}.json`
+    a.download = `${name?.replace(/\.(json|clu)$/i, '')}.clu`
     a.click()
     URL.revokeObjectURL(url)
 

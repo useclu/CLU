@@ -39,7 +39,7 @@ const project = useProject()
  * graphique pour les arrêts.
  *
  * Tous les autres modes conservent
- * exactement le rendu BULB classique.
+ * exactement le rendu CLU classique.
  */
 const isBusMode = computed(() =>
   project.line.mode === 'BUS'
@@ -61,6 +61,10 @@ const isTramMode = computed(() =>
   (['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode)),
 )
 
+const isHeavyRailMode = computed(() => ['RER','TRAIN','TRAIN_RER'].includes(project.line.mode))
+const isMetroMode = computed(() => ['METRO','VAL'].includes(project.line.mode))
+
+const railSize = computed(() => (Number(lineContext.lineThickness.value)||1.5)+'em')
 const dotColor = computed(() => {
   if (lineContext.dotsColorPolicy.value === 'WHITE') {
     return 'white'
@@ -87,7 +91,7 @@ const dotColor = computed(() => {
  * qui traverse exactement toutes les lignes sélectionnées.
  *
  * L'option "Arrêt vertical" historique reste indépendante :
- * elle conserve son rendu BULB classique lorsqu'il ne
+ * elle conserve son rendu CLU classique lorsqu'il ne
  * s'agit pas d'un arrêt partagé.
  */
 const sharedMarkerExtra = '.9em'
@@ -101,6 +105,10 @@ const sharedMarkerExtra = '.9em'
       shared,
       'bus-mode': isBusMode,
       'tram-mode': isTramMode,
+      'metro-mode': isMetroMode,
+      'heavy-rail-mode': isHeavyRailMode,
+      'rer-mode': ['RER','TRAIN_RER'].includes(project.line.mode),
+      'transilien-mode': project.line.mode === 'TRAIN',
     }"
   >
     <!--
@@ -155,6 +163,8 @@ const sharedMarkerExtra = '.9em'
 .dot-wrapper {
   width: 1em;
   height: 1em;
+  flex: 0 0 1em;
+  box-sizing: border-box;
 
   &.vertical {
     overflow: visible;
@@ -163,7 +173,7 @@ const sharedMarkerExtra = '.9em'
 
 /*
  * =========================================================
- * RENDU BULB CLASSIQUE
+ * RENDU CLU CLASSIQUE
  * =========================================================
  */
 
@@ -180,8 +190,10 @@ const sharedMarkerExtra = '.9em'
   left: 50%;
   transform: translate(-50%, -50%);
 
-  width: 1.4em;
-  height: 1.4em;
+  box-sizing: border-box;
+  width: 1.125em;
+  height: 1.125em;
+  aspect-ratio: 1;
   border-radius: 50%;
 
   background-color: v-bind(dotColor);
@@ -343,7 +355,7 @@ const sharedMarkerExtra = '.9em'
 
 /*
  * =========================================================
- * ARRÊT VERTICAL BULB CLASSIQUE
+ * ARRÊT VERTICAL CLU CLASSIQUE
  * =========================================================
  */
 
@@ -893,12 +905,88 @@ const sharedMarkerExtra = '.9em'
   }
 }
 
+/* Regular metro stops: compact, circular marks centred on the rail.
+ * Shared and vertical stops retain their capsule semantics. */
+.dot-wrapper.metro-mode .dot {
+  box-sizing: border-box;
+  width: .96em;
+  height: .96em;
+  min-width: .96em;
+  min-height: .96em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border-width: .10em;
+  &.connection, &.terminus {
+    width: 1.12em;
+    height: 1.12em;
+    min-width: 1.12em;
+    min-height: 1.12em;
+    border-width: .12em;
+  }
+  &.terminus:not(.future) {
+    box-shadow: inset 0 0 0 .13em white;
+  }
+}
+
+/* Circular railway station rings extend evenly beyond both sides of the rail. */
+.dot-wrapper.heavy-rail-mode .dot {
+  --station-diameter: clamp(1.125em, calc(v-bind(railSize) + .16em), 2.25em);
+  width:var(--station-diameter);
+  height:var(--station-diameter);
+  aspect-ratio:1;
+  background: white;
+  border: .115em solid #151515;
+  border-radius: 50%;
+  box-shadow: none;
+  &.terminus { background: v-bind(color); box-shadow: inset 0 0 0 .135em white; }
+  &.future { background:white; border-style:dashed; border-color:v-bind(color); box-shadow:none; }
+  &.future.connection {border-color:#20242a}
+}
+/* Ordinary railway stops use their own line conventions. Transfer and
+ * terminal markers retain the distinct dark outline. */
+.dot-wrapper.rer-mode .dot:not(.terminus):not(.connection):not(.future) {
+  background:white;
+  /* RER ordinary stations sit entirely within the coloured band. The outer
+     marker is smaller than the rail, leaving a visible margin on both sides. */
+  width:calc(v-bind(railSize) * .80);
+  height:calc(v-bind(railSize) * .80);
+  min-width:0;
+  min-height:0;
+  border-width:min(.10em,calc(v-bind(railSize) * .10));
+  border-color:var(--line-identity-change-color,v-bind(color));
+}
+.dot-wrapper.transilien-mode .dot:not(.terminus):not(.connection):not(.future) {
+  background:white;
+  border-color:var(--line-identity-change-color,v-bind(color));
+}
 .closed {
   display: flex;
   width: 1em;
   height: 1em;
+  flex: 0 0 1em;
+  box-sizing: border-box;
   scale: 1.375;
   object-fit: cover;
   pointer-events: none;
 }
+
+/* Keep the logical anchor and the visible station concentric in all workspaces. */
+.dot-wrapper > .dot {position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%)}
+.dot-wrapper.metro-mode .dot:not(.terminus):not(.connection):not(.future) {
+  width:.87em;height:.87em;min-width:0;min-height:0;
+}
+.dot-wrapper:not(.heavy-rail-mode) .dot:not(.terminus):not(.connection):not(.future) {
+  background:var(--line-identity-change-color,v-bind(color)); border-color:var(--line-identity-change-color,v-bind(color));box-shadow:none;
+}
+.dot-wrapper.tram-mode .dot:not(.terminus):not(.connection){width:.82em;height:.82em;border-width:.095em}
+.dot-wrapper.tram-mode .dot.connection:not(.terminus){width:.82em;height:.82em}
+.dot-wrapper.bus-mode .dot:not(.terminus):not(.connection):not(.future) { width:.84em;height:.84em }
+/* Every circular stop has the same external diameter in its mode, even
+ * when it has a transfer outline, terminal ring or future dashed outline.
+ * The ordinary stops' validated fill and diameter remain unchanged.
+ * Shared and vertical capsules are independent of this rule. */
+.dot-wrapper.metro-mode .dot:is(.connection,.terminus,.future,.terminus.connection,.future.connection,.future.terminus) {width:.87em;height:.87em;min-width:0;min-height:0}
+.dot-wrapper.rer-mode .dot:is(.connection,.terminus,.future,.terminus.connection,.future.connection,.future.terminus) {width:calc(v-bind(railSize) * .80);height:calc(v-bind(railSize) * .80);min-width:0;min-height:0;border-width:min(.10em,calc(v-bind(railSize) * .10))}
+.dot-wrapper.bus-mode .dot:is(.connection,.terminus,.future,.terminus.connection,.future.connection,.future.terminus) {width:.84em;height:.84em;min-width:0;min-height:0}
+.dot-wrapper.tram-mode .dot:is(.connection,.terminus,.future,.terminus.connection,.future.connection,.future.terminus) {width:.82em;height:.82em;min-width:0;min-height:0}
 </style>

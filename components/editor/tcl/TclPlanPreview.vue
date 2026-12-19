@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « TCL — LYON » (lecture seule)
@@ -1841,7 +1844,7 @@ function isFutureOrClosed(model: StopModel) {
       </div>
 
       <div class="tcl-side-credit">
-        Aperçu CLU inspiré du plan TCL — document non officiel
+        {{ signature }} · Inspiré du plan TCL — document non officiel
       </div>
     </aside>
 

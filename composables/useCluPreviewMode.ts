@@ -1,22 +1,8 @@
-import { computed } from 'vue'
-import { useState } from '#app'
+import { computed, inject, getCurrentInstance, type Ref, type InjectionKey } from 'vue'
+import { useState } from '~/src/app/services'
 
-export const PREVIEW_MODES = [
-  'SNCF',
-  'RATP',
-  'TCL',
-  'RTM',
-  'ILEVIA',
-  'STAR',
-  'TBM',
-  'BIBUS',
-  'TISSEO',
-  'ASTUCE',
-  'CLU_DESIGN',
-] as const
-
-export type PreviewMode =
-  typeof PREVIEW_MODES[number]
+import { isPreviewMode, type PreviewMode } from '../core/preview-modes.ts'
+export { PREVIEW_MODES, type PreviewMode } from '../core/preview-modes.ts'
 
 export const PREVIEW_MODE_STORAGE_KEY =
   'clu-preview-mode'
@@ -24,17 +10,11 @@ export const PREVIEW_MODE_STORAGE_KEY =
 const LEGACY_SNCF_PREVIEW_STORAGE_KEY =
   'clu-sncf-preview'
 
-function isPreviewMode(
-  value: string | null,
-): value is PreviewMode {
-  return PREVIEW_MODES.includes(
-    value as PreviewMode,
-  )
-}
-
-export default function useCluPreviewMode() {
+export const SessionPreviewKey:InjectionKey<Ref<PreviewMode|null>>=Symbol('clu-session-preview')
+export default function useCluPreviewMode(explicit?:Ref<PreviewMode|null>) {
+  const scoped=explicit??(getCurrentInstance()?inject(SessionPreviewKey,null):null)
   const previewMode =
-    useState<PreviewMode | null>(
+    scoped??useState<PreviewMode | null>(
       'clu-preview-mode',
       () => null,
     )
@@ -47,7 +27,7 @@ export default function useCluPreviewMode() {
   function persistPreviewMode(
     mode: PreviewMode | null,
   ) {
-    if (typeof window === 'undefined') {
+    if (scoped || typeof window === 'undefined') {
       return
     }
 
@@ -82,7 +62,7 @@ export default function useCluPreviewMode() {
   }
 
   function restorePreviewMode() {
-    if (typeof window === 'undefined') {
+    if (scoped || typeof window === 'undefined') {
       return previewMode.value
     }
 

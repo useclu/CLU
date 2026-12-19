@@ -180,6 +180,7 @@ function loopStopPosition(index: number, total: number) {
   <div
     v-bind="$attrs"
     class="one-way-loop-wrapper"
+    :data-id="loop.id"
     :style="{
       '--one-way-loop-width': loopWidth,
       '--one-way-loop-height': loopHeight,
@@ -207,7 +208,7 @@ function loopStopPosition(index: number, total: number) {
         aria-hidden="true"
       >
         <path
-          class="one-way-loop-detour-path"
+          class="one-way-loop-detour-path clu-print-rail"
           :d="detourPath"
         />
       </svg>
@@ -222,6 +223,7 @@ function loopStopPosition(index: number, total: number) {
           v-for="(stop, index) in detourStops"
           :key="stop.id"
           class="one-way-loop-stop-slot"
+          :data-id="stop.id"
           :style="loopStopPosition(index, detourStops.length)"
         >
           <Stop
@@ -243,6 +245,7 @@ function loopStopPosition(index: number, total: number) {
           v-for="(stop, index) in mainStops"
           :key="stop.id"
           class="one-way-loop-stop-slot"
+          :data-id="stop.id"
           :style="loopStopPosition(index, mainStops.length)"
         >
           <Stop

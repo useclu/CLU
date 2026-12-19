@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { navigateTo, useRoute } from '#app'
+import { navigateTo, useRoute } from '~/src/app/services'
 
 const {
   label,

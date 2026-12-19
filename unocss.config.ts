@@ -22,7 +22,7 @@ export default defineConfig({
       },
       collections: {
         tabler: () => import('@iconify-json/tabler/icons.json').then(i => i.default),
-        bulb: () => import('./public/assets/icons/bulb.json').then(i => i.default),
+        clu: () => import('./public/assets/icons/clu.json').then(i => i.default),
       },
     }),
     presetTypography(),

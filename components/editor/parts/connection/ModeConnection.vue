@@ -48,7 +48,7 @@ type ExtendedModeConnectionElement =
  *
  * 1. pictogramme local de cette correspondance
  * 2. pictogramme global du projet
- * 3. pictogramme BULB d'origine
+ * 3. pictogramme CLU d'origine
  *
  * Les niveaux 2 et 3 sont toujours
  * automatiquement gérés par Mode.
@@ -185,7 +185,7 @@ const condensed =
  *
  * Une ligne peut afficher :
  *
- * - son indice BULB normal
+ * - son indice CLU normal
  * - OU son logo personnalisé
  */
 const totalElementsCount =
@@ -359,7 +359,7 @@ function position(
         Sans pictogramme local,
         Mode utilise automatiquement
         le pictogramme global du projet
-        puis celui de BULB.
+        puis celui de CLU.
       -->
       <div
         v-if="
@@ -396,7 +396,7 @@ function position(
     Chaque ligne décide désormais
     elle-même si elle affiche :
 
-    - son indice BULB
+    - son indice CLU
     - ou son logo personnalisé.
   -->
   <div
@@ -514,7 +514,7 @@ function position(
  * à la ModeConnection.
  *
  * Il garde la taille standard
- * du pictogramme BULB.
+ * du pictogramme CLU.
  */
 .local-mode-pictogram {
   width: 1em;
@@ -541,7 +541,7 @@ function position(
 
 /*
  * Les modes condensés conservent
- * le fonctionnement original BULB.
+ * le fonctionnement original CLU.
  *
  * IconOrnament reste le conteneur
  * de chaque ligne, qu'elle affiche

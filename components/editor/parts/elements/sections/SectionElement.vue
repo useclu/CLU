@@ -2,9 +2,17 @@
 import { useElementHover } from '@vueuse/core'
 import {
   computed,
+  shallowRef,
+  type Component,
+  inject,
+  type Ref,
   onUnmounted,
   ref,
+  watch,
 } from 'vue'
+import FreePathBranch from './children/FreePathBranch.vue'
+import { branchPropertiesResource } from '~/src/app/branch-properties'
+import { forkPropertiesResource } from '~/src/app/fork-properties'
 import AnnotationPropertiesDialog from '~/components/editor/dialogs/AnnotationPropertiesDialog.vue'
 import VerticalSegmentPropertiesDialog from '~/components/editor/dialogs/VerticalSegmentPropertiesDialog.vue'
 import VerticalSegment from '~/components/editor/parts/elements/sections/children/VerticalSegment.vue'
@@ -43,6 +51,35 @@ const emit = defineEmits<{
 
 const element = defineModel<LineElement>({ required: true })
 const showPropertiesDialog = ref(false)
+const branchInspector=inject<Ref<string|null>|null>('clu-classic-branch-inspector',null)
+if(branchInspector)watch(branchInspector,id=>{showPropertiesDialog.value=id===element.value.id},{immediate:true})
+watch(showPropertiesDialog,open=>{if(!open&&branchInspector?.value===element.value.id)branchInspector.value=null})
+const ForkPropertiesDialog = shallowRef<Component | null>(null)
+const forkPropertiesFailed = ref(false)
+async function loadForkProperties() {
+  if (ForkPropertiesDialog.value) return
+  forkPropertiesFailed.value = false
+  try { ForkPropertiesDialog.value = (await forkPropertiesResource.load()).default }
+  catch { forkPropertiesFailed.value = true }
+}
+watch([showPropertiesDialog, () => isFork(element.value)], ([open, fork]) => {
+  if (!dummy && open && fork) void loadForkProperties()
+}, { immediate: true })
+
+const BranchPropertiesDialog = shallowRef<Component | null>(null)
+const branchPropertiesFailed = ref(false)
+async function loadBranchProperties() {
+  if (BranchPropertiesDialog.value) return
+  branchPropertiesFailed.value = false
+  try { BranchPropertiesDialog.value = (await branchPropertiesResource.load()).default }
+  catch { branchPropertiesFailed.value = true }
+}
+watch([showPropertiesDialog, () => isBranch(element.value)], ([open, branch]) => {
+  if (!dummy && open && branch) void loadBranchProperties()
+}, { immediate: true })
+
+const placement=inject<{layer:Ref<HTMLElement|null>}>('clu-free-placement')
+const placedTarget=computed(()=>isBranch(element.value)&&element.value.$branch.freePath?.placement?placement?.layer.value:null)
 
 const el = ref()
 const hoverDialog = useElementHover(el)
@@ -226,14 +263,16 @@ const branchIsFullyInvisible =
     return !additionalVisible
   })
 
-function onElementClick() {
+function onElementClick(event?:MouseEvent) {
   if (suppressNextClick) {
     suppressNextClick = false
     return
   }
 
+  event?.stopPropagation()
   showPropertiesDialog.value = true
 }
+function onElementDoubleClick(event:MouseEvent){event.stopPropagation();showPropertiesDialog.value=true}
 
 function startAnnotationDrag(
   event: PointerEvent,
@@ -350,13 +389,16 @@ onUnmounted(() => {
     class="section-element dynamic-part"
     :data-section-element-id="element.id"
     :data-section-element-kind="sectionElementKind"
+    :data-paired-parallel="isFork(element)?(element.$fork as Fork['$fork'] & {parallelBranchesId?:string}).parallelBranchesId:undefined"
     :class="{
       fluid,
       'fully-invisible-branch':
         branchIsFullyInvisible,
+      'placed-free-section':!!placedTarget,
     }"
     :style="{ zIndex }"
     @click="onElementClick"
+    @dblclick.stop="onElementDoubleClick"
     @click.stop
   >
     <div class="flex-grow flex flex-col justify-center items-center h-full w-full">
@@ -369,8 +411,12 @@ onUnmounted(() => {
             && false,
         }"
       >
+        <template v-if="isBranch(element) && element.$branch.freePath">
+          <Teleport v-if="placedTarget" :to="placedTarget"><FreePathBranch v-model="element" placed @properties="onElementClick" /></Teleport>
+          <FreePathBranch v-else v-model="element" @properties="onElementClick" />
+        </template>
         <Branch
-          v-if="isBranch(element)"
+          v-else-if="isBranch(element)"
           v-model="element"
           :fluid="fluid"
         />
@@ -448,17 +494,27 @@ onUnmounted(() => {
         v-if="!dummy"
         ref="el"
       >
-        <BranchPropertiesDialog
-          v-if="isBranch(element)"
+        <component
+          :is="BranchPropertiesDialog"
+          v-if="isBranch(element) && BranchPropertiesDialog"
           v-model="element"
           v-model:visible="showPropertiesDialog"
         />
+        <Dialog v-else-if="isBranch(element) && showPropertiesDialog" v-model:visible="showPropertiesDialog" :header="$i18n.locale === 'en' ? 'Branch properties' : 'Propriétés de la branche'" modal>
+          <p role="status">{{ branchPropertiesFailed ? ($i18n.locale === 'en' ? 'Unable to load properties.' : 'Impossible de charger les propriétés.') : ($i18n.locale === 'en' ? 'Loading…' : 'Chargement…') }}</p>
+          <Button v-if="branchPropertiesFailed" :label="$i18n.locale === 'en' ? 'Retry' : 'Réessayer'" @click="loadBranchProperties()" />
+        </Dialog>
 
-        <ForkPropertiesDialog
-          v-if="isFork(element)"
+        <component
+          :is="ForkPropertiesDialog"
+          v-if="isFork(element) && ForkPropertiesDialog"
           v-model="element"
           v-model:visible="showPropertiesDialog"
         />
+        <Dialog v-else-if="isFork(element) && showPropertiesDialog" v-model:visible="showPropertiesDialog" :header="$i18n.locale === 'en' ? 'Fork properties' : 'Propriétés de la fourche'" modal>
+          <p role="status">{{ forkPropertiesFailed ? ($i18n.locale === 'en' ? 'Unable to load properties.' : 'Impossible de charger les propriétés.') : ($i18n.locale === 'en' ? 'Loading…' : 'Chargement…') }}</p>
+          <Button v-if="forkPropertiesFailed" :label="$i18n.locale === 'en' ? 'Retry' : 'Réessayer'" @click="loadForkProperties()" />
+        </Dialog>
 
         <VerticalSegmentPropertiesDialog
           v-if="isVerticalSegment(element)"
@@ -591,3 +647,4 @@ onUnmounted(() => {
   }
 }
 </style>
+<style scoped> .section-element.placed-free-section{position:absolute!important;width:0!important;height:0!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;pointer-events:none} </style>

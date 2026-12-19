@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « TISSÉO — TOULOUSE » (lecture seule)
@@ -1209,7 +1212,7 @@ const drawnBlocks = computed(() =>
 
 const drawnMarker = computed(() => (layout.value.marker ? shift(layout.value.marker) : null))
 
-const creditText = 'Aperçu CLU inspiré du plan schématique des lignes de métro Tisséo — document non officiel'
+const creditText = 'Inspiré du plan schématique des lignes de métro Tisséo — document non officiel'
 
 const GLYPHS = {
   train: 'M8.5 4.5h7a2.5 2.5 0 0 1 2.5 2.5v7a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V7a2.5 2.5 0 0 1 2.5-2.5zM8 7.6h8v3.2H8zM9.5 16.5l-2 3M14.5 16.5l2 3M9.2 13.6h.1M14.8 13.6h.1',
@@ -1465,7 +1468,7 @@ function smallBadgeFont(text: string) {
       class="tss-credit"
       :style="{ left: `${MARGIN}em` }"
     >
-      <span>{{ creditText }}</span>
+      <span>{{ signature }} · {{ creditText }}</span>
     </div>
   </div>
 </template>

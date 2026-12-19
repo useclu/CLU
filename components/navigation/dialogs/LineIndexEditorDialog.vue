@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { modeToShape } from '~/data/modes'
 
 const { t } = useI18n()
+const props=defineProps<{fixedMode?:boolean; allShapes?:boolean}>()
 
 const emit = defineEmits<{
   delete: [id: string]
@@ -92,6 +93,7 @@ function removeImage() {
 }
 
 function filterShape(shape: ShapeChoice) {
+  if(props.allShapes)return false
   if (index.value.mode === 'BUS') {
     return shape.value !== 'RECTANGLE'
   } else if (index.value.mode === 'NOCTILIEN') {
@@ -118,6 +120,7 @@ function closeEditor() {
 
 <template>
   <Dialog
+    management
     v-model:visible="visible"
     modal
     class="custom-index-editor-dialog"
@@ -180,7 +183,9 @@ function closeEditor() {
                 {{ $t('ui.dialogs.custom_index_editor.mode') }}
               </label>
 
+              <div v-if="props.fixedMode" class="flex items-center gap-2"><Mode :mode="index.mode"/>{{index.mode}}</div>
               <ModeSelect
+                v-else
                 v-model="index.mode"
                 class="w-full"
               />

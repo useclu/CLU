@@ -1,65 +1,18 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { normalizeLocale } from '../core/locale'
+import { privacyText } from '../src/app/privacy-text'
+const {locale}=useI18n()
+const code=computed(()=>normalizeLocale(locale.value))
+const copy=computed(()=>privacyText[code.value])
+</script>
 <template>
-  <main class="privacy-page">
+  <main class="privacy-page" :lang="code" :dir="code==='ar'?'rtl':'ltr'">
     <article class="privacy-content">
-      <h1>{{ $t('ui.pages.privacy.title') }}</h1>
-
-      <p class="updated">
-        {{ $t('ui.pages.privacy.updated') }}
-      </p>
-
-      <p>{{ $t('ui.pages.privacy.intro') }}</p>
-
-      <section>
-        <h2>{{ $t('ui.pages.privacy.local_title') }}</h2>
-        <p>{{ $t('ui.pages.privacy.local_text') }}</p>
-      </section>
-
-      <section>
-        <h2>{{ $t('ui.pages.privacy.analytics_title') }}</h2>
-        <p>{{ $t('ui.pages.privacy.analytics_text_1') }}</p>
-        <p>{{ $t('ui.pages.privacy.analytics_text_2') }}</p>
-      </section>
-
-      <section>
-        <h2>{{ $t('ui.pages.privacy.adsense_title') }}</h2>
-        <p>{{ $t('ui.pages.privacy.adsense_text_1') }}</p>
-        <p>{{ $t('ui.pages.privacy.adsense_text_2') }}</p>
-      </section>
-
-      <section>
-        <h2>{{ $t('ui.pages.privacy.consent_title') }}</h2>
-        <p>{{ $t('ui.pages.privacy.consent_text_1') }}</p>
-        <p>{{ $t('ui.pages.privacy.consent_text_2') }}</p>
-      </section>
-
-      <section>
-        <h2>{{ $t('ui.pages.privacy.google_title') }}</h2>
-        <p>{{ $t('ui.pages.privacy.google_text') }}</p>
-
-        <a
-          :href="$i18n.locale === 'en'
-            ? 'https://policies.google.com/technologies/partner-sites?hl=en'
-            : 'https://policies.google.com/technologies/partner-sites?hl=fr'"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {{ $t('ui.pages.privacy.google_link') }}
-        </a>
-      </section>
-
-      <section>
-        <h2>{{ $t('ui.pages.privacy.manage_title') }}</h2>
-        <p>{{ $t('ui.pages.privacy.manage_text') }}</p>
-      </section>
-
-      <section>
-        <h2>{{ $t('ui.pages.privacy.changes_title') }}</h2>
-        <p>{{ $t('ui.pages.privacy.changes_text') }}</p>
-      </section>
-
-      <RouterLink class="back" to="/">
-        {{ $t('ui.pages.privacy.back') }}
-      </RouterLink>
+      <h1>{{copy[0]}}</h1>
+      <section v-for="paragraph in copy.slice(1,5)" :key="paragraph"><p>{{paragraph}}</p></section>
+      <RouterLink class="back" to="/">{{copy[5]}}</RouterLink>
     </article>
   </main>
 </template>

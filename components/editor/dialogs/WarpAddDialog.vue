@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { isMacOS } from '@basitcodeenv/vue3-device-detect'
+import { isMacOS } from '~/src/app/device'
 import { useMagicKeys } from '@vueuse/core'
 import { v4 as uuidv4 } from 'uuid'
 import {

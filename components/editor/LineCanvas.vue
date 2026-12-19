@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import { indexGraphic } from '~/src/workspace/index-visual'
 import { v4 as uuidv4 } from 'uuid'
-import { useNow } from '@vueuse/core'
-import { useDateFormat } from '@vueuse/shared'
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import {
   computed,
+  inject,
   nextTick,
   onMounted,
   onUnmounted,
   ref,
+  type Ref,
   watch,
 } from 'vue'
 import AnnotationPropertiesDialog from '~/components/editor/dialogs/AnnotationPropertiesDialog.vue'
@@ -28,7 +30,8 @@ import { getRegionalPreviewTheme } from '~/composables/cluRegionalPreview'
 import { useCustomLineIndices } from '~/stores/useCustomLineIndices'
 import { useProject } from '~/stores/useProject'
 import { getMapFontCssFamily } from '~/utils/mapFonts'
-import { annotationPositionInViewport, oneWayLoopMergeRow } from '~/utils/editorLayout'
+import { schematicIdentityScale } from '~/core/schematic/paper-identity'
+import { annotationPositionInViewport, oneWayLoopMergeRow } from '~/core/schematic/editorLayout'
 import {
   isBranch,
   isBuiltin,
@@ -50,6 +53,10 @@ const props = withDefaults(
   },
 )
 
+const sessionId=inject<string|null>('clu-session-id',null)
+const sessionActive=inject<Ref<boolean>|null>('clu-session-active',null)
+const removeAnnotationLayer=inject<((id:string)=>void)|null>('clu-classic-remove-element',null)
+const placementSimulation = inject('clu-placement-simulation', false)
 const { applicationVersion } = useVersion()
 const { t } = useI18n()
 
@@ -79,6 +86,7 @@ type CustomTransportService = {
 
 type LineWithTransportService = Line & {
   transportService?: TransportService | null
+  catalogServiceIcon?: {service:string;image:string}
   customTransportService?: CustomTransportService
 }
 
@@ -213,7 +221,8 @@ function getTransportServiceIcon(
     )
   }
 
-  return transportServiceIcons[service]
+  const override=(line.value as LineWithTransportService).catalogServiceIcon
+  return override?.service===service?override.image:transportServiceIcons[service]
 }
 
 const transportServiceIcon =
@@ -234,12 +243,7 @@ const {
   findIndexById,
 } = useCustomLineIndices()
 
-const now = useNow()
-
-const date = useDateFormat(
-  now.value,
-  'DD.MM.YYYY',
-)
+const signature = useDocumentSignature()
 
 const content =
   ref<HTMLElement | null>(null)
@@ -301,6 +305,7 @@ const tramIdentityStyle =
  * Le plan classique et son export utilisent ainsi la même largeur.
  */
 const fittedContentWidthPx = ref<number | null>(null)
+const topologyWidthEm = ref(0)
 let classicFitFrame: number | null = null
 let classicFitResizeObserver: ResizeObserver | null = null
 let classicFitMutationObserver: MutationObserver | null = null
@@ -322,6 +327,9 @@ function measureClassicSheetFit() {
   const sheetRect = sheet.getBoundingClientRect()
   const css = getComputedStyle(sheet)
   const fontPx = Number.parseFloat(css.fontSize) || 32
+  // Measure the topology only, so enlarging the identity cannot inflate its own scale.
+  const widthEm = topology.offsetWidth / fontPx
+  if (Math.abs(topologyWidthEm.value - widthEm) > .25) topologyWidthEm.value = widthEm
   const paddingLeftPx = Number.parseFloat(css.paddingLeft) || 0
   const paddingRightPx = Number.parseFloat(css.paddingRight) || 0
   const marginPx = Math.max(64, Math.min(145, fontPx * 2.8))
@@ -336,6 +344,7 @@ function measureClassicSheetFit() {
 
   const targets = sheet.querySelectorAll<HTMLElement>([
     '.sections-group .stop-wrapper',
+    '.sections-group .stop-wrapper .names',
     '.sections-group .stop-wrapper .names *',
     '.sections-group .stop-wrapper .dot-connections *',
     '.sections-group .fork',
@@ -349,13 +358,19 @@ function measureClassicSheetFit() {
     '.sections-group .bus-area-zone-label',
     '.sections-group .out-of-fare-zone-label',
     '.sections-group .out-of-fare-zone-label-text',
+    '.sections-group .clu-terminal-arrows path',
+    '.sections-group .clu-terminal-arrows text',
     '.free-annotation',
   ].join(','))
 
   let maxRight = -Infinity
   for (const element of targets) {
     // Les boutons d'édition et dialogues cachés ne font pas partie du plan.
-    if (element.closest('.export-hide') || element.closest('[role="dialog"]')) continue
+    if (element.closest('[role="dialog"]')) continue
+    // Unnamed stops are deliberately export-hide, but still visible in the
+    // editor. Include their actual transformed text/box in the paper width.
+    const inStopName = !!element.closest('.stop-wrapper .names')
+    if (element.closest('.export-hide') && !inStopName) continue
     const rect = element.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) continue
     maxRight = Math.max(maxRight, (rect.right - sheetRect.left) / scale)
@@ -639,8 +654,9 @@ function reconnectClassicIdentityObservers() {
   scheduleClassicIdentityCollision()
 }
 
+function onSessionAnnotation(e:Event){if(!sessionId||(e as CustomEvent).detail===sessionId)createFreeAnnotation()}
 onMounted(async () => {
-  window.addEventListener('clu-editor:add-annotation', createFreeAnnotation)
+  if (!placementSimulation) window.addEventListener('clu-editor:add-annotation', onSessionAnnotation)
   await nextTick()
 
   reconnectClassicIdentityObservers()
@@ -657,7 +673,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  window.removeEventListener('clu-editor:add-annotation', createFreeAnnotation)
+  window.removeEventListener('clu-editor:add-annotation', onSessionAnnotation)
   classicIdentityObserver?.disconnect()
   classicIdentityMutationObserver?.disconnect()
 
@@ -959,6 +975,8 @@ const mapStops = computed(() =>
       ),
   ),
 )
+const identityScale=computed(()=>schematicIdentityScale(topologyWidthEm.value,mapStops.value.length))
+watch(identityScale,()=>nextTick(scheduleClassicSheetFit))
 
 /*
  * =========================================================
@@ -1401,8 +1419,7 @@ const busCustomIndex =
 
 const busCustomIndexImage =
   computed(() =>
-    busCustomIndex.value?.image
-    ?? null,
+    busCustomIndex.value?.image ?? (busCustomIndex.value?.visual ? indexGraphic(`${busCustomIndex.value.prefix??''}${busCustomIndex.value.index}${busCustomIndex.value.suffix??''}`,busCustomIndex.value.color,busCustomIndex.value.visual).src : null),
   )
 
 /*
@@ -1451,7 +1468,7 @@ const busIndexText =
     }
 
     /*
-     * Indice BULB standard.
+     * Indice CLU standard.
      */
     if (isBuiltin(index)) {
       return (
@@ -6447,12 +6464,12 @@ function onAnnotationPointerUp(
     null
 
   if (!hasMoved) {
-    openAnnotationProperties(
-      annotation,
-    )
+    openAnnotationProperties(annotation)
   }
 }
 
+function openAnnotationFromTree(e:Event){if(sessionActive&&!sessionActive.value)return;const a=annotations.value.find(a=>a.id===(e as CustomEvent<string>).detail);if(a)openAnnotationProperties(a)}
+if(!placementSimulation){onMounted(()=>window.addEventListener('clu-editor:open-annotation',openAnnotationFromTree));onUnmounted(()=>window.removeEventListener('clu-editor:open-annotation',openAnnotationFromTree))}
 function openAnnotationProperties(
   annotation: Annotation,
 ) {
@@ -6466,6 +6483,7 @@ function openAnnotationProperties(
 function deleteAnnotation(
   annotation: Annotation,
 ) {
+  if(removeAnnotationLayer){removeAnnotationLayer(annotation.id);return}
   if (
     line.value.annotations
     === undefined
@@ -6511,6 +6529,7 @@ function deleteAnnotation(
 
 <template>
   <TclPlanPreview
+    data-clu-preview-mode="TCL"
     v-if="isTclPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6523,6 +6542,7 @@ function deleteAnnotation(
   />
 
   <TbmPlanPreview
+    data-clu-preview-mode="TBM"
     v-else-if="isTbmPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6535,6 +6555,7 @@ function deleteAnnotation(
   />
 
   <BibusPlanPreview
+    data-clu-preview-mode="BIBUS"
     v-else-if="isBibusPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6547,6 +6568,7 @@ function deleteAnnotation(
   />
 
   <TisseoPlanPreview
+    data-clu-preview-mode="TISSEO"
     v-else-if="isTisseoPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6559,6 +6581,7 @@ function deleteAnnotation(
   />
 
   <AstucePlanPreview
+    data-clu-preview-mode="ASTUCE"
     v-else-if="isAstucePreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6571,6 +6594,7 @@ function deleteAnnotation(
   />
 
   <CluDesignPreview
+    data-clu-preview-mode="CLU_DESIGN"
     v-else-if="isCluDesignPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6583,6 +6607,7 @@ function deleteAnnotation(
   />
 
   <StarPlanPreview
+    data-clu-preview-mode="STAR"
     v-else-if="isStarPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6595,6 +6620,7 @@ function deleteAnnotation(
   />
 
   <IleviaPlanPreview
+    data-clu-preview-mode="ILEVIA"
     v-else-if="isIleviaPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6607,6 +6633,7 @@ function deleteAnnotation(
   />
 
   <RtmPlanPreview
+    data-clu-preview-mode="RTM"
     v-else-if="isRtmPreview"
     v-bind="$attrs"
     :rows="ratpVisibleRows"
@@ -6926,6 +6953,7 @@ function deleteAnnotation(
       </div>
     </div>
 
+    <div class="clu-paper-credit">{{ signature }} · Document non officiel</div>
     <div class="ratp-preview-bottom-stripe" />
   </div>
 
@@ -7415,6 +7443,7 @@ function deleteAnnotation(
       </div>
     </div>
 
+    <div class="clu-paper-credit">{{ signature }} · Document non officiel</div>
   </div>
 
   <div
@@ -7427,7 +7456,7 @@ function deleteAnnotation(
       'tram-map': isTramMode,
       'preview-readonly': isPreviewing,
     }"
-    :style="[contentAdaptiveStyle, mapFontStyle]"
+    :style="[contentAdaptiveStyle, mapFontStyle, {'--clu-identity-scale':identityScale}]"
   >
     <!--
       ======================================================
@@ -7588,17 +7617,8 @@ function deleteAnnotation(
       -->
       <div class="tram-idfm-header">
         <div class="tram-idfm-wordmark">
-          <span class="tram-idfm-main">
-            Île-de-France
-          </span>
-
-          <span class="tram-idfm-sub">
-            mobilités
-          </span>
-        </div>
-
-        <div class="tram-idfm-logo-mark">
-          <i class="i-tabler-accessible" />
+          <span class="tram-idfm-main">CLU.</span>
+          <span class="tram-idfm-sub">useclu.pro · {{ signature.split(' - ').at(-1) }}</span>
         </div>
       </div>
 
@@ -7635,7 +7655,7 @@ function deleteAnnotation(
               />
             </div>
 
-            <div class="tram-native-index">
+            <div class="tram-native-index" :style="{'--clu-identity-scale':identityScale}">
               <LineIndex
                 :mode="line.mode"
                 :index="line.index"
@@ -7648,31 +7668,19 @@ function deleteAnnotation(
 
         <div
           class="
-            tram-project-info
+            tram-project-info export-hide
             text-[var(--blue-ratp-paper)]
           "
         >
           <div class="flex flex-row gap-.5">
-            <span>CLU •</span>
-
-          <span v-if="presetBased">
-            PBP •
-          </span>
-
-          <span>
-            {{ outdated ? 'PVU' : 'PVS' }} •
-          </span>
-
-          <span>{{ date }} •</span>
-
-          <span>V{{ applicationVersion }}</span>
+            <span aria-hidden="true" style="visibility:hidden">{{ signature }}</span>
         </div>
       </div>
     </div>
 
     <!--
       ======================================================
-      IDENTITÉ CLASSIQUE BULB
+      IDENTITÉ CLASSIQUE CLU
       ======================================================
 
       Conservée pour tous les modes qui n'utilisent
@@ -7689,7 +7697,7 @@ function deleteAnnotation(
         min-w-fit
         gap-3
       "
-      :style="classicIdentityStyle"
+      :style="{...classicIdentityStyle,'--clu-identity-scale':identityScale}"
     >
       <div
         class="
@@ -7794,8 +7802,8 @@ function deleteAnnotation(
       gap-.5
     "
   >
-    <span>
-      https://useclu.pro ° {{ $t('ui.topbar.brand') }} ° {{ date }}
+    <span class="export-hide">
+      {{ signature }}
     </span>
   </div>
 </div>
@@ -7818,6 +7826,8 @@ function deleteAnnotation(
       "
     />
 
+    <div v-if="isBusMode" class="clu-bus-credit export-hide">{{ signature }}</div>
+
     <!--
       ======================================================
       ANNOTATIONS LIBRES
@@ -7833,8 +7843,8 @@ function deleteAnnotation(
         :key="annotation.id"
         class="free-annotation"
         :data-annotation-id="annotation.id"
+        @dblclick.stop="openAnnotationProperties(annotation)"
         :class="{
-          'is-selected': annotationPropertiesVisible && selectedAnnotation?.id === annotation.id,
           dragging:
             draggingAnnotationId
             === annotation.id,
@@ -10552,7 +10562,7 @@ function deleteAnnotation(
 
 .bus-map .sections-group {
   /*
-   * Comme le panneau latéral BULB
+   * Comme le panneau latéral CLU
    * disparaît, on remet simplement
    * une petite marge à gauche.
    */
@@ -10840,18 +10850,19 @@ function deleteAnnotation(
 
   border-radius: .25em;
 
-  background-color: #59b9e8;
+  background-color: #fff;
 
   color: white;
 
   font-size: .82em;
 }
 
-.tram-idfm-logo-mark > i {
+.tram-idfm-logo-mark > img {
   display: block;
 
-  width: 1.05em;
-  height: 1.05em;
+  width: 1.25em;
+  height: auto;
+  object-fit: contain;
 }
 
 /*
@@ -11137,4 +11148,26 @@ function deleteAnnotation(
   text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
   pointer-events: none;
 }
+
+.clu-paper-credit { flex: 0 0 auto; padding: .6em 1.2em; font-size: .8em; text-align: right; white-space: nowrap; }
+.content.bus-map { padding-bottom: 1.1em; }
+.clu-bus-credit { position: absolute; bottom: .4em; right: .8em; font-size: .28em; color: var(--blue-ratp-paper, #233345); white-space: nowrap; pointer-events: none; }
+
+.tram-identity-panel{width:calc(11.5em * var(--clu-identity-scale,1));min-width:calc(11.5em * var(--clu-identity-scale,1))}
+.tram-mode{font-size:calc(3.6em * var(--clu-identity-scale,1))}
+.tram-native-index{font-size:calc(1em * var(--clu-identity-scale,1))!important}
+.content.bus-map{padding-top:calc(3.35em * var(--clu-identity-scale,1))}
+.bus-header{font-size:calc(1em * var(--clu-identity-scale,1))}
+.tram-idfm-main{font-size:1.62em!important;letter-spacing:-.035em}
+.tram-idfm-sub{font-size:.75em!important;margin-top:.13em}
+.tram-idfm-wordmark{align-items:center}
+.tram-idfm-header{justify-content:center;height:3.4em}
+.line-identity-panel{flex-shrink:0;min-width:max-content}
+.classic-line-identities{font-size:calc(4em * var(--clu-identity-scale,1))!important;flex-shrink:0}
+.tram-mode-index{flex-shrink:0;min-width:max-content}
+</style>
+
+<style scoped>
+.tram-idfm-header .tram-idfm-main{color:#fff;font-size:1.32em!important;line-height:1.05}
+.tram-idfm-header .tram-idfm-sub{color:#fff;font-size:.62em!important;line-height:1.2;letter-spacing:0;font-weight:600}
 </style>

@@ -1,0 +1,423 @@
+File	Fichier	Datei	Archivo	File	Ficheiro	Bestand	Plik	ファイル	文件	파일	ملف
+Tools	Outils	Werkzeuge	Herramientas	Strumenti	Ferramentas	Gereedschap	Narzędzia	ツール	工具	도구	الأدوات
+Library	Bibliothèque	Bibliothek	Biblioteca	Biblioteca	Biblioteca	Bibliotheek	Biblioteka	ライブラリ	资源库	라이브러리	المكتبة
+Schematic	Schématique	Schematisch	Esquemático	Schematico	Esquemático	Schematisch	Schemat	路線図	示意图	노선도	مخطط
+Geographic	Géographique	Geografisch	Geográfico	Geografico	Geográfico	Geografisch	Geograficzny	地理地図	地理图	지리 지도	خريطة جغرافية
+Service	Desserte	Linienbedienung	Servicios	Servizi	Serviços	Bediening	Obsługa	停車パターン	停站方案	정차 패턴	أنماط الخدمة
+Preview	Prévisualiser	Vorschau	Vista previa	Anteprima	Pré-visualizar	Voorbeeld	Podgląd	プレビュー	预览	미리보기	معاينة
+Customize	Personnaliser	Anpassen	Personalizar	Personalizza	Personalizar	Aanpassen	Dostosuj	カスタマイズ	自定义	사용자 지정	تخصيص
+Settings	Réglages	Einstellungen	Ajustes	Impostazioni	Definições	Instellingen	Ustawienia	設定	设置	설정	الإعدادات
+Language	Langue	Sprache	Idioma	Lingua	Idioma	Taal	Język	言語	语言	언어	اللغة
+Theme	Thème	Design	Tema	Tema	Tema	Thema	Motyw	テーマ	主题	테마	السمة
+Light	Clair	Hell	Claro	Chiaro	Claro	Licht	Jasny	ライト	浅色	밝게	فاتح
+Dark	Sombre	Dunkel	Oscuro	Scuro	Escuro	Donker	Ciemny	ダーク	深色	어둡게	داكن
+Auto	Auto	Auto	Auto	Auto	Auto	Auto	Auto	自動	自动	자동	تلقائي
+Accent color	Couleur d’accent	Akzentfarbe	Color de acento	Colore di accento	Cor de destaque	Accentkleur	Kolor akcentu	アクセントカラー	强调色	강조 색상	لون التمييز
+Theme style	Style du thème	Designstil	Estilo del tema	Stile del tema	Estilo do tema	Themastijl	Styl motywu	テーマのスタイル	主题样式	테마 스타일	نمط السمة
+Color gradient	Dégradé coloré	Farbverlauf	Degradado	Gradiente	Gradiente	Kleurverloop	Gradient kolorów	グラデーション	渐变色	그라데이션	تدرج لوني
+Solid background	Fond uni	Einfarbiger Hintergrund	Fondo liso	Sfondo uniforme	Fundo sólido	Effen achtergrond	Jednolite tło	単色背景	纯色背景	단색 배경	خلفية موحدة
+New project	Nouveau projet	Neues Projekt	Nuevo proyecto	Nuovo progetto	Novo projeto	Nieuw project	Nowy projekt	新規プロジェクト	新建项目	새 프로젝트	مشروع جديد
+Open	Ouvrir	Öffnen	Abrir	Apri	Abrir	Openen	Otwórz	開く	打开	열기	فتح
+Open project	Ouvrir un projet	Projekt öffnen	Abrir proyecto	Apri progetto	Abrir projeto	Project openen	Otwórz projekt	プロジェクトを開く	打开项目	프로젝트 열기	فتح مشروع
+My projects	Mes projets	Meine Projekte	Mis proyectos	I miei progetti	Os meus projetos	Mijn projecten	Moje projekty	マイプロジェクト	我的项目	내 프로젝트	مشاريعي
+Save	Enregistrer	Speichern	Guardar	Salva	Guardar	Opslaan	Zapisz	保存	保存	저장	حفظ
+Save a copy	Enregistrer une copie	Kopie speichern	Guardar una copia	Salva una copia	Guardar uma cópia	Kopie opslaan	Zapisz kopię	コピーを保存	保存副本	복사본 저장	حفظ نسخة
+Save copy	Enregistrer une copie	Kopie speichern	Guardar una copia	Salva una copia	Guardar uma cópia	Kopie opslaan	Zapisz kopię	コピーを保存	保存副本	복사본 저장	حفظ نسخة
+Save project	Enregistrer le projet	Projekt speichern	Guardar proyecto	Salva progetto	Guardar projeto	Project opslaan	Zapisz projekt	プロジェクトを保存	保存项目	프로젝트 저장	حفظ المشروع
+Export	Exporter	Exportieren	Exportar	Esporta	Exportar	Exporteren	Eksportuj	書き出し	导出	내보내기	تصدير
+Export as	Exporter au format	Exportieren als	Exportar como	Esporta come	Exportar como	Exporteren als	Eksportuj jako	形式を指定して書き出す	导出为	다른 형식으로 내보내기	تصدير بتنسيق
+Export as PNG	Exporter en PNG	Als PNG exportieren	Exportar como PNG	Esporta come PNG	Exportar como PNG	Exporteren als PNG	Eksportuj jako PNG	PNGで書き出す	导出为 PNG	PNG로 내보내기	تصدير PNG
+Export as PDF	Exporter en PDF	Als PDF exportieren	Exportar como PDF	Esporta come PDF	Exportar como PDF	Exporteren als PDF	Eksportuj jako PDF	PDFで書き出す	导出为 PDF	PDF로 내보내기	تصدير PDF
+Share project	Partager le projet	Projekt teilen	Compartir proyecto	Condividi progetto	Partilhar projeto	Project delen	Udostępnij projekt	プロジェクトを共有	分享项目	프로젝트 공유	مشاركة المشروع
+Use a preset	Utiliser un préréglage	Vorlage verwenden	Usar una plantilla	Usa un preset	Usar uma predefinição	Sjabloon gebruiken	Użyj szablonu	プリセットを使用	使用预设	프리셋 사용	استخدام قالب جاهز
+Transport manager	Gestionnaire de transport	Verkehrsmittelverwaltung	Gestor de transporte	Gestore dei trasporti	Gestor de transportes	Vervoersbeheer	Menedżer transportu	交通機関の管理	交通管理器	교통 관리	إدارة النقل
+Undo	Annuler	Rückgängig	Deshacer	Annulla	Desfazer	Ongedaan maken	Cofnij	元に戻す	撤销	실행 취소	تراجع
+Redo	Rétablir	Wiederholen	Rehacer	Ripristina	Refazer	Opnieuw uitvoeren	Ponów	やり直す	重做	다시 실행	إعادة
+Cut	Couper	Ausschneiden	Cortar	Taglia	Cortar	Knippen	Wytnij	切り取り	剪切	잘라내기	قص
+Copy	Copier	Kopieren	Copiar	Copia	Copiar	Kopiëren	Kopiuj	コピー	复制	복사	نسخ
+Paste	Coller	Einfügen	Pegar	Incolla	Colar	Plakken	Wklej	貼り付け	粘贴	붙여넣기	لصق
+Duplicate	Dupliquer	Duplizieren	Duplicar	Duplica	Duplicar	Dupliceren	Duplikuj	複製	重复	복제	تكرار
+Delete	Supprimer	Löschen	Eliminar	Elimina	Eliminar	Verwijderen	Usuń	削除	删除	삭제	حذف
+Remove	Retirer	Entfernen	Quitar	Rimuovi	Remover	Verwijderen	Usuń	取り除く	移除	제거	إزالة
+Close	Fermer	Schließen	Cerrar	Chiudi	Fechar	Sluiten	Zamknij	閉じる	关闭	닫기	إغلاق
+Cancel	Annuler	Abbrechen	Cancelar	Annulla	Cancelar	Annuleren	Anuluj	キャンセル	取消	취소	إلغاء
+Apply	Appliquer	Anwenden	Aplicar	Applica	Aplicar	Toepassen	Zastosuj	適用	应用	적용	تطبيق
+OK	OK	OK	Aceptar	OK	OK	OK	OK	OK	确定	확인	موافق
+Add	Ajouter	Hinzufügen	Añadir	Aggiungi	Adicionar	Toevoegen	Dodaj	追加	添加	추가	إضافة
+Edit	Modifier	Bearbeiten	Editar	Modifica	Editar	Bewerken	Edytuj	編集	编辑	편집	تحرير
+Rename	Renommer	Umbenennen	Renombrar	Rinomina	Mudar nome	Hernoemen	Zmień nazwę	名前を変更	重命名	이름 바꾸기	إعادة تسمية
+Reset	Réinitialiser	Zurücksetzen	Restablecer	Ripristina	Repor	Herstellen	Resetuj	リセット	重置	초기화	إعادة ضبط
+Restore	Restaurer	Wiederherstellen	Restaurar	Ripristina	Restaurar	Herstellen	Przywróć	復元	恢复	복원	استعادة
+Import	Importer	Importieren	Importar	Importa	Importar	Importeren	Importuj	読み込む	导入	가져오기	استيراد
+Done	Terminé	Fertig	Listo	Fatto	Concluído	Gereed	Gotowe	完了	完成	완료	تم
+Finish	Terminer	Abschließen	Finalizar	Completa	Concluir	Voltooien	Zakończ	終了	结束	완료	إنهاء
+Close project	Fermer le projet	Projekt schließen	Cerrar proyecto	Chiudi progetto	Fechar projeto	Project sluiten	Zamknij projekt	プロジェクトを閉じる	关闭项目	프로젝트 닫기	إغلاق المشروع
+Delete project	Supprimer le projet	Projekt löschen	Eliminar proyecto	Elimina progetto	Eliminar projeto	Project verwijderen	Usuń projekt	プロジェクトを削除	删除项目	프로젝트 삭제	حذف المشروع
+Project	Projet	Projekt	Proyecto	Progetto	Projeto	Project	Projekt	プロジェクト	项目	프로젝트	مشروع
+Project name	Nom du projet	Projektname	Nombre del proyecto	Nome progetto	Nome do projeto	Projectnaam	Nazwa projektu	プロジェクト名	项目名称	프로젝트 이름	اسم المشروع
+Project and layers	Projet et calques	Projekt und Ebenen	Proyecto y capas	Progetto e livelli	Projeto e camadas	Project en lagen	Projekt i warstwy	プロジェクトとレイヤー	项目与图层	프로젝트 및 레이어	المشروع والطبقات
+Properties	Propriétés	Eigenschaften	Propiedades	Proprietà	Propriedades	Eigenschappen	Właściwości	プロパティ	属性	속성	الخصائص
+Line	Ligne	Linie	Línea	Linea	Linha	Lijn	Linia	路線	线路	노선	خط
+Lines	Lignes	Linien	Líneas	Linee	Linhas	Lijnen	Linie	路線一覧	线路	노선	الخطوط
+Line name	Nom de la ligne	Linienname	Nombre de línea	Nome linea	Nome da linha	Lijnnaam	Nazwa linii	路線名	线路名称	노선 이름	اسم الخط
+Line index	Indice de ligne	Liniennummer	Identificador de línea	Indice di linea	Indicativo da linha	Lijnnummer	Numer linii	路線番号	线路编号	노선 번호	رمز الخط
+Line properties	Propriétés de la ligne	Linieneigenschaften	Propiedades de línea	Proprietà linea	Propriedades da linha	Lijneigenschappen	Właściwości linii	路線のプロパティ	线路属性	노선 속성	خصائص الخط
+New line	Nouvelle ligne	Neue Linie	Nueva línea	Nuova linea	Nova linha	Nieuwe lijn	Nowa linia	新規路線	新建线路	새 노선	خط جديد
+Create a line	Créer une ligne	Linie erstellen	Crear una línea	Crea una linea	Criar uma linha	Lijn maken	Utwórz linię	路線を作成	创建线路	노선 만들기	إنشاء خط
+Add a line	Ajouter une ligne	Linie hinzufügen	Añadir una línea	Aggiungi una linea	Adicionar uma linha	Lijn toevoegen	Dodaj linię	路線を追加	添加线路	노선 추가	إضافة خط
+Delete line	Supprimer la ligne	Linie löschen	Eliminar línea	Elimina linea	Eliminar linha	Lijn verwijderen	Usuń linię	路線を削除	删除线路	노선 삭제	حذف الخط
+Transport mode	Mode de transport	Verkehrsmittel	Modo de transporte	Modo di trasporto	Modo de transporte	Vervoerswijze	Środek transportu	交通手段	交通方式	교통수단	وسيلة النقل
+Transport service	Service de transport	Verkehrsdienst	Servicio de transporte	Servizio di trasporto	Serviço de transporte	Vervoersdienst	Usługa transportowa	交通サービス	交通服务	교통 서비스	خدمة النقل
+Metro	Métro	U-Bahn	Metro	Metropolitana	Metro	Metro	Metro	地下鉄	地铁	지하철	مترو
+Tram	Tramway	Straßenbahn	Tranvía	Tram	Elétrico	Tram	Tramwaj	路面電車	有轨电车	트램	ترام
+Suburban rail	Transilien	Vorortbahn	Tren suburbano	Treno suburbano	Comboio suburbano	Voorstadstrein	Kolej podmiejska	近郊鉄道	市郊铁路	광역철도	قطار الضواحي
+Train	Train	Zug	Tren	Treno	Comboio	Trein	Pociąg	鉄道	列车	열차	قطار
+Bus	Bus	Bus	Autobús	Autobus	Autocarro	Bus	Autobus	バス	公交车	버스	حافلة
+Cable car	Téléphérique	Seilbahn	Teleférico	Funivia	Teleférico	Kabelbaan	Kolej linowa	ロープウェイ	缆车	케이블카	تلفريك
+Funicular	Funiculaire	Standseilbahn	Funicular	Funicolare	Funicular	Kabelspoorweg	Kolej linowo-terenowa	ケーブルカー	地面缆车	푸니쿨라	قطار جبلي
+Station name	Nom de l’arrêt	Haltestellenname	Nombre de parada	Nome fermata	Nome da paragem	Haltenaam	Nazwa przystanku	駅名	站名	정류장 이름	اسم المحطة
+Stop	Arrêt	Haltestelle	Parada	Fermata	Paragem	Halte	Przystanek	駅	车站	정류장	محطة
+New station	Nouvel arrêt	Neue Haltestelle	Nueva parada	Nuova fermata	Nova paragem	Nieuwe halte	Nowy przystanek	新規駅	新建车站	새 정류장	محطة جديدة
+Station properties	Propriétés de l’arrêt	Haltestelleneigenschaften	Propiedades de parada	Proprietà fermata	Propriedades da paragem	Halte-eigenschappen	Właściwości przystanku	駅のプロパティ	车站属性	정류장 속성	خصائص المحطة
+Terminus	Terminus	Endstation	Terminal	Capolinea	Terminal	Eindhalte	Stacja końcowa	終点	终点站	종점	المحطة النهائية
+Regular station	Arrêt simple	Normale Haltestelle	Parada normal	Fermata normale	Paragem normal	Gewone halte	Zwykły przystanek	通常駅	普通车站	일반 정류장	محطة عادية
+Unnamed stop	Arrêt sans nom	Unbenannte Haltestelle	Parada sin nombre	Fermata senza nome	Paragem sem nome	Naamloze halte	Przystanek bez nazwy	名称未設定の駅	未命名车站	이름 없는 정류장	محطة بلا اسم
+Untitled stop	Arrêt sans nom	Unbenannte Haltestelle	Parada sin nombre	Fermata senza nome	Paragem sem nome	Naamloze halte	Przystanek bez nazwy	名称未設定の駅	未命名车站	이름 없는 정류장	محطة بلا اسم
+Branch	Branche	Zweig	Ramal	Ramo	Ramal	Tak	Odgałęzienie	支線	支线	지선	فرع
+Fork	Fourche	Abzweigung	Bifurcación	Biforcazione	Bifurcação	Splitsing	Rozgałęzienie	分岐	分岔	분기	تفرع
+Parallel branches	Branches parallèles	Parallele Zweige	Ramales paralelos	Rami paralleli	Ramais paralelos	Parallelle takken	Równoległe odgałęzienia	並行支線	平行支线	평행 지선	فروع متوازية
+U-turn	Demi-tour	Kehrschleife	Cambio de sentido	Inversione	Inversão de marcha	Keerlus	Zawracanie	折り返し	折返	회차	استدارة
+One-way loop	Boucle à sens unique	Einwegschleife	Bucle de sentido único	Anello a senso unico	Circuito de sentido único	Enkelrichtingslus	Pętla jednokierunkowa	一方向ループ	单向环线	단방향 순환	حلقة باتجاه واحد
+Free drawing	Tracé libre	Freies Zeichnen	Trazado libre	Tracciato libero	Traçado livre	Vrij tekenen	Swobodna trasa	自由描画	自由绘制	자유 그리기	رسم حر
+Annotation	Annotation	Anmerkung	Anotación	Annotazione	Anotação	Annotatie	Adnotacja	注釈	注释	주석	تعليق
+City / zone separator	Séparation ville / zone	Stadt-/Zonengrenze	Separador de ciudad/zona	Separatore città/zona	Separador cidade/zona	Stads-/zonescheiding	Granica miasta/strefy	都市・ゾーン境界	城市/区域分隔	도시/구역 구분	فاصل المدينة أو المنطقة
+Interchanges	Correspondances	Umstiege	Correspondencias	Corrispondenze	Correspondências	Overstappen	Przesiadki	乗り換え	换乘	환승	التحويلات
+Walking connection	Correspondance à pied	Fußwegverbindung	Conexión a pie	Collegamento a piedi	Ligação pedonal	Loopverbinding	Przesiadka piesza	徒歩連絡	步行换乘	도보 환승	ربط مشيًا
+Decoration	Décoration	Dekoration	Decoración	Decorazione	Decoração	Decoratie	Dekoracja	装飾	装饰	장식	زخرفة
+Accessibility	Accessibilité	Barrierefreiheit	Accesibilidad	Accessibilità	Acessibilidade	Toegankelijkheid	Dostępność	アクセシビリティ	无障碍	접근성	إمكانية الوصول
+Accessible	Accessible	Barrierefrei	Accesible	Accessibile	Acessível	Toegankelijk	Dostępny	利用可能	无障碍	접근 가능	متاح
+Not accessible	Non accessible	Nicht barrierefrei	No accesible	Non accessibile	Não acessível	Niet toegankelijk	Niedostępny	利用不可	非无障碍	접근 불가	غير متاح
+Appearance	Apparence	Aussehen	Apariencia	Aspetto	Aparência	Uiterlijk	Wygląd	外観	外观	모양	المظهر
+Color	Couleur	Farbe	Color	Colore	Cor	Kleur	Kolor	色	颜色	색상	اللون
+Text color	Couleur du texte	Textfarbe	Color del texto	Colore del testo	Cor do texto	Tekstkleur	Kolor tekstu	文字色	文字颜色	글자색	لون النص
+Background	Arrière-plan	Hintergrund	Fondo	Sfondo	Fundo	Achtergrond	Tło	背景	背景	배경	الخلفية
+Shape	Forme	Form	Forma	Forma	Forma	Vorm	Kształt	形状	形状	모양	الشكل
+Pictogram	Pictogramme	Piktogramm	Pictograma	Pittogramma	Pictograma	Pictogram	Piktogram	ピクトグラム	图标	픽토그램	رمز تصويري
+Custom image	Image personnalisée	Eigenes Bild	Imagen personalizada	Immagine personalizzata	Imagem personalizada	Aangepaste afbeelding	Własny obraz	カスタム画像	自定义图片	사용자 이미지	صورة مخصصة
+Custom	Personnalisé	Benutzerdefiniert	Personalizado	Personalizzato	Personalizado	Aangepast	Niestandardowy	カスタム	自定义	사용자 지정	مخصص
+Original	Original	Original	Original	Originale	Original	Origineel	Oryginalny	オリジナル	原始	원본	أصلي
+Options	Options	Optionen	Opciones	Opzioni	Opções	Opties	Opcje	オプション	选项	옵션	خيارات
+Dimensions	Dimensions	Abmessungen	Dimensiones	Dimensioni	Dimensões	Afmetingen	Wymiary	寸法	尺寸	크기	الأبعاد
+Frame size	Taille du cadre	Rahmengröße	Tamaño del marco	Dimensione cornice	Tamanho da moldura	Framegrootte	Rozmiar ramki	フレームサイズ	画框大小	프레임 크기	حجم الإطار
+Line thickness	Épaisseur de ligne	Linienstärke	Grosor de línea	Spessore linea	Espessura da linha	Lijndikte	Grubość linii	線の太さ	线条粗细	선 두께	سماكة الخط
+Line style	Style de ligne	Linienstil	Estilo de línea	Stile linea	Estilo da linha	Lijnstijl	Styl linii	線のスタイル	线条样式	선 스타일	نمط الخط
+Dot color	Couleur des points	Punktfarbe	Color de puntos	Colore dei punti	Cor dos pontos	Puntkleur	Kolor punktów	点の色	站点颜色	점 색상	لون النقاط
+Solid	Pleine	Durchgezogen	Continua	Continua	Contínua	Doorgetrokken	Ciągła	実線	实线	실선	متصل
+Striped	Rayée	Gestreift	Rayada	Striata	Riscada	Gestreept	Paskowana	ストライプ	条纹	줄무늬	مخطط
+Normal	Normal	Normal	Normal	Normale	Normal	Normaal	Normalny	標準	普通	보통	عادي
+Medium	Moyen	Mittel	Mediano	Medio	Médio	Gemiddeld	Średni	中	中等	중간	متوسط
+Large	Grand	Groß	Grande	Grande	Grande	Groot	Duży	大	大	큼	كبير
+Very large	Très grand	Sehr groß	Muy grande	Molto grande	Muito grande	Zeer groot	Bardzo duży	特大	很大	매우 큼	كبير جدًا
+White	Blanc	Weiß	Blanco	Bianco	Branco	Wit	Biały	白	白色	흰색	أبيض
+Black	Noir	Schwarz	Negro	Nero	Preto	Zwart	Czarny	黒	黑色	검은색	أسود
+Inherited	Héritée	Geerbt	Heredado	Ereditato	Herdado	Overgenomen	Dziedziczony	継承	继承	상속	موروث
+Text	Texte	Text	Texto	Testo	Texto	Tekst	Tekst	テキスト	文本	텍스트	نص
+Labels	Libellés	Beschriftungen	Etiquetas	Etichette	Etiquetas	Labels	Etykiety	ラベル	标签	레이블	التسميات
+Icons	Icônes	Symbole	Iconos	Icone	Ícones	Pictogrammen	Ikony	アイコン	图标	아이콘	أيقونات
+Icons + text	Icônes + texte	Symbole + Text	Iconos + texto	Icone + testo	Ícones + texto	Pictogrammen + tekst	Ikony + tekst	アイコンと文字	图标+文本	아이콘 + 텍스트	أيقونات ونص
+Layout	Disposition	Anordnung	Distribución	Disposizione	Disposição	Indeling	Układ	レイアウト	布局	레이아웃	التخطيط
+Horizontal	Horizontal	Horizontal	Horizontal	Orizzontale	Horizontal	Horizontaal	Poziomy	水平	水平	가로	أفقي
+Vertical	Vertical	Vertikal	Vertical	Verticale	Vertical	Verticaal	Pionowy	垂直	垂直	세로	عمودي
+Left	Gauche	Links	Izquierda	Sinistra	Esquerda	Links	Lewo	左	左	왼쪽	يسار
+Right	Droite	Rechts	Derecha	Destra	Direita	Rechts	Prawo	右	右	오른쪽	يمين
+Top	Haut	Oben	Arriba	Alto	Topo	Boven	Góra	上	上	위	أعلى
+Bottom	Bas	Unten	Abajo	Basso	Fundo	Onder	Dół	下	下	아래	أسفل
+Top left	Haut gauche	Oben links	Superior izquierda	In alto a sinistra	Canto superior esquerdo	Linksboven	Lewy górny	左上	左上	왼쪽 위	أعلى اليسار
+Top right	Haut droite	Oben rechts	Superior derecha	In alto a destra	Canto superior direito	Rechtsboven	Prawy górny	右上	右上	오른쪽 위	أعلى اليمين
+Bottom left	Bas gauche	Unten links	Inferior izquierda	In basso a sinistra	Canto inferior esquerdo	Linksonder	Lewy dolny	左下	左下	왼쪽 아래	أسفل اليسار
+Bottom right	Bas droite	Unten rechts	Inferior derecha	In basso a destra	Canto inferior direito	Rechtsonder	Prawy dolny	右下	右下	오른쪽 아래	أسفل اليمين
+Visibility	Visibilité	Sichtbarkeit	Visibilidad	Visibilità	Visibilidade	Zichtbaarheid	Widoczność	表示	可见性	표시 여부	الظهور
+Hide	Masquer	Ausblenden	Ocultar	Nascondi	Ocultar	Verbergen	Ukryj	非表示	隐藏	숨기기	إخفاء
+Display	Affichage	Anzeige	Visualización	Visualizzazione	Visualização	Weergave	Widok	表示	显示	표시	عرض
+Search projects	Rechercher des projets	Projekte suchen	Buscar proyectos	Cerca progetti	Pesquisar projetos	Projecten zoeken	Szukaj projektów	プロジェクトを検索	搜索项目	프로젝트 검색	البحث عن مشاريع
+Search elements	Rechercher des éléments	Elemente suchen	Buscar elementos	Cerca elementi	Pesquisar elementos	Elementen zoeken	Szukaj elementów	要素を検索	搜索元素	요소 검색	البحث عن عناصر
+All	Tout	Alle	Todo	Tutto	Tudo	Alles	Wszystko	すべて	全部	모두	الكل
+Description	Description	Beschreibung	Descripción	Descrizione	Descrição	Beschrijving	Opis	説明	描述	설명	الوصف
+Project title	Titre du projet	Projekttitel	Título del proyecto	Titolo del progetto	Título do projeto	Projecttitel	Tytuł projektu	プロジェクトタイトル	项目标题	프로젝트 제목	عنوان المشروع
+Download project	Télécharger le projet	Projekt herunterladen	Descargar proyecto	Scarica progetto	Descarregar projeto	Project downloaden	Pobierz projekt	プロジェクトをダウンロード	下载项目	프로젝트 다운로드	تنزيل المشروع
+Saved	Enregistré	Gespeichert	Guardado	Salvato	Guardado	Opgeslagen	Zapisano	保存済み	已保存	저장됨	تم الحفظ
+Saved projects	Projets enregistrés	Gespeicherte Projekte	Proyectos guardados	Progetti salvati	Projetos guardados	Opgeslagen projecten	Zapisane projekty	保存済みプロジェクト	已保存项目	저장된 프로젝트	المشاريع المحفوظة
+Keyboard shortcuts	Raccourcis clavier	Tastenkürzel	Atajos de teclado	Scorciatoie da tastiera	Atalhos de teclado	Sneltoetsen	Skróty klawiszowe	キーボードショートカット	键盘快捷键	키보드 단축키	اختصارات لوحة المفاتيح
+Shortcuts	Raccourcis	Tastenkürzel	Atajos	Scorciatoie	Atalhos	Sneltoetsen	Skróty	ショートカット	快捷键	단축키	اختصارات
+Select all	Tout sélectionner	Alles auswählen	Seleccionar todo	Seleziona tutto	Selecionar tudo	Alles selecteren	Zaznacz wszystko	すべて選択	全选	모두 선택	تحديد الكل
+Move up	Monter	Nach oben	Subir	Sposta su	Subir	Omhoog	Przenieś w górę	上に移動	上移	위로 이동	تحريك لأعلى
+Move down	Descendre	Nach unten	Bajar	Sposta giù	Descer	Omlaag	Przenieś w dół	下に移動	下移	아래로 이동	تحريك لأسفل
+Lock / unlock	Verrouiller / déverrouiller	Sperren / entsperren	Bloquear / desbloquear	Blocca / sblocca	Bloquear / desbloquear	Vergrendelen / ontgrendelen	Zablokuj / odblokuj	ロック・解除	锁定/解锁	잠금/해제	قفل / إلغاء القفل
+Unknown	Inconnu	Unbekannt	Desconocido	Sconosciuto	Desconhecido	Onbekend	Nieznany	不明	未知	알 수 없음	غير معروف
+Choose…	Choisir…	Auswählen…	Elegir…	Scegli…	Escolher…	Kiezen…	Wybierz…	選択…	选择…	선택…	اختر…
+Try again	Réessayer	Erneut versuchen	Reintentar	Riprova	Tentar novamente	Opnieuw proberen	Spróbuj ponownie	再試行	重试	다시 시도	حاول مجددًا
+Loading catalogue…	Chargement du catalogue…	Katalog wird geladen…	Cargando catálogo…	Caricamento catalogo…	A carregar catálogo…	Catalogus laden…	Ładowanie katalogu…	カタログ読込中…	正在加载目录…	카탈로그 로딩 중…	جارٍ تحميل الفهرس…
+Preparing file…	Préparation du fichier…	Datei wird vorbereitet…	Preparando archivo…	Preparazione file…	A preparar o ficheiro…	Bestand voorbereiden…	Przygotowywanie pliku…	ファイルを準備中…	正在准备文件…	파일 준비 중…	جارٍ إعداد الملف…
+Created with CLU	Créé avec CLU	Erstellt mit CLU	Creado con CLU	Creato con CLU	Criado com CLU	Gemaakt met CLU	Utworzono w CLU	CLUで作成	由 CLU 创建	CLU로 제작	تم الإنشاء باستخدام CLU
+Map font	Police du plan	Kartenschrift	Fuente del plano	Carattere della mappa	Tipo de letra do mapa	Kaartlettertype	Czcionka mapy	路線図のフォント	地图字体	지도 글꼴	خط الخريطة
+Map style	Style du plan	Kartenstil	Estilo del plano	Stile mappa	Estilo do mapa	Kaartstijl	Styl mapy	路線図のスタイル	地图样式	지도 스타일	نمط الخريطة
+Crop	Rogner	Zuschneiden	Recortar	Ritaglia	Recortar	Bijsnijden	Przytnij	トリミング	裁剪	자르기	اقتصاص
+Crop map	Rogner le plan	Karte zuschneiden	Recortar plano	Ritaglia mappa	Recortar mapa	Kaart bijsnijden	Przytnij mapę	路線図をトリミング	裁剪地图	지도 자르기	اقتصاص الخريطة
+Mission	Mission	Fahrtmuster	Misión	Missione	Missão	Ritpatroon	Misja	運行パターン	运行任务	운행 패턴	مهمة
+Frequency	Fréquence	Takt	Frecuencia	Frequenza	Frequência	Frequentie	Częstotliwość	運行間隔	频率	빈도	التواتر
+Operating period	Période d’exploitation	Betriebszeit	Período de servicio	Periodo di esercizio	Período de serviço	Bedrijfsperiode	Okres kursowania	運行時間帯	运营时段	운행 시간대	فترة التشغيل
+Daytime	Journée	Tagsüber	Día	Giorno	Dia	Overdag	Dzień	日中	白天	주간	نهارًا
+Evening	Soirée	Abends	Tarde	Sera	Noite	Avond	Wieczór	夕方	晚间	저녁	مساءً
+Night	Nuit	Nachts	Noche	Notte	Noite	Nacht	Noc	夜間	夜间	야간	ليلًا
+Peak hours	Heures de pointe	Hauptverkehrszeit	Horas punta	Ore di punta	Horas de ponta	Spitsuren	Godziny szczytu	ラッシュ時	高峰时段	혼잡 시간	ساعات الذروة
+Off-peak hours	Heures creuses	Nebenverkehrszeit	Horas valle	Ore di morbida	Horas de vazio	Daluren	Godziny poza szczytem	閑散時間帯	非高峰时段	비혼잡 시간	خارج الذروة
+Create a project	Créer un projet	Projekt erstellen	Crear un proyecto	Crea un progetto	Criar projeto	Project maken	Utwórz projekt	プロジェクトを作成	创建项目	프로젝트 만들기	إنشاء مشروع
+Add stations	Ajouter des arrêts	Haltestellen hinzufügen	Añadir paradas	Aggiungi fermate	Adicionar paragens	Haltes toevoegen	Dodaj przystanki	駅を追加	添加车站	정류장 추가	إضافة محطات
+Stations	Arrêts	Haltestellen	Paradas	Fermate	Paragens	Haltes	Przystanki	駅	车站	정류장	المحطات
+Missions	Missions	Fahrtmuster	Misiones	Missioni	Missões	Ritpatronen	Misje	運行パターン	运行任务	운행 패턴	المهام
+Create a mission	Créer une mission	Fahrtmuster erstellen	Crear una misión	Crea una missione	Criar uma missão	Ritpatroon maken	Utwórz misję	運行パターンを作成	创建运行任务	운행 패턴 만들기	إنشاء مهمة
+Mission properties	Propriétés de la mission	Fahrtmustereigenschaften	Propiedades de misión	Proprietà missione	Propriedades da missão	Ritpatrooneigenschappen	Właściwości misji	運行パターンの設定	运行任务属性	운행 패턴 속성	خصائص المهمة
+Mission name	Nom de la mission	Fahrtmustername	Nombre de misión	Nome missione	Nome da missão	Ritpatroonnaam	Nazwa misji	運行パターン名	任务名称	운행 패턴 이름	اسم المهمة
+Mission color	Couleur de la mission	Fahrtmusterfarbe	Color de misión	Colore missione	Cor da missão	Ritpatroonkleur	Kolor misji	運行パターンの色	任务颜色	운행 패턴 색상	لون المهمة
+Trains per hour	Trains par heure	Züge pro Stunde	Trenes por hora	Treni all’ora	Comboios por hora	Treinen per uur	Pociągi na godzinę	毎時運行本数	每小时列车数	시간당 열차 수	قطارات في الساعة
+Served stops	Arrêts desservis	Bediente Haltestellen	Paradas atendidas	Fermate servite	Paragens servidas	Bediende haltes	Obsługiwane przystanki	停車駅	停靠车站	정차역	المحطات المخدومة
+Hide mission name	Masquer le nom de la mission	Fahrtmustername ausblenden	Ocultar nombre de misión	Nascondi nome missione	Ocultar nome da missão	Ritpatroonnaam verbergen	Ukryj nazwę misji	運行パターン名を非表示	隐藏任务名称	운행 패턴 이름 숨기기	إخفاء اسم المهمة
+Align branches	Aligner les branches	Zweige ausrichten	Alinear ramales	Allinea rami	Alinhar ramais	Takken uitlijnen	Wyrównaj odgałęzienia	支線を整列	对齐支线	지선 정렬	محاذاة الفروع
+Position on diagram	Position sur le schéma	Position im Schema	Posición en el esquema	Posizione sullo schema	Posição no esquema	Positie op schema	Pozycja na schemacie	図上の位置	图中位置	도표 위치	الموضع على المخطط
+Swap with	Échanger avec	Tauschen mit	Intercambiar con	Scambia con	Trocar com	Wisselen met	Zamień z	入れ替える	交换位置	위치 교환	تبديل مع
+Choose a station	Choisir un arrêt	Haltestelle wählen	Elegir una parada	Scegli una fermata	Escolher uma paragem	Halte kiezen	Wybierz przystanek	駅を選択	选择车站	정류장 선택	اختر محطة
+Insert after	Insérer après	Einfügen nach	Insertar después	Inserisci dopo	Inserir depois	Invoegen na	Wstaw po	後に挿入	插入到其后	뒤에 삽입	إدراج بعد
+At the start of the diagram	Au début du schéma	Am Anfang des Schemas	Al principio del esquema	All’inizio dello schema	No início do esquema	Aan het begin van het schema	Na początku schematu	図の先頭	图表开头	도표 시작	في بداية المخطط
+Wheelchair accessibility	Accessibilité UFR	Rollstuhlgerechtigkeit	Accesibilidad en silla de ruedas	Accessibilità in sedia a rotelle	Acessibilidade em cadeira de rodas	Rolstoeltoegankelijkheid	Dostępność dla wózków	車椅子対応	轮椅无障碍	휠체어 접근성	إمكانية الوصول بالكراسي المتحركة
+Not specified	Non renseignée	Nicht angegeben	No especificada	Non specificata	Não especificada	Niet opgegeven	Nie określono	未指定	未注明	지정되지 않음	غير محدد
+Future station	Arrêt futur	Zukünftige Haltestelle	Parada futura	Fermata futura	Paragem futura	Toekomstige halte	Przyszły przystanek	将来の駅	未来车站	예정 정류장	محطة مستقبلية
+Closed station	Arrêt fermé	Geschlossene Haltestelle	Parada cerrada	Fermata chiusa	Paragem encerrada	Gesloten halte	Zamknięty przystanek	閉鎖駅	关闭车站	폐쇄 정류장	محطة مغلقة
+Outside fare zone	Hors zone tarifaire	Außerhalb der Tarifzone	Fuera de la zona tarifaria	Fuori zona tariffaria	Fora da zona tarifária	Buiten tariefzone	Poza strefą taryfową	運賃区域外	票价区外	요금 구역 외	خارج نطاق التعرفة
+Back	Retour	Zurück	Volver	Indietro	Voltar	Terug	Wstecz	戻る	返回	뒤로	رجوع
+Project unavailable	Projet indisponible	Projekt nicht verfügbar	Proyecto no disponible	Progetto non disponibile	Projeto indisponível	Project niet beschikbaar	Projekt niedostępny	プロジェクト利用不可	项目不可用	프로젝트 사용 불가	المشروع غير متاح
+Add your first line	Ajoute ta première ligne	Erste Linie hinzufügen	Añade tu primera línea	Aggiungi la prima linea	Adiciona a primeira linha	Voeg je eerste lijn toe	Dodaj pierwszą linię	最初の路線を追加	添加第一条线路	첫 노선 추가	أضف خطك الأول
+You can create a fictional network or reuse an existing line.	Tu peux créer un réseau fictif ou reprendre une ligne existante.	Du kannst ein fiktives Netz erstellen oder eine vorhandene Linie übernehmen.	Puedes crear una red ficticia o reutilizar una línea existente.	Puoi creare una rete fittizia o riutilizzare una linea esistente.	Podes criar uma rede fictícia ou reutilizar uma linha existente.	Je kunt een fictief netwerk maken of een bestaande lijn hergebruiken.	Możesz utworzyć fikcyjną sieć lub użyć istniejącej linii.	架空のネットワークを作成するか、既存の路線を再利用できます。	你可以创建虚拟网络或复用现有线路。	가상 네트워크를 만들거나 기존 노선을 재사용할 수 있습니다.	يمكنك إنشاء شبكة خيالية أو إعادة استخدام خط موجود.
+Use a preset & custom lines	Utiliser un préréglage & lignes personnalisées	Vorlagen und eigene Linien nutzen	Usar plantillas y líneas personalizadas	Usa preset e linee personalizzate	Usar predefinições e linhas personalizadas	Sjablonen en eigen lijnen gebruiken	Użyj szablonów i własnych linii	プリセットとカスタム路線を使う	使用预设及自定义线路	프리셋 및 사용자 노선 사용	استخدام القوالب والخطوط المخصصة
+Find a project in the Library	Retrouver un projet dans bibliothèque	Projekt in der Bibliothek finden	Buscar un proyecto en la biblioteca	Trova un progetto nella biblioteca	Encontrar um projeto na biblioteca	Zoek een project in de bibliotheek	Znajdź projekt w bibliotece	ライブラリからプロジェクトを探す	在资源库中查找项目	라이브러리에서 프로젝트 찾기	البحث عن مشروع في المكتبة
+Line of the project	Ligne du projet	Projektlinie	Línea del proyecto	Linea del progetto	Linha do projeto	Projectlijn	Linia projektu	プロジェクトの路線	项目线路	프로젝트 노선	خط المشروع
+Name of the new project	Nom du nouveau projet	Name des neuen Projekts	Nombre del nuevo proyecto	Nome del nuovo progetto	Nome do novo projeto	Naam van het nieuwe project	Nazwa nowego projektu	新規プロジェクト名	新项目名称	새 프로젝트 이름	اسم المشروع الجديد
+Import a CLU file	Importer un fichier CLU	CLU-Datei importieren	Importar un archivo CLU	Importa un file CLU	Importar ficheiro CLU	CLU-bestand importeren	Importuj plik CLU	CLUファイルを読み込む	导入 CLU 文件	CLU 파일 가져오기	استيراد ملف CLU
+Export the CLU project	Exporter le projet CLU	CLU-Projekt exportieren	Exportar el proyecto CLU	Esporta il progetto CLU	Exportar projeto CLU	CLU-project exporteren	Eksportuj projekt CLU	CLUプロジェクトを書き出す	导出 CLU 项目	CLU 프로젝트 내보내기	تصدير مشروع CLU
+Demo project	Projet de démonstration	Demoprojekt	Proyecto de demostración	Progetto dimostrativo	Projeto de demonstração	Demoproject	Projekt demonstracyjny	デモプロジェクト	演示项目	데모 프로젝트	مشروع تجريبي
+Replace a project	Remplacer un projet	Projekt ersetzen	Reemplazar proyecto	Sostituisci progetto	Substituir projeto	Project vervangen	Zastąp projekt	プロジェクトを置き換える	替换项目	프로젝트 교체	استبدال مشروع
+Active project	Projet actif	Aktives Projekt	Proyecto activo	Progetto attivo	Projeto ativo	Actief project	Aktywny projekt	現在のプロジェクト	当前项目	활성 프로젝트	المشروع النشط
+Opened project	Projet ouvert	Offenes Projekt	Proyecto abierto	Progetto aperto	Projeto aberto	Geopend project	Otwarty projekt	開いているプロジェクト	已打开项目	열린 프로젝트	المشروع المفتوح
+Save changes	Enregistrer les modifications	Änderungen speichern	Guardar cambios	Salva modifiche	Guardar alterações	Wijzigingen opslaan	Zapisz zmiany	変更を保存	保存更改	변경 저장	حفظ التغييرات
+Close without saving	Fermer sans enregistrer	Ohne Speichern schließen	Cerrar sin guardar	Chiudi senza salvare	Fechar sem guardar	Sluiten zonder opslaan	Zamknij bez zapisywania	保存せずに閉じる	不保存并关闭	저장하지 않고 닫기	إغلاق دون حفظ
+Save and close	Enregistrer et fermer	Speichern und schließen	Guardar y cerrar	Salva e chiudi	Guardar e fechar	Opslaan en sluiten	Zapisz i zamknij	保存して閉じる	保存并关闭	저장 후 닫기	حفظ وإغلاق
+Save and replace	Enregistrer et remplacer	Speichern und ersetzen	Guardar y reemplazar	Salva e sostituisci	Guardar e substituir	Opslaan en vervangen	Zapisz i zastąp	保存して置き換える	保存并替换	저장 후 교체	حفظ واستبدال
+Replace without saving	Remplacer sans enregistrer	Ohne Speichern ersetzen	Reemplazar sin guardar	Sostituisci senza salvare	Substituir sem guardar	Vervangen zonder opslaan	Zastąp bez zapisywania	保存せずに置き換える	不保存并替换	저장하지 않고 교체	استبدال دون حفظ
+Choose a line	Choisir une ligne	Linie auswählen	Elegir línea	Scegli una linea	Escolher linha	Lijn kiezen	Wybierz linię	路線を選択	选择线路	노선 선택	اختر خطًا
+Choose a pictogram	Choisir un pictogramme	Piktogramm auswählen	Elegir pictograma	Scegli un pittogramma	Escolher pictograma	Pictogram kiezen	Wybierz piktogram	ピクトグラムを選択	选择图标	픽토그램 선택	اختر رمزًا
+Choose pictogram	Choisir un pictogramme	Piktogramm auswählen	Elegir pictograma	Scegli un pittogramma	Escolher pictograma	Pictogram kiezen	Wybierz piktogram	ピクトグラムを選択	选择图标	픽토그램 선택	اختر رمزًا
+New transport mode	Nouveau mode de transport	Neues Verkehrsmittel	Nuevo modo de transporte	Nuovo modo di trasporto	Novo modo de transporte	Nieuwe vervoerswijze	Nowy środek transportu	新規交通手段	新建交通方式	새 교통수단	وسيلة نقل جديدة
+Reset settings	Réinitialiser les réglages	Einstellungen zurücksetzen	Restablecer ajustes	Ripristina impostazioni	Repor definições	Instellingen herstellen	Resetuj ustawienia	設定をリセット	重置设置	설정 초기화	إعادة ضبط الإعدادات
+Main bar	Barre principale	Hauptleiste	Barra principal	Barra principale	Barra principal	Hoofdbalk	Pasek główny	メインバー	主工具栏	기본 표시줄	الشريط الرئيسي
+Creation toolbar	Barre d’outils de création	Erstellungswerkzeuge	Barra de herramientas de creación	Barra strumenti di creazione	Barra de ferramentas de criação	Maakwerkbalk	Pasek narzędzi tworzenia	作成ツールバー	创建工具栏	제작 도구 모음	شريط أدوات الإنشاء
+Project & zoom bar	Encoche projet et zoom	Projekt- und Zoomleiste	Barra de proyecto y zoom	Barra progetto e zoom	Barra de projeto e zoom	Project- en zoombalk	Pasek projektu i powiększenia	プロジェクト・ズームバー	项目与缩放栏	프로젝트 및 확대/축소 바	شريط المشروع والتكبير
+Free position	Position libre	Freie Position	Posición libre	Posizione libera	Posição livre	Vrije positie	Dowolna pozycja	自由配置	自由位置	자유 위치	موضع حر
+Panel on left	Panneau à gauche	Leiste links	Panel a la izquierda	Pannello a sinistra	Painel à esquerda	Paneel links	Panel po lewej	パネルを左に	面板在左侧	왼쪽 패널	اللوحة على اليسار
+Panel width	Largeur du panneau	Leistenbreite	Ancho del panel	Larghezza pannello	Largura do painel	Paneelbreedte	Szerokość panelu	パネル幅	面板宽度	패널 너비	عرض اللوحة
+Map editor	Éditeur de plan	Karteneditor	Editor de planos	Editor mappe	Editor de mapas	Kaarteditor	Edytor map	路線図エディター	地图编辑器	지도 편집기	محرر الخرائط
+Destination	Destination	Ziel	Destino	Destinazione	Destino	Bestemming	Cel	行先	目的地	목적지	الوجهة
+Destinations	Destinations	Ziele	Destinos	Destinazioni	Destinos	Bestemmingen	Cele	行先一覧	目的地	목적지	الوجهات
+Edit stop	Modifier l’arrêt	Haltestelle bearbeiten	Editar parada	Modifica fermata	Editar paragem	Halte bewerken	Edytuj przystanek	駅を編集	编辑车站	정류장 편집	تحرير المحطة
+Delete stop	Supprimer l’arrêt	Haltestelle löschen	Eliminar parada	Elimina fermata	Eliminar paragem	Halte verwijderen	Usuń przystanek	駅を削除	删除车站	정류장 삭제	حذف المحطة
+Bold	Gras	Fett	Negrita	Grassetto	Negrito	Vet	Pogrubienie	太字	粗体	굵게	عريض
+Italic	Italique	Kursiv	Cursiva	Corsivo	Itálico	Cursief	Kursywa	斜体	斜体	기울임꼴	مائل
+Underline	Souligné	Unterstrichen	Subrayado	Sottolineato	Sublinhado	Onderstreept	Podkreślenie	下線	下划线	밑줄	تسطير
+Text style	Style du texte	Textstil	Estilo de texto	Stile del testo	Estilo do texto	Tekststijl	Styl tekstu	文字スタイル	文字样式	텍스트 스타일	نمط النص
+Index	Indice	Index	Identificador	Indice	Indicativo	Nummer	Numer	番号	编号	번호	الرمز
+Line {index}	Ligne {index}	Linie {index}	Línea {index}	Linea {index}	Linha {index}	Lijn {index}	Linia {index}	路線 {index}	线路 {index}	노선 {index}	الخط {index}
+My service	Mon service	Mein Dienst	Mi servicio	Mio servizio	O meu serviço	Mijn dienst	Moja usługa	マイサービス	我的服务	내 서비스	خدمتي
+Enter	Entrer	Eintreten	Entrar	Entra	Entrar	Openen	Wejdź	入る	进入	입장	دخول
+Above	Au-dessus	Oberhalb	Encima	Sopra	Acima	Boven	Powyżej	上	上方	위쪽	أعلى
+Below	En dessous	Unterhalb	Debajo	Sotto	Abaixo	Onder	Poniżej	下	下方	아래쪽	أسفل
+Mode	Mode	Modus	Modo	Modalità	Modo	Modus	Tryb	モード	模式	모드	الوضع
+Change	Modifier	Ändern	Cambiar	Cambia	Alterar	Wijzigen	Zmień	変更	更改	변경	تغيير
+Stop name	Nom de l’arrêt	Haltestellenname	Nombre de parada	Nome fermata	Nome da paragem	Haltenaam	Nazwa przystanku	駅名	站名	정류장 이름	اسم المحطة
+Zone / municipality boundary	Limite de zone / commune	Zonen-/Gemeindegrenze	Límite de zona/municipio	Confine zona/comune	Limite de zona/município	Zone-/gemeentegrens	Granica strefy/gminy	区域・自治体境界	区域/行政区边界	구역/지자체 경계	حدود المنطقة أو البلدية
+Position	Position	Position	Posición	Posizione	Posição	Positie	Pozycja	位置	位置	위치	الموضع
+Airport	Aéroport	Flughafen	Aeropuerto	Aeroporto	Aeroporto	Luchthaven	Lotnisko	空港	机场	공항	مطار
+City	Ville	Stadt	Ciudad	Città	Cidade	Stad	Miasto	都市	城市	도시	مدينة
+Networks and preferences	Réseaux et préférences	Netzwerke und Einstellungen	Redes y preferencias	Reti e preferenze	Redes e preferências	Netwerken en voorkeuren	Sieci i preferencje	ネットワークと設定	社交网络与偏好	네트워크 및 환경 설정	الشبكات والتفضيلات
+Select a mode	Sélectionner un mode	Verkehrsmittel wählen	Seleccionar modo	Seleziona modalità	Selecionar modo	Kies een modus	Wybierz tryb	モードを選択	选择模式	모드 선택	اختر وسيلة
+Restore backup	Restaurer une sauvegarde	Sicherung wiederherstellen	Restaurar copia de seguridad	Ripristina backup	Restaurar cópia de segurança	Back-up herstellen	Przywróć kopię zapasową	バックアップを復元	恢复备份	백업 복원	استعادة النسخة الاحتياطية
+Export backup	Exporter une sauvegarde	Sicherung exportieren	Exportar copia de seguridad	Esporta backup	Exportar cópia de segurança	Back-up exporteren	Eksportuj kopię zapasową	バックアップを書き出す	导出备份	백업 내보내기	تصدير النسخة الاحتياطية
+towards	vers	Richtung	hacia	verso	para	richting	kierunek	方面	往	방면	نحو
+PDF export	Export PDF	PDF-Export	Exportación PDF	Esportazione PDF	Exportação PDF	PDF-export	Eksport PDF	PDF出力	PDF 导出	PDF 내보내기	تصدير PDF
+Tram-train	Tram-train	Tram-Train	Tren-tranvía	Tram-treno	Elétrico-comboio	Tram-trein	Tramwaj dwusystemowy	トラムトレイン	市域有轨电车	트램 트레인	ترام-قطار
+Night bus	Bus de nuit	Nachtbus	Autobús nocturno	Autobus notturno	Autocarro noturno	Nachtbus	Autobus nocny	深夜バス	夜班公交	심야 버스	حافلة ليلية
+River shuttle	Navette fluviale	Flussfähre	Transporte fluvial	Navetta fluviale	Transporte fluvial	Veerpont	Prom rzeczny	水上バス	水上巴士	수상버스	قارب نقل نهري
+Bike	Vélo	Fahrrad	Bicicleta	Bicicletta	Bicicleta	Fiets	Rower	自転車	自行车	자전거	دراجة
+Bicycle	Vélo	Fahrrad	Bicicleta	Bicicletta	Bicicleta	Fiets	Rower	自転車	自行车	자전거	دراجة
+New stop	Nouvel arrêt	Neue Haltestelle	Nueva parada	Nuova fermata	Nova paragem	Nieuwe halte	Nowy przystanek	新規駅	新车站	새 정류장	محطة جديدة
+Vertical segment	Segment vertical	Vertikales Segment	Segmento vertical	Segmento verticale	Segmento vertical	Verticaal segment	Pionowy odcinek	垂直区間	垂直线段	수직 구간	مقطع رأسي
+Alignment	Alignement	Ausrichtung	Alineación	Allineamento	Alinhamento	Uitlijning	Wyrównanie	配置	对齐	정렬	محاذاة
+Personal	Personnel	Persönlich	Personal	Personale	Pessoal	Persoonlijk	Osobisty	個人用	个人	개인	شخصي
+Gap to next stop	Écart avec l’arrêt suivant	Abstand zur nächsten Haltestelle	Distancia a la siguiente parada	Distanza dalla prossima fermata	Distância à próxima paragem	Afstand tot volgende halte	Odstęp do następnego przystanku	次の駅までの間隔	距下一站间隔	다음 정류장과 간격	المسافة إلى المحطة التالية
+Connections	Correspondances	Anschlüsse	Conexiones	Corrispondenze	Ligações	Aansluitingen	Przesiadki	乗り換え	换乘	환승	الربط
+Add a stop	Ajouter un arrêt	Haltestelle hinzufügen	Añadir parada	Aggiungi fermata	Adicionar paragem	Halte toevoegen	Dodaj przystanek	駅を追加	添加车站	정류장 추가	إضافة محطة
+Connections for “{stopName}”	Correspondances de « {stopName} »	Anschlüsse für „{stopName}“	Conexiones de «{stopName}»	Corrispondenze per «{stopName}»	Ligações de «{stopName}»	Aansluitingen voor ‘{stopName}’	Przesiadki dla „{stopName}”	「{stopName}」の乗り換え	“{stopName}”的换乘	‘{stopName}’ 환승	تحويلات «{stopName}»
+Walking	À pied	Zu Fuß	A pie	A piedi	A pé	Lopend	Pieszo	徒歩	步行	도보	مشياً
+Car	Voiture	Auto	Coche	Auto	Carro	Auto	Samochód	自動車	汽车	자동차	سيارة
+Other	Autre	Sonstiges	Otro	Altro	Outro	Overig	Inne	その他	其他	기타	أخرى
+Transfer mode	Mode de déplacement	Umstiegsart	Modo de traslado	Modalità di trasferimento	Modo de transferência	Overstapwijze	Tryb przesiadki	移動手段	换乘方式	환승 방식	طريقة الانتقال
+Duration	Durée	Dauer	Duración	Durata	Duração	Duur	Czas trwania	所要時間	时长	소요 시간	المدة
+Custom indices	Indices personnalisés	Eigene Liniennummern	Identificadores personalizados	Indici personalizzati	Indicativos personalizados	Aangepaste lijnnummers	Własne numery linii	カスタム路線番号	自定义线路编号	사용자 노선 번호	رموز مخصصة
+Subtitle	Sous-titre	Untertitel	Subtítulo	Sottotitolo	Subtítulo	Ondertitel	Podtytuł	副題	副标题	부제	عنوان فرعي
+Zone	Zone	Zone	Zona	Zona	Zona	Zone	Strefa	ゾーン	区域	구역	منطقة
+Text size	Taille du texte	Textgröße	Tamaño de texto	Dimensione testo	Tamanho do texto	Tekstgrootte	Rozmiar tekstu	文字サイズ	文字大小	텍스트 크기	حجم النص
+Orientation	Orientation	Ausrichtung	Orientación	Orientamento	Orientação	Oriëntatie	Orientacja	向き	方向	방향	الاتجاه
+Main line	Ligne principale	Hauptlinie	Línea principal	Linea principale	Linha principal	Hoofdlijn	Linia główna	本線	主线	본선	الخط الرئيسي
+Name	Nom	Name	Nombre	Nome	Nome	Naam	Nazwa	名前	名称	이름	الاسم
+Custom color	Couleur personnalisée	Eigene Farbe	Color personalizado	Colore personalizzato	Cor personalizada	Aangepaste kleur	Własny kolor	カスタムカラー	自定义颜色	사용자 색상	لون مخصص
+Size	Taille	Größe	Tamaño	Dimensione	Tamanho	Grootte	Rozmiar	サイズ	大小	크기	الحجم
+Select a size	Sélectionner une taille	Größe wählen	Seleccionar tamaño	Seleziona dimensione	Selecionar tamanho	Kies een grootte	Wybierz rozmiar	サイズを選択	选择大小	크기 선택	اختر الحجم
+Official indices	Indices officiels	Offizielle Liniennummern	Identificadores oficiales	Indici ufficiali	Indicativos oficiais	Officiële lijnnummers	Oficjalne numery linii	公式路線番号	官方线路编号	공식 노선 번호	رموز رسمية
+Select an index	Sélectionner un indice	Liniennummer wählen	Seleccionar identificador	Seleziona indice	Selecionar indicativo	Kies een nummer	Wybierz numer	路線番号を選択	选择线路编号	노선 번호 선택	اختر الرمز
+Select a thickness	Sélectionner une épaisseur	Stärke wählen	Seleccionar grosor	Seleziona spessore	Selecionar espessura	Kies dikte	Wybierz grubość	太さを選択	选择粗细	두께 선택	اختر السماكة
+Select a color	Sélectionner une couleur	Farbe wählen	Seleccionar color	Seleziona colore	Selecionar cor	Kies een kleur	Wybierz kolor	色を選択	选择颜色	색상 선택	اختر اللون
+Project and export	Projet et export	Projekt und Export	Proyecto y exportación	Progetto ed esportazione	Projeto e exportação	Project en export	Projekt i eksport	プロジェクトと出力	项目与导出	프로젝트 및 내보내기	المشروع والتصدير
+General map settings	Paramètres généraux du plan	Allgemeine Karteneinstellungen	Ajustes generales del plano	Impostazioni generali mappa	Definições gerais do mapa	Algemene kaartinstellingen	Ogólne ustawienia mapy	路線図の一般設定	地图常规设置	지도 일반 설정	إعدادات الخريطة العامة
+Return to map editing	Revenir à l’édition du plan	Zur Kartenbearbeitung zurück	Volver a editar el plano	Torna alla modifica mappa	Voltar à edição do mapa	Terug naar kaartbewerking	Wróć do edycji mapy	路線図編集に戻る	返回地图编辑	지도 편집으로 돌아가기	العودة لتحرير الخريطة
+Custom frame size	Taille du cadre personnalisée	Eigene Rahmengröße	Tamaño de marco personalizado	Dimensione cornice personalizzata	Tamanho de moldura personalizado	Aangepaste framegrootte	Własny rozmiar ramki	カスタムフレームサイズ	自定义画框大小	사용자 프레임 크기	حجم إطار مخصص
+Custom line thickness	Épaisseur de ligne personnalisée	Eigene Linienstärke	Grosor de línea personalizado	Spessore linea personalizzato	Espessura da linha personalizada	Aangepaste lijndikte	Własna grubość linii	カスタム線幅	自定义线路粗细	사용자 선 두께	سماكة خط مخصصة
+Select a service	Sélectionner un service	Dienst wählen	Seleccionar servicio	Seleziona servizio	Selecionar serviço	Kies een dienst	Wybierz usługę	サービスを選択	选择服务	서비스 선택	اختر الخدمة
+Select a style	Sélectionner un style	Stil wählen	Seleccionar estilo	Seleziona stile	Selecionar estilo	Kies een stijl	Wybierz styl	スタイルを選択	选择样式	스타일 선택	اختر النمط
+Select a shape	Sélectionner une forme	Form wählen	Seleccionar forma	Seleziona forma	Selecionar forma	Kies een vorm	Wybierz kształt	形状を選択	选择形状	모양 선택	اختر الشكل
+Select an airport	Sélectionner un aéroport	Flughafen wählen	Seleccionar aeropuerto	Seleziona aeroporto	Selecionar aeroporto	Kies een luchthaven	Wybierz lotnisko	空港を選択	选择机场	공항 선택	اختر مطارًا
+None	Aucun	Keine	Ninguno	Nessuno	Nenhum	Geen	Brak	なし	无	없음	لا شيء
+Classic map	Plan classique	Klassische Karte	Plano clásico	Mappa classica	Mapa clássico	Klassieke kaart	Klasyczna mapa	クラシック路線図	经典地图	클래식 지도	خريطة كلاسيكية
+Bus map	Plan bus	Buslinienkarte	Plano de autobús	Mappa autobus	Mapa de autocarro	Buskaart	Mapa autobusowa	バス路線図	公交线路图	버스 노선도	خريطة حافلات
+Tram map	Plan tramway	Straßenbahnkarte	Plano de tranvía	Mappa tram	Mapa de elétrico	Tramkaart	Mapa tramwajowa	路面電車路線図	有轨电车线路图	트램 노선도	خريطة ترام
+Line identity	Identité de la ligne	Linienidentität	Identidad de línea	Identità linea	Identidade da linha	Lijnidentiteit	Identyfikacja linii	路線識別	线路标识	노선 식별	هوية الخط
+Format	Format	Format	Formato	Formato	Formato	Formaat	Format	形式	格式	형식	التنسيق
+Fully wheelchair-accessible line	Ligne intégralement accessible UFR	Vollständig rollstuhlgerechte Linie	Línea totalmente accesible en silla de ruedas	Linea interamente accessibile in sedia a rotelle	Linha totalmente acessível em cadeira de rodas	Volledig rolstoeltoegankelijke lijn	Linia w pełni dostępna dla wózków	全駅車椅子対応	全线轮椅无障碍	전 구간 휠체어 접근 가능	خط متاح بالكامل للكراسي المتحركة
+Terminus names inside a frame	Noms des terminus dans un cadre	Endstationsnamen im Rahmen	Nombres de terminales en recuadro	Nomi dei capolinea in cornice	Nomes dos terminais em moldura	Eindhalten in een kader	Nazwy stacji końcowych w ramce	終点名を枠内に表示	终点站名加框	종점 이름을 프레임에 표시	أسماء المحطات النهائية داخل إطار
+Show grey background outside the fare zone	Afficher le fond gris hors zone tarifaire	Grauen Hintergrund außerhalb der Tarifzone anzeigen	Mostrar fondo gris fuera de la zona tarifaria	Mostra sfondo grigio fuori zona tariffaria	Mostrar fundo cinzento fora da zona tarifária	Grijze achtergrond buiten tariefzone tonen	Pokaż szare tło poza strefą taryfową	運賃区域外をグレー表示	票价区外显示灰色背景	요금 구역 외부 회색 배경 표시	عرض خلفية رمادية خارج نطاق التعرفة
+Stop suggestions	Suggestions d’arrêts	Haltestellenvorschläge	Sugerencias de paradas	Suggerimenti fermate	Sugestões de paragens	Haltesuggesties	Sugestie przystanków	駅名の候補	车站建议	정류장 추천	اقتراحات المحطات
+Direction	Direction	Richtung	Dirección	Direzione	Direção	Richting	Kierunek	方向	方向	방향	الاتجاه
+Delete annotation	Supprimer l’annotation	Anmerkung löschen	Eliminar anotación	Elimina annotazione	Eliminar anotação	Annotatie verwijderen	Usuń adnotację	注釈を削除	删除注释	주석 삭제	حذف التعليق
+New	Nouveau	Neu	Nuevo	Nuovo	Novo	Nieuw	Nowy	新規	新建	새 항목	جديد
+Continue	Continuer	Weiter	Continuar	Continua	Continuar	Doorgaan	Kontynuuj	続ける	继续	계속	متابعة
+Load a full preset	Charger un préréglage complet	Vollständige Vorlage laden	Cargar una plantilla completa	Carica preset completo	Carregar predefinição completa	Volledig sjabloon laden	Wczytaj pełny szablon	完全なプリセットを読み込む	加载完整预设	전체 프리셋 로드	تحميل قالب كامل
+Load preset	Charger le préréglage	Vorlage laden	Cargar plantilla	Carica preset	Carregar predefinição	Sjabloon laden	Wczytaj szablon	プリセットを読み込む	加载预设	프리셋 로드	تحميل القالب
+No index	Aucun indice	Keine Liniennummer	Sin identificador	Nessun indice	Sem indicativo	Geen nummer	Brak numeru	番号なし	无编号	번호 없음	لا رمز
+An error occurred	Une erreur est survenue	Ein Fehler ist aufgetreten	Se ha producido un error	Si è verificato un errore	Ocorreu um erro	Er is een fout opgetreden	Wystąpił błąd	エラーが発生しました	发生错误	오류 발생	حدث خطأ
+Reload page	Recharger la page	Seite neu laden	Recargar página	Ricarica pagina	Recarregar página	Pagina herladen	Odśwież stronę	ページを再読み込み	重新加载页面	페이지 새로고침	إعادة تحميل الصفحة
+Changes are applied immediately to the map.	Les changements sont appliqués immédiatement au plan.	Änderungen werden sofort auf die Karte angewendet.	Los cambios se aplican de inmediato al plano.	Le modifiche vengono applicate immediatamente alla mappa.	As alterações são aplicadas imediatamente ao mapa.	Wijzigingen worden onmiddellijk op de kaart toegepast.	Zmiany są natychmiast stosowane na mapie.	変更はすぐに路線図に反映されます。	更改将立即应用到地图。	변경 사항은 지도에 즉시 적용됩니다.	تُطبّق التغييرات فورًا على الخريطة.
+Changes are applied immediately.	Les changements sont appliqués immédiatement.	Änderungen werden sofort angewendet.	Los cambios se aplican de inmediato.	Le modifiche vengono applicate immediatamente.	As alterações são aplicadas imediatamente.	Wijzigingen worden direct toegepast.	Zmiany są stosowane natychmiast.	変更はすぐに反映されます。	更改立即生效。	변경 사항이 즉시 적용됩니다.	تُطبّق التغييرات فورًا.
+Changes saved automatically	Modifications enregistrées automatiquement	Änderungen automatisch gespeichert	Cambios guardados automáticamente	Modifiche salvate automaticamente	Alterações guardadas automaticamente	Wijzigingen automatisch opgeslagen	Zmiany zapisane automatycznie	変更は自動保存されました	更改已自动保存	변경 사항 자동 저장됨	تم حفظ التغييرات تلقائيًا
+Unable to read this image.	Impossible de lire cette image.	Bild konnte nicht gelesen werden.	No se pudo leer esta imagen.	Impossibile leggere questa immagine.	Não foi possível ler esta imagem.	Deze afbeelding kon niet worden gelezen.	Nie można odczytać tego obrazu.	画像を読み込めませんでした。	无法读取此图片。	이 이미지를 읽을 수 없습니다.	تعذرت قراءة هذه الصورة.
+Unable to read this file.	Impossible de lire ce fichier.	Datei konnte nicht gelesen werden.	No se pudo leer este archivo.	Impossibile leggere questo file.	Não foi possível ler este ficheiro.	Dit bestand kon niet worden gelezen.	Nie można odczytać tego pliku.	ファイルを読み込めませんでした。	无法读取此文件。	이 파일을 읽을 수 없습니다.	تعذرت قراءة هذا الملف.
+Open a project	Ouvrir un projet	Projekt öffnen	Abrir proyecto	Apri progetto	Abrir projeto	Project openen	Otwórz projekt	プロジェクトを開く	打开项目	프로젝트 열기	فتح مشروع
+Export a project	Exporter un projet	Projekt exportieren	Exportar proyecto	Esporta progetto	Exportar projeto	Project exporteren	Eksportuj projekt	プロジェクトを書き出す	导出项目	프로젝트 내보내기	تصدير مشروع
+Local backups	Sauvegardes locales	Lokale Sicherungen	Copias locales	Backup locali	Cópias locais	Lokale back-ups	Lokalne kopie zapasowe	ローカルバックアップ	本地备份	로컬 백업	نسخ احتياطية محلية
+No elements	Aucun élément	Keine Elemente	Sin elementos	Nessun elemento	Sem elementos	Geen elementen	Brak elementów	要素なし	无元素	요소 없음	لا عناصر
+Select	Sélection	Auswahl	Selección	Selezione	Seleção	Selectie	Wybór	選択	选择	선택	تحديد
+Station	Arrêt	Haltestelle	Parada	Fermata	Paragem	Halte	Przystanek	駅	车站	정류장	محطة
+Center	Centrer	Zentrieren	Centrar	Centra	Centrar	Centreren	Wyśrodkuj	中央表示	居中	가운데 맞춤	توسيط
+Path	Tracé	Strecke	Trazado	Tracciato	Traçado	Tracé	Trasa	経路	路径	경로	مسار
+Draw on	Tracer sur	Zeichnen auf	Dibujar en	Disegna su	Desenhar em	Tekenen op	Rysuj na	描画対象	绘制于	그리기 대상	الرسم على
+Vertex	Sommet	Stützpunkt	Vértice	Vertice	Vértice	Hoekpunt	Wierzchołek	頂点	顶点	꼭짓점	رأس
+Basemap	Fond de carte	Grundkarte	Mapa base	Mappa di base	Mapa base	Basiskaart	Mapa bazowa	ベースマップ	底图	기본 지도	الخريطة الأساسية
+Station type	Type d’arrêt	Haltestellentyp	Tipo de parada	Tipo fermata	Tipo de paragem	Haltetype	Typ przystanku	駅の種類	车站类型	정류장 유형	نوع المحطة
+Shared station	Arrêt partagé	Gemeinsame Haltestelle	Parada compartida	Fermata condivisa	Paragem partilhada	Gedeelde halte	Wspólny przystanek	共通駅	共享车站	공유 정류장	محطة مشتركة
+Move on map	Déplacer sur la carte	Auf Karte verschieben	Mover en el mapa	Sposta sulla mappa	Mover no mapa	Op kaart verplaatsen	Przenieś na mapie	地図上で移動	在地图上移动	지도에서 이동	نقل على الخريطة
+Live preview	Aperçu en direct	Live-Vorschau	Vista previa en directo	Anteprima dal vivo	Pré-visualização em tempo real	Livevoorbeeld	Podgląd na żywo	ライブプレビュー	实时预览	실시간 미리보기	معاينة مباشرة
+Edit line	Modifier la ligne	Linie bearbeiten	Editar línea	Modifica linea	Editar linha	Lijn bewerken	Edytuj linię	路線を編集	编辑线路	노선 편집	تحرير الخط
+All projects	Tous les projets	Alle Projekte	Todos los proyectos	Tutti i progetti	Todos os projetos	Alle projecten	Wszystkie projekty	すべてのプロジェクト	所有项目	모든 프로젝트	كل المشاريع
+Search projects…	Rechercher des projets…	Projekte suchen…	Buscar proyectos…	Cerca progetti…	Pesquisar projetos…	Projecten zoeken…	Szukaj projektów…	プロジェクトを検索…	搜索项目…	프로젝트 검색…	البحث عن مشاريع…
+Search a project, an author…	Rechercher un projet, un auteur…	Projekt oder Autor suchen…	Buscar proyecto o autor…	Cerca progetto o autore…	Pesquisar projeto ou autor…	Zoek een project of maker…	Szukaj projektu lub autora…	プロジェクト・作者を検索…	搜索项目或作者…	프로젝트 또는 작성자 검색…	البحث عن مشروع أو مؤلف…
+Open in CLU	Ouvrir dans CLU	In CLU öffnen	Abrir en CLU	Apri in CLU	Abrir no CLU	Openen in CLU	Otwórz w CLU	CLUで開く	在 CLU 中打开	CLU에서 열기	فتح في CLU
+How to publish a project	Comment publier un projet	Projekt veröffentlichen	Cómo publicar un proyecto	Come pubblicare un progetto	Como publicar um projeto	Een project publiceren	Jak opublikować projekt	公開方法	如何发布项目	프로젝트 게시 방법	كيفية نشر مشروع
+Publish my creation	Publier ma création	Meine Kreation veröffentlichen	Publicar mi creación	Pubblica la mia creazione	Publicar a minha criação	Mijn creatie publiceren	Opublikuj moje dzieło	作品を公開	发布我的作品	내 작업 게시	نشر عملي
+Add a cover	Ajouter une couverture	Titelbild hinzufügen	Añadir portada	Aggiungi copertina	Adicionar capa	Omslag toevoegen	Dodaj okładkę	カバーを追加	添加封面	표지 추가	إضافة غلاف
+Project cover	Couverture du projet	Projekt-Titelbild	Portada del proyecto	Copertina progetto	Capa do projeto	Projectomslag	Okładka projektu	プロジェクトのカバー	项目封面	프로젝트 표지	غلاف المشروع
+Author (optional)	Auteur (facultatif)	Autor (optional)	Autor (opcional)	Autore (facoltativo)	Autor (opcional)	Auteur (optioneel)	Autor (opcjonalnie)	作者（任意）	作者（可选）	작성자(선택)	المؤلف (اختياري)
+Social link (optional)	Lien social (facultatif)	Social-Media-Link (optional)	Enlace social (opcional)	Link social (facoltativo)	Ligação social (opcional)	Sociale link (optioneel)	Link społecznościowy (opcjonalnie)	SNSリンク（任意）	社交链接（可选）	소셜 링크(선택)	رابط اجتماعي (اختياري)
+File name (.clu)	Nom du fichier (.clu)	Dateiname (.clu)	Nombre del archivo (.clu)	Nome del file (.clu)	Nome do ficheiro (.clu)	Bestandsnaam (.clu)	Nazwa pliku (.clu)	ファイル名 (.clu)	文件名 (.clu)	파일 이름 (.clu)	اسم الملف (.clu)
+Preparing cover…	Préparation de la couverture…	Titelbild wird vorbereitet…	Preparando portada…	Preparazione copertina…	A preparar capa…	Omslag voorbereiden…	Przygotowywanie okładki…	カバーを準備中…	正在准备封面…	표지 준비 중…	جارٍ إعداد الغلاف…
+File prepared!	Fichier préparé !	Datei vorbereitet!	¡Archivo preparado!	File pronto!	Ficheiro preparado!	Bestand gereed!	Plik gotowy!	ファイルの準備完了！	文件已准备就绪！	파일 준비 완료!	تم إعداد الملف!
+Saving…	Enregistrement…	Wird gespeichert…	Guardando…	Salvataggio…	A guardar…	Opslaan…	Zapisywanie…	保存中…	正在保存…	저장 중…	جارٍ الحفظ…
+Import identities	Importer les identités	Identitäten importieren	Importar identidades	Importa identità	Importar identidades	Identiteiten importeren	Importuj identyfikacje	識別情報を読み込む	导入标识	식별 정보 가져오기	استيراد الهويات
+Export identities	Exporter les identités	Identitäten exportieren	Exportar identidades	Esporta identità	Exportar identidades	Identiteiten exporteren	Eksportuj identyfikacje	識別情報を書き出す	导出标识	식별 정보 내보내기	تصدير الهويات
+Choose a line	Choisir une ligne	Linie auswählen	Elegir línea	Scegli una linea	Escolher linha	Kies een lijn	Wybierz linię	路線を選択	选择线路	노선 선택	اختر خطًا
+Select a compatible branch or stop to paste.	Sélectionne une branche ou un arrêt compatible pour coller.	Wähle einen kompatiblen Zweig oder eine Haltestelle zum Einfügen.	Selecciona un ramal o parada compatible para pegar.	Seleziona un ramo o una fermata compatibile per incollare.	Seleciona um ramal ou paragem compatível para colar.	Kies een geschikte tak of halte om te plakken.	Wybierz zgodne odgałęzienie lub przystanek do wklejenia.	貼り付け先の支線か駅を選択してください。	请选择兼容的支线或车站以粘贴。	붙여넣을 호환 지선 또는 정류장을 선택하세요.	حدد فرعًا أو محطة متوافقة للصق.
+No saved projects.	Aucun projet enregistré.	Keine gespeicherten Projekte.	No hay proyectos guardados.	Nessun progetto salvato.	Sem projetos guardados.	Geen opgeslagen projecten.	Brak zapisanych projektów.	保存済みプロジェクトはありません。	没有已保存的项目。	저장된 프로젝트가 없습니다.	لا توجد مشاريع محفوظة.
+No creations to display	Aucune création à afficher	Keine Kreationen vorhanden	No hay creaciones para mostrar	Nessuna creazione da mostrare	Sem criações para apresentar	Geen creaties om te tonen	Brak projektów do wyświetlenia	表示できる作品がありません	没有可显示的作品	표시할 작품이 없습니다	لا توجد أعمال للعرض
+Clear search	Effacer la recherche	Suche löschen	Borrar búsqueda	Cancella ricerca	Limpar pesquisa	Zoekopdracht wissen	Wyczyść wyszukiwanie	検索をクリア	清除搜索	검색 지우기	مسح البحث
+Color gradient	Dégradé coloré	Farbverlauf	Degradado	Gradiente	Gradiente	Kleurverloop	Gradient kolorów	グラデーション	渐变色	그라데이션	تدرج لوني
+Focus mode	Mode concentration	Fokusmodus	Modo concentración	Modalità concentrazione	Modo concentração	Focusmodus	Tryb skupienia	集中モード	专注模式	집중 모드	وضع التركيز
+Order of buttons	Ordre des boutons	Reihenfolge der Schaltflächen	Orden de botones	Ordine dei pulsanti	Ordem dos botões	Knopvolgorde	Kolejność przycisków	ボタン順序	按钮顺序	버튼 순서	ترتيب الأزرار
+Main toolbar button order	Ordre des boutons de la barre principale	Reihenfolge der Hauptleistenschaltflächen	Orden de botones de la barra principal	Ordine pulsanti barra principale	Ordem dos botões da barra principal	Knopvolgorde hoofdbalk	Kolejność przycisków paska głównego	メインバーのボタン順序	主工具栏按钮顺序	기본 표시줄 버튼 순서	ترتيب أزرار الشريط الرئيسي
+Creation tool order	Ordre des outils de création	Reihenfolge der Erstellungswerkzeuge	Orden de herramientas de creación	Ordine strumenti di creazione	Ordem das ferramentas de criação	Volgorde van maakgereedschap	Kolejność narzędzi tworzenia	作成ツールの順序	创建工具顺序	제작 도구 순서	ترتيب أدوات الإنشاء
+Top — center	Haut — centre	Oben – Mitte	Arriba – centro	In alto – centro	Topo – centro	Boven – midden	Góra – środek	上中央	顶部居中	상단 중앙	أعلى — وسط
+Bottom — center	Bas — centre	Unten – Mitte	Abajo – centro	In basso – centro	Fundo – centro	Onder – midden	Dół – środek	下中央	底部居中	하단 중앙	أسفل — وسط
+Side by side	Côte à côte	Nebeneinander	Lado a lado	Affiancato	Lado a lado	Naast elkaar	Obok siebie	左右配置	并排	나란히	جنبًا إلى جنب
+Stacked view	Superposé	Übereinander	Apilado	Sovrapposto	Empilhado	Onder elkaar	Jeden nad drugim	上下配置	上下布局	위아래 배치	عرض متراص
+Single view	Vue simple	Einzelansicht	Vista única	Vista singola	Vista única	Enkele weergave	Widok pojedynczy	単一表示	单一视图	단일 보기	عرض واحد
+Revert	Rétablir	Wiederherstellen	Revertir	Ripristina	Reverter	Terugdraaien	Cofnij	元に戻す	还原	되돌리기	استرجاع
+Reset shortcuts	Réinitialiser les raccourcis	Tastenkürzel zurücksetzen	Restablecer atajos	Ripristina scorciatoie	Repor atalhos	Sneltoetsen herstellen	Resetuj skróty	ショートカットをリセット	重置快捷键	단축키 초기화	إعادة ضبط الاختصارات
+Project to replace	Projet à remplacer	Zu ersetzendes Projekt	Proyecto a reemplazar	Progetto da sostituire	Projeto a substituir	Te vervangen project	Projekt do zastąpienia	置き換えるプロジェクト	要替换的项目	교체할 프로젝트	المشروع المراد استبداله
+Save a copy and close	Enregistrer une copie et fermer	Kopie speichern und schließen	Guardar una copia y cerrar	Salva copia e chiudi	Guardar uma cópia e fechar	Kopie opslaan en sluiten	Zapisz kopię i zamknij	コピーを保存して閉じる	保存副本并关闭	복사본 저장 후 닫기	حفظ نسخة وإغلاق
+Save a copy and replace	Enregistrer une copie et remplacer	Kopie speichern und ersetzen	Guardar una copia y reemplazar	Salva copia e sostituisci	Guardar uma cópia e substituir	Kopie opslaan en vervangen	Zapisz kopię i zastąp	コピーを保存して置き換える	保存副本并替换	복사본 저장 후 교체	حفظ نسخة واستبدال
+Would you like to keep the latest changes before closing this project?	Souhaites-tu conserver les dernières modifications avant de fermer ce projet ?	Möchtest du die letzten Änderungen vor dem Schließen dieses Projekts speichern?	¿Quieres conservar los últimos cambios antes de cerrar este proyecto?	Vuoi salvare le ultime modifiche prima di chiudere questo progetto?	Queres guardar as últimas alterações antes de fechar este projeto?	Wil je de laatste wijzigingen bewaren voordat je dit project sluit?	Czy chcesz zachować ostatnie zmiany przed zamknięciem projektu?	プロジェクトを閉じる前に最新の変更を保存しますか？	关闭项目之前是否保留最新更改？	프로젝트를 닫기 전에 최근 변경 사항을 저장하시겠습니까?	هل تريد حفظ التغييرات الأخيرة قبل إغلاق هذا المشروع؟
+Yes	Oui	Ja	Sí	Sì	Sim	Ja	Tak	はい	是	예	نعم
+No	Non	Nein	No	No	Não	Nee	Nie	いいえ	否	아니요	لا
+Choose	Choisir	Auswählen	Elegir	Scegli	Escolher	Kiezen	Wybierz	選択	选择	선택	اختر
+Clear	Effacer	Löschen	Borrar	Cancella	Limpar	Wissen	Wyczyść	クリア	清除	지우기	مسح
+No results found	Aucun résultat trouvé	Keine Ergebnisse gefunden	No se han encontrado resultados	Nessun risultato trovato	Não foram encontrados resultados	Geen resultaten gevonden	Nie znaleziono wyników	結果がありません	未找到结果	결과 없음	لم يتم العثور على نتائج
+No available options	Aucune option disponible	Keine verfügbaren Optionen	No hay opciones disponibles	Nessuna opzione disponibile	Sem opções disponíveis	Geen opties beschikbaar	Brak dostępnych opcji	利用可能な選択肢なし	没有可用选项	사용 가능한 옵션 없음	لا توجد خيارات متاحة
+No selected item	Aucun élément sélectionné	Kein Element ausgewählt	Ningún elemento seleccionado	Nessun elemento selezionato	Nenhum elemento selecionado	Geen item geselecteerd	Nie wybrano elementu	項目が選択されていません	未选择项目	선택된 항목 없음	لا عنصر محدد
+Filter	Filtrer	Filtern	Filtrar	Filtra	Filtrar	Filteren	Filtruj	絞り込み	筛选	필터	تصفية
+Search	Rechercher	Suchen	Buscar	Cerca	Pesquisar	Zoeken	Szukaj	検索	搜索	검색	بحث
+Collapse	Réduire	Einklappen	Contraer	Comprimi	Recolher	Inklappen	Zwiń	折りたたむ	折叠	접기	طي
+Expand	Développer	Ausklappen	Expandir	Espandi	Expandir	Uitklappen	Rozwiń	展開	展开	펼치기	توسيع
+Stop properties	Propriétés de l’arrêt	Haltestelleneigenschaften	Propiedades de parada	Proprietà fermata	Propriedades da paragem	Halte-eigenschappen	Właściwości przystanku	駅のプロパティ	车站属性	정류장 속성	خصائص المحطة
+Point of interest	Point d’intérêt	Sehenswürdigkeit	Punto de interés	Punto di interesse	Ponto de interesse	Bezienswaardigheid	Punkt zainteresowania	施設情報	兴趣点	관심 장소	نقطة اهتمام
+Reversed	Inversé	Umgekehrt	Invertido	Invertito	Invertido	Omgekeerd	Odwrócony	反転	反转	반전	معكوس
+Reversed elements	Éléments inversés	Umgekehrte Elemente	Elementos invertidos	Elementi invertiti	Elementos invertidos	Omgekeerde elementen	Odwrócone elementy	要素を反転	反转元素	요소 반전	عناصر معكوسة
+Default color	Couleur par défaut	Standardfarbe	Color por defecto	Colore predefinito	Cor predefinida	Standaardkleur	Kolor domyślny	既定色	默认颜色	기본 색상	اللون الافتراضي
+Information	Informations	Informationen	Información	Informazioni	Informações	Informatie	Informacje	情報	信息	정보	معلومات
+Name appearance	Apparence du nom	Namensdarstellung	Apariencia del nombre	Aspetto del nome	Aparência do nome	Naamweergave	Wygląd nazwy	駅名の外観	站名外观	이름 모양	مظهر الاسم
+Name color	Couleur du nom	Namensfarbe	Color del nombre	Colore del nome	Cor do nome	Naamkleur	Kolor nazwy	駅名の色	站名颜色	이름 색상	لون الاسم
+Add an image	Ajouter une image	Bild hinzufügen	Añadir imagen	Aggiungi immagine	Adicionar imagem	Afbeelding toevoegen	Dodaj obraz	画像を追加	添加图片	이미지 추가	إضافة صورة
+Name logos / images	Logos / images du nom	Logos/Bilder am Namen	Logotipos/imágenes del nombre	Loghi/immagini del nome	Logótipos/imagens do nome	Logo’s/afbeeldingen bij naam	Logo/obrazy nazwy	駅名ロゴ・画像	站名标志/图片	이름 로고/이미지	شعارات وصور الاسم
+Stop configuration	Configuration de l’arrêt	Haltestellenkonfiguration	Configuración de parada	Configurazione fermata	Configuração da paragem	Halteconfiguratie	Konfiguracja przystanku	駅の設定	车站配置	정류장 설정	إعداد المحطة
+End the line with an arrow	Terminer la ligne par une flèche	Linie mit Pfeil beenden	Terminar la línea con una flecha	Termina la linea con una freccia	Terminar a linha com uma seta	Lijn afsluiten met een pijl	Zakończ linię strzałką	路線の末端に矢印	在线路末端加箭头	노선 끝에 화살표	إنهاء الخط بسهم
+Direction text	Texte de direction	Richtungstext	Texto de dirección	Testo direzione	Texto de direção	Richtingstekst	Tekst kierunku	行先テキスト	方向文字	방향 텍스트	نص الاتجاه
+Future / planned stop	Arrêt futur / prévu	Zukünftige/geplante Haltestelle	Parada futura/prevista	Fermata futura/prevista	Paragem futura/prevista	Toekomstige/geplande halte	Przyszły/planowany przystanek	将来・計画駅	未来/规划车站	예정 정류장	محطة مستقبلية أو مخططة
+Change line on this stop	Changer de ligne à cet arrêt	Linie an dieser Haltestelle ändern	Cambiar línea en esta parada	Cambia linea in questa fermata	Alterar linha nesta paragem	Lijn wijzigen bij deze halte	Zmień linię na tym przystanku	この駅の路線を変更	更改此站线路	이 정류장 노선 변경	تغيير الخط عند هذه المحطة
+Line on this stop	Ligne à cet arrêt	Linie an dieser Haltestelle	Línea en esta parada	Linea in questa fermata	Linha nesta paragem	Lijn bij deze halte	Linia na tym przystanku	この駅の路線	此站线路	이 정류장 노선	الخط عند هذه المحطة
+Off-map / faded stop	Arrêt hors plan / estompé	Ausgeblendete Haltestelle	Parada fuera del plano/atenuada	Fermata fuori mappa/sfumata	Paragem fora do mapa/atenuada	Halte buiten kaart/vervaagd	Przystanek poza mapą/wygaszony	図外・淡色の駅	图外/淡化车站	지도 외/흐린 정류장	محطة خارج الخريطة أو باهتة
+Lines serving the stop	Lignes desservant l’arrêt	Linien an der Haltestelle	Líneas que sirven la parada	Linee che servono la fermata	Linhas que servem a paragem	Lijnen die de halte bedienen	Linie obsługujące przystanek	停車する路線	停靠该站的线路	정차 노선	الخطوط التي تخدم المحطة
+Urban bubble	Bulle urbaine	Stadtbereich	Burbuja urbana	Bolla urbana	Bolha urbana	Stedelijke zone	Bańka miejska	都市エリア	城市气泡	도시 영역	فقاعة حضرية
+Decrease gap	Réduire l’écart	Abstand verringern	Reducir distancia	Riduci distanza	Reduzir distância	Afstand verkleinen	Zmniejsz odstęp	間隔を縮める	减小间隔	간격 줄이기	تقليل المسافة
+Increase gap	Augmenter l’écart	Abstand vergrößern	Aumentar distancia	Aumenta distanza	Aumentar distância	Afstand vergroten	Zwiększ odstęp	間隔を広げる	增大间隔	간격 늘리기	زيادة المسافة
+Branch properties	Propriétés de la branche	Zweigeigenschaften	Propiedades del ramal	Proprietà ramo	Propriedades do ramal	Takeigenschappen	Właściwości odgałęzienia	支線の設定	支线属性	지선 속성	خصائص الفرع
+Fork properties	Propriétés de la fourche	Abzweigungseigenschaften	Propiedades de bifurcación	Proprietà biforcazione	Propriedades da bifurcação	Splitsingseigenschappen	Właściwości rozgałęzienia	分岐の設定	分岔属性	분기 속성	خصائص التفرع
+Element spacing	Espacement des éléments	Elementabstand	Espaciado de elementos	Spaziatura elementi	Espaçamento dos elementos	Elementafstand	Odstępy elementów	要素の間隔	元素间距	요소 간격	تباعد العناصر
+Left margin	Marge gauche	Linker Rand	Margen izquierdo	Margine sinistro	Margem esquerda	Linkermarge	Lewy margines	左余白	左边距	왼쪽 여백	هامش أيسر
+Right margin	Marge droite	Rechter Rand	Margen derecho	Margine destro	Margem direita	Rechtermarge	Prawy margines	右余白	右边距	오른쪽 여백	هامش أيمن
+Lines on this branch	Lignes de cette branche	Linien auf diesem Zweig	Líneas de este ramal	Linee su questo ramo	Linhas neste ramal	Lijnen op deze tak	Linie na tym odgałęzieniu	この支線の路線	此支线线路	이 지선 노선	الخطوط على هذا الفرع
+Element order	Ordre des éléments	Elementreihenfolge	Orden de elementos	Ordine elementi	Ordem dos elementos	Volgorde elementen	Kolejność elementów	要素の順番	元素顺序	요소 순서	ترتيب العناصر
+Pictogram shape (optional)	Forme du pictogramme (facultatif)	Piktogrammform (optional)	Forma del pictograma (opcional)	Forma pittogramma (facoltativa)	Forma do pictograma (opcional)	Pictogramvorm (optioneel)	Kształt piktogramu (opcjonalnie)	ピクトグラム形状（任意）	图标形状（可选）	픽토그램 모양(선택)	شكل الرمز (اختياري)
+Import an image	Importer une image	Bild importieren	Importar imagen	Importa immagine	Importar imagem	Afbeelding importeren	Importuj obraz	画像を読み込む	导入图片	이미지 가져오기	استيراد صورة
+Remove image	Retirer l’image	Bild entfernen	Quitar imagen	Rimuovi immagine	Remover imagem	Afbeelding verwijderen	Usuń obraz	画像を削除	移除图片	이미지 제거	إزالة الصورة
+Circle	Cercle	Kreis	Círculo	Cerchio	Círculo	Cirkel	Koło	円	圆形	원	دائرة
+Rectangle	Rectangle	Rechteck	Rectángulo	Rettangolo	Retângulo	Rechthoek	Prostokąt	長方形	矩形	직사각형	مستطيل
+Rounded square	Carré arrondi	Abgerundetes Quadrat	Cuadrado redondeado	Quadrato arrotondato	Quadrado arredondado	Afgerond vierkant	Zaokrąglony kwadrat	角丸四角形	圆角正方形	둥근 사각형	مربع مستدير
+Outline	Contour	Kontur	Contorno	Contorno	Contorno	Omtrek	Kontur	輪郭	轮廓	윤곽선	محيط
+Draw	Tracer	Zeichnen	Dibujar	Disegna	Desenhar	Tekenen	Rysuj	描画	绘制	그리기	رسم
+Loading service projects…	Chargement des projets desserte…	Bedienungsprojekte werden geladen…	Cargando proyectos de servicio…	Caricamento progetti servizi…	A carregar projetos de serviços…	Dienstprojecten laden…	Ładowanie projektów obsługi…	運行パターンを読込中…	正在加载停站方案…	정차 패턴 프로젝트 로딩 중…	جارٍ تحميل مشاريع الخدمة…
+Generating image…	Génération de l’image…	Bild wird erzeugt…	Generando imagen…	Generazione immagine…	A gerar imagem…	Afbeelding genereren…	Generowanie obrazu…	画像を生成中…	正在生成图片…	이미지 생성 중…	جارٍ إنشاء الصورة…
+CLU is preparing your document.	CLU prépare votre document.	CLU bereitet dein Dokument vor.	CLU está preparando tu documento.	CLU sta preparando il documento.	O CLU está a preparar o teu documento.	CLU bereidt je document voor.	CLU przygotowuje dokument.	CLUがドキュメントを準備しています。	CLU 正在准备您的文档。	CLU에서 문서를 준비하고 있습니다.	يُعدّ CLU مستندك.
+Keep this window open while the document is being prepared.	Gardez cette fenêtre ouverte pendant la génération.	Lass dieses Fenster während der Erstellung geöffnet.	Mantén esta ventana abierta durante la preparación.	Lascia questa finestra aperta durante la preparazione.	Mantém esta janela aberta durante a preparação.	Houd dit venster open tijdens de voorbereiding.	Pozostaw to okno otwarte podczas przygotowywania.	準備中はこのウィンドウを開いたままにしてください。	准备期间请保持此窗口打开。	준비 중에는 이 창을 열어 두세요.	أبقِ هذه النافذة مفتوحة أثناء الإعداد.
+A little time on the grill!	Pendant ce temps, une merguez grille !	Derweil brutzelt eine Merguez!	¡Mientras tanto, una merguez a la parrilla!	Nel frattempo, una merguez sulla griglia!	Entretanto, uma merguez na grelha!	Ondertussen ligt er een merguez op de grill!	Tymczasem kiełbaska merguez się grilluje!	その間、メルゲーズを焼いています！	与此同时，烤肠正在烤制！	그동안 메르게즈 소시지를 굽는 중!	في هذه الأثناء، تُشوى المرقاز!

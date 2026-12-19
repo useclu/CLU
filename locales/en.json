@@ -831,14 +831,14 @@
       "save": "Save",
       "title": "Main menu",
       "troubleshooting": "Troubleshooting",
-      "import_profile": "Import profile",
-      "export_profile": "Export profile",
-      "profile_import_error": "Unable to import this CLU profile. Your current data has been kept.",
-      "profile_import_success": "CLU profile imported successfully.\\n\\nCLU will now reload to apply all data.",
-      "profile_import_confirm_header": "Import CLU profile",
-      "profile_import_confirm_message": "CLU data currently stored in this browser will be replaced by the imported profile. The current project, indices, pictograms, personal stops and preferences will be replaced.",
+      "import_profile": "Restore backup",
+      "export_profile": "Export backup",
+      "profile_import_error": "Unable to import this CLU backup. Your current data has been kept.",
+      "profile_import_success": "CLU backup restored successfully.\\n\\nCLU will now reload to apply all data.",
+      "profile_import_confirm_header": "Restore CLU backup",
+      "profile_import_confirm_message": "CLU data currently stored in this browser will be replaced by the imported backup. The current project, indices, pictograms, personal stops and preferences will be replaced.",
       "profile_import_read_error": "Unable to read this file.",
-      "profile_import_invalid": "This file is not a valid CLU profile or its version is not supported."
+      "profile_import_invalid": "This file is not a valid CLU backup or its version is not supported."
     },
     "nag": "<b>REMINDER</b>: This application is under development. Some features are not yet available or are incomplete.",
     "properties": {
@@ -907,7 +907,7 @@
       "tools_subtitle": "General map settings",
       "menu": "Menu",
       "discord_join": "Join the CLU Discord",
-      "metropole": "CLU Métropole",
+
       "utility_menu": "Networks and preferences",
       "twitter": "X / Twitter",
       "discord": "Discord",
@@ -973,7 +973,7 @@
           "mobile_q": "Does the site work on mobile?",
           "mobile_a": "CLU is mainly designed for desktop use. A sufficiently large screen is recommended for comfortable editing.",
           "origin_q": "Where does CLU come from?",
-          "origin_a": "CLU is based on SlamaFR's open-source BULB project, itself derived from notKamui's Nightrunner. CLU continues that foundation with many changes and additional features."
+          "origin_a": "CLU develops its own interface and three editors around CLU Core. The project retains the credits and licenses of its historical open-source foundations, detailed in the source distribution."
         }
       },
       "privacy": {

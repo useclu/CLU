@@ -1,15 +1,7 @@
 <script setup lang="ts">
-import { definePageMeta, useHead } from '#imports'
+import Panel from 'primevue/panel'
 
-definePageMeta({
-  layout: 'default-fixed-size',
-})
 
-useHead({
-  bodyAttrs: {
-    class: 'clu-editor-responsive',
-  },
-})
 </script>
 
 <template>

@@ -127,8 +127,8 @@
       "browser_check": {
         "dismiss": "Alles klar",
         "header": "Browser nicht unterstützt",
-        "summary_1": "Sie nutzen <b>{browserName}</b>. Dieser Browser wird von BULB nicht offiziell unterstützt. Wenn Sie fortfahren, können unerwartete Fehler oder Abweichungen bei der grafischen Darstellung vorkommen.",
-        "summary_2": "Für eine optimale Nutzung von BULB wird ein Chromium-basierter Browser wie Google Chrome, Microsoft Edge, Opera, Brave, etc. empfohlen.",
+        "summary_1": "Sie nutzen <b>{browserName}</b>. Dieser Browser wird von CLU nicht offiziell unterstützt. Wenn Sie fortfahren, können unerwartete Fehler oder Abweichungen bei der grafischen Darstellung vorkommen.",
+        "summary_2": "Für eine optimale Nutzung von CLU wird ein Chromium-basierter Browser wie Google Chrome, Microsoft Edge, Opera, Brave, etc. empfohlen.",
         "supported_browsers": "Unterstützte Browser",
         "unsupported_browsers": "Nicht-unterstützte Browser"
       },
@@ -230,7 +230,7 @@
       "new_update_available": {
         "header": "Aktualisierung verfügbar",
         "later": "Später",
-        "message": "Die BULB-Version {version} ist nun verfügbar. Möchten Sie die Seite aktualisieren, um auf die neue Version zu wechseln? Dadurch gehen keine Daten verloren.",
+        "message": "Die CLU-Version {version} ist nun verfügbar. Möchten Sie die Seite aktualisieren, um auf die neue Version zu wechseln? Dadurch gehen keine Daten verloren.",
         "update": "Aktualisieren"
       },
       "ornament_editor": {
@@ -322,7 +322,7 @@
       "troubleshooting": {
         "github": "erstellen Sie ein Issue auf GitHub",
         "header": "Problembehandlung",
-        "notice": "Folgende Informationen können bei Fehlern in BULB zur Problembehandlung beitragen. Sollten Sie einen Fehler entdecken, {github} oder {twitter} und übermitteln Sie die untenstehenden Informationen.",
+        "notice": "Folgende Informationen können bei Fehlern in CLU zur Problembehandlung beitragen. Sollten Sie einen Fehler entdecken, {github} oder {twitter} und übermitteln Sie die untenstehenden Informationen.",
         "project": "Projekt",
         "technical_details": "Technische Details",
         "twitter": "kontaktieren Sie mich auf Twitter (X)"
@@ -378,7 +378,7 @@
         "stop": "Haltestelle",
         "untitled_stop": "Haltestelle ohne Namen"
       },
-      "watermark": "Erstellt mithilfe von BULB"
+      "watermark": "Erstellt mithilfe von CLU"
     },
     "menu": {
       "custom_indices": "Benutzerdefinierte Liniensignale",
@@ -390,7 +390,7 @@
       "title": "Hauptmenü",
       "troubleshooting": "Problembehandlung"
     },
-    "nag": "<b>ACHTUNG</b>: BULB ist im Entwicklungsstadium. Einige Funktionen sind noch nicht vollständig oder gänzlich nicht verfügbar.",
+    "nag": "<b>ACHTUNG</b>: CLU ist im Entwicklungsstadium. Einige Funktionen sind noch nicht vollständig oder gänzlich nicht verfügbar.",
     "properties": {
       "color": "Linienfarbe",
       "dots_color": "Farbe der Haltestellen",

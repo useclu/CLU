@@ -2,12 +2,15 @@
 import { useProject } from '~/stores/useProject'
 
 const { reset } = useProject()
+const props=defineProps<{docked?:boolean}>()
+const emit=defineEmits<{retry:[];newProject:[]}>()
 
 function reload() {
-  location.reload()
+  if(props.docked)emit('retry');else location.reload()
 }
 
 function newProject() {
+  if(props.docked){emit('newProject');return}
   reset()
   location.reload()
 }

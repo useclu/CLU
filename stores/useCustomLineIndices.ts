@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { v4 as uuidv4 } from 'uuid'
-import { ref } from 'vue'
+import { ref, reactive, computed, inject, getCurrentInstance, type InjectionKey } from 'vue'
 import { modeToShape } from '~/data/modes'
-import previousAutomaticBusIndices from '~/BUS_INDICES_PERSONNALISES.json'
+import previousAutomaticBusIndices from '~/data/migrations/legacy-bus-indices.json'
 import { referencedCustomIndexIds, removeUntouchedAutomaticBusIndices } from '~/utils/busPresetIndexMigration'
 
 function cloneProjectIndex(index: CustomLineIndexDescription): CustomLineIndexDescription {
@@ -16,7 +16,7 @@ function cloneProjectIndex(index: CustomLineIndexDescription): CustomLineIndexDe
   }
 }
 
-export const useCustomLineIndices = defineStore('customLineIndices', () => {
+const useLibraryIndices = defineStore('customLineIndices', () => {
   /** Bibliothèque personnelle visible dans l'éditeur d'indices. */
   const indices = ref<CustomLineIndexDescription[]>([])
 
@@ -116,3 +116,16 @@ export const useCustomLineIndices = defineStore('customLineIndices', () => {
     storage: localStorage,
   },
 })
+
+export const SessionIndicesKey:InjectionKey<ReturnType<typeof useLibraryIndices>>=Symbol('clu-session-indices')
+export const useCustomLineIndices=Object.assign((...args:Parameters<typeof useLibraryIndices>):ReturnType<typeof useLibraryIndices>=>{
+ const local=getCurrentInstance()?inject(SessionIndicesKey,null):null;return local??useLibraryIndices(...args)
+},{ $id:useLibraryIndices.$id })
+export function createSessionIndices(library:ReturnType<typeof useLibraryIndices>,initial:CustomLineIndexDescription[]){
+ const projectIndices=ref(initial.map(cloneProjectIndex))
+ return reactive({indices:computed({get:()=>library.indices,set:v=>library.indices=v}),projectIndices,
+ getModeIndices:library.getModeIndices,deleteById:library.deleteById,createNewIndex:library.createNewIndex,cleanLegacyAutomaticBusIndices:library.cleanLegacyAutomaticBusIndices,
+ findIndexById:(id:string)=>projectIndices.value.find(i=>i.id===id)??library.indices.find(i=>i.id===id)??null,
+ setProjectIndices:(v:CustomLineIndexDescription[]|null|undefined)=>{projectIndices.value=(v??[]).filter(i=>i&&typeof i.id==='string'&&typeof i.mode==='string').map(cloneProjectIndex)},clearProjectIndices:()=>{projectIndices.value=[]}
+ }) as unknown as ReturnType<typeof useLibraryIndices>
+}

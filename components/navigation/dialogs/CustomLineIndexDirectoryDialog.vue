@@ -85,6 +85,7 @@ function closeEditor() {
 
 <template>
   <Dialog
+    management
     v-model:visible="visible"
     modal
     class="custom-index-directory-dialog"

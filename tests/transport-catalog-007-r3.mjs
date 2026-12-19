@@ -1,0 +1,12 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {COLORS} from '../data/colors.ts'
+import {normalizeIndexVisual,indexGraphic,INDEX_VISUAL_SHAPES} from '../src/workspace/index-visual.ts'
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
+const manager=read('components/navigation/dialogs/TransportManager.vue')
+const editor=manager.split('<form class="tm-form tm-line-editor"')[1].split('</form>')[0]
+test('R3 line editor removes advanced and outline controls but retains all shapes and text color',()=>{assert.doesNotMatch(editor,/Réglages avancés|Advanced settings|visual\.outline|visual\.font|visual\.weight|visual\.padding|visual\.scale/);assert.match(editor,/INDEX_VISUAL_SHAPES/);assert.match(editor,/lineDraft.visual.foreground/);assert.equal(INDEX_VISUAL_SHAPES.length,16)})
+test('R3 historical palette and custom color picker share the same draft color',()=>{assert.match(editor,/<ColorSelect v-model="draftColor"/);assert.match(editor,/<BColorPicker v-model="draftColor"/);assert.match(manager,/lineDraft.value.color=value/);assert.match(read('components/ui/ColorSelect.vue'),/COLORS.map/);assert.equal(COLORS.length,19);assert.ok(COLORS.some(x=>x.value==='#ffcd02'));assert.ok(COLORS.some(x=>x.value==='#006db8'))})
+test('R3 pictogram sources directly accessible, upload edits only current open draft',()=>{assert.doesNotMatch(editor,/Choisir une image|openPicto\('line'\)/);assert.match(editor,/Choisir un pictogramme/);for(const name of ['Image personnalisée','Importer depuis votre appareil'])assert.ok(editor.includes(name));assert.doesNotMatch(manager,/Communauté|Community|openPicto\('line'/);assert.match(editor,/@change="uploadLine"/);assert.doesNotMatch(manager,/pictoTab|libraryPics/);assert.match(manager,/lineDraft.value===draft&&lineOpen.value\)\{draft.image=image/);assert.match(editor,/lineDraft.image=null/)})
+test('R3 saved advanced styling still renders without losing original values',()=>{const v=normalizeIndexVisual({shape:'circle',foreground:'#123456',outline:'#aabbcc',outlineWidth:3,font:'Georgia',weight:400,padding:25,scale:1.2});const g=indexGraphic('Express 100','#ffcd02',v);assert.ok(g.width>100);assert.equal(g.width,g.height);assert.match(g.svg,/stroke="#aabbcc" stroke-width="3"/);assert.match(g.svg,/font-family="Georgia"/);assert.match(manager,/lineDraft.value=\{\.\.\.JSON.parse\(JSON.stringify\(i\)\)/);assert.match(manager,/const copy=JSON.parse\(JSON.stringify\(i\)\)/)})

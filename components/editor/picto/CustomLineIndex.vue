@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { indexGraphic, type IndexVisual } from '~/src/workspace/index-visual'
 import { textContrast } from '~/utils/colors'
 
 const {
@@ -9,6 +10,7 @@ const {
   shape,
   color,
   image = null,
+  visual,
 } = defineProps<{
   index: string
   prefix?: string
@@ -16,8 +18,10 @@ const {
   shape: IndexShape
   color: string
   image?: string | null
+  visual?: IndexVisual
 }>()
 
+const graphic = computed(()=>!image&&visual?indexGraphic(`${prefix}${index}${suffix}`,color,visual):null)
 const NARROW_CHARS: string[] = []
 
 const textColor = computed(() =>
@@ -32,7 +36,8 @@ const hasImage = computed(() =>
 </script>
 
 <template>
-  <div
+  <img v-if="graphic" :src="graphic.src" :style="{width:graphic.displayWidth+'em',height:graphic.displayHeight+'em',maxWidth:'none',flexShrink:0,display:'block'}" alt="">
+  <div v-else
     class="wrapper"
     :class="{
       'circle':

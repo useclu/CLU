@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stopNameAngle, labelFootprint } from '~/core/schematic/visual-options'
 import { computed, inject, watch } from 'vue'
 import { useProject } from '~/stores/useProject'
 import { StopContextKey } from '~/utils/symbols'
@@ -50,12 +51,12 @@ const tramStyle = computed<TramStyle>(() =>
 
 const isTramHorizontal = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'HORIZONTAL',
+  && stopNameAngle(project.line) === 0,
 )
 
 const isTramAngled = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'ANGLED',
+  && stopNameAngle(project.line) !== 0,
 )
 
 const valueParts = computed(() =>
@@ -568,7 +569,7 @@ watch(
 
     // Garde un dégagement visible avec le cercle et le rail.
     // Le déplacement s'applique au bloc COMPLET, et non au seul titre.
-    transform: translateY(-1.10em);
+    transform: translateY(-.52em);
   }
 
   .tram-title-holder {
@@ -625,7 +626,7 @@ watch(
  * toucher aux libellés dépourvus de sous-titre ni aux terminus. */
 .regular-label.tram-angled:not(.reverse):not(.is-terminus).tram-has-subtitle {
   .tram-label-wrapper {
-    transform: translateY(-2.05em);
+    transform: translateY(-.74em);
   }
 
   .tram-subtitle {
@@ -637,7 +638,7 @@ watch(
  * conserver un espace blanc plus grand au-dessus de la voie. */
 .regular-label.tram-angled:not(.reverse):not(.is-terminus).tram-interest-subtitle {
   .tram-label-wrapper {
-    transform: translateY(-2.50em);
+    transform: translateY(-.90em);
   }
 
   // Le fond marron possède un padding propre : espacer le cartouche
@@ -653,12 +654,12 @@ watch(
  * repoussé vers l'intérieur de la voie. */
 .regular-label.tram-angled.reverse {
   .tram-label-wrapper {
-    transform: translateY(1.10em);
+    transform: translateY(.52em);
   }
 }
 .regular-label.tram-angled.reverse.tram-has-subtitle {
   .tram-label-wrapper {
-    transform: translateY(1.20em);
+    transform: translateY(.92em);
   }
 }
 

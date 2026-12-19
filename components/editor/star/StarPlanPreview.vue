@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « STAR — RENNES » (lecture seule)
@@ -2565,7 +2568,7 @@ function isFutureOrClosed(model: StopModel) {
     </div>
 
     <div class="star-credit">
-      <span>Aperçu CLU inspiré des plans de ligne STAR — document non officiel</span>
+      <span>{{ signature }} · Inspiré des plans de ligne STAR — document non officiel</span>
     </div>
   </div>
 </template>

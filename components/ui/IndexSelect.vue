@@ -2,16 +2,20 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { findLineByValue, getLinesByMode } from '~/data/lines'
+import { catalogIndexMatches } from '~/src/workspace/catalog-services'
 import { useCustomLineIndices } from '~/stores/useCustomLineIndices'
 
-const { mode } = defineProps<{
+const { mode, catalogId, toggleable = false } = defineProps<{
   mode: Mode | null
+  catalogId?: string | null
+  toggleable?: boolean
 }>()
 const emit = defineEmits<{
   updateColor: [color: string | null]
 }>()
 const index = defineModel<LineIndex | null>({ required: true })
-const { getModeIndices, findIndexById } = useCustomLineIndices()
+const library = useCustomLineIndices()
+const { getModeIndices, findIndexById } = library
 const { t } = useI18n()
 
 function localizeBuiltinLine(
@@ -67,14 +71,14 @@ function localizeBuiltinLine(
 }
 
 const availableDefaultLines = computed(() =>
-  getLinesByMode(mode).map(localizeBuiltinLine),
+  catalogId ? [] : getLinesByMode(mode).map(localizeBuiltinLine),
 )
-const availableCustomLines = computed(() => getModeIndices(mode).map((it: CustomLineIndexDescription) => ({
+const availableCustomLines = computed(() => getModeIndices(mode).filter(it=>catalogId===undefined||catalogIndexMatches(it,mode,catalogId)).map((it: CustomLineIndexDescription) => ({
   value: {
     mode: it.mode,
     $customLineIndex: { id: it.id },
   },
-  label: t('components.line_index_select.line_name', { index: `${it.prefix}${it.index}${it.suffix}` }),
+  label: t('components.line_index_select.line_name', { index: `${it.prefix??''}${it.index}${it.suffix??''}` }),
 })))
 const availableLines = computed(() => {
   let options: { label: string, items: any[] }[] = []
@@ -93,7 +97,16 @@ const availableLines = computed(() => {
   return options
 })
 
-watch(index, val => emit('updateColor', indexToChoice(val)?.color ?? null))
+watch(index, val => {if(catalogId!==undefined&&isCustom(val)){const id=val.$customLineIndex.id;const selected=library.indices.find(i=>i.id===id);if(selected&&!library.projectIndices.some(i=>i.id===id))library.setProjectIndices([...library.projectIndices,JSON.parse(JSON.stringify(selected))])}emit('updateColor', indexToChoice(val)?.color ?? null)})
+
+function chooseIndex(next: LineIndex | null) {
+  const current = index.value
+  const same = current && next && current.mode === next.mode && (
+    (isBuiltin(current) && isBuiltin(next) && current.$builtinLineIndex.index === next.$builtinLineIndex.index)
+    || (isCustom(current) && isCustom(next) && current.$customLineIndex.id === next.$customLineIndex.id)
+  )
+  index.value = toggleable && same ? null : next
+}
 
 function isBuiltin(index: LineIndex | null): index is BuiltinLineIndex {
   if (index === null) return false
@@ -115,7 +128,7 @@ function indexToChoice(index: LineIndex | null): IndexChoice<LineIndex> | null {
     if (customIndex === null) return null
     return {
       value: index,
-      label: t('components.line_index_select.line_name', { index: `${customIndex.prefix}${customIndex.index}${customIndex.suffix}` }),
+      label: t('components.line_index_select.line_name', { index: `${customIndex.prefix??''}${customIndex.index}${customIndex.suffix??''}` }),
       color: customIndex.color,
     }
   }
@@ -125,7 +138,9 @@ function indexToChoice(index: LineIndex | null): IndexChoice<LineIndex> | null {
 
 <template>
   <Select
-    v-model="index"
+    :model-value="index"
+    @update:model-value="chooseIndex"
+    :show-clear="toggleable"
     :options="availableLines"
     :placeholder="$t('components.line_index_select.placeholder')"
     option-group-children="items"

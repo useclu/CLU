@@ -1,0 +1,10 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {fitSplitWorkingZoom as fit,fitSplitPaperZoom,fitNativePaperZoom} from '../core/schematic/editorViewportZoom.ts'
+const v={width:1160,height:284}
+test('long lines exploit vertical space instead of shrinking to their full width',()=>{const a={width:11500,height:850},b={width:7600,height:650};assert.equal(fitSplitPaperZoom(v,a),.10);assert.equal(fit(v,a),.20);assert.equal(fit(v,b),.26);assert.ok(fit(v,a)*a.width>v.width);assert.ok(fit(v,b)*b.width>v.width)})
+test('short and tall sheets retain full fit without forced magnification',()=>{for(const p of [{width:500,height:250},{width:900,height:600},{width:200,height:2200}])assert.equal(fit(v,p),fitSplitPaperZoom(v,p))})
+test('divider changes recompute each scale independently',()=>{const p={width:10000,height:850};assert.ok(fit({width:1160,height:150},p)<fit(v,p));assert.ok(fit({width:1160,height:440},p)>fit(v,p))})
+test('no vertical overflow, no upscale, no invalid zoom across sizes',()=>{for(const w of [200,700,1160,2000])for(const h of [35,100,284,600])for(const pw of [100,800,11500,100000])for(const ph of [100,850,7000]){const z=fit({width:w,height:h},{width:pw,height:ph});assert.ok(z>0&&z<=1&&z*ph<=h+1e-7);assert.ok(z>=fitSplitPaperZoom({width:w,height:h},{width:pw,height:ph})-1e-9)}assert.equal(fit({width:0,height:200},{width:200,height:200}),null);assert.equal(fit(v,{width:Infinity,height:400}),null)})
+test('single project keeps the native full-fit behavior',()=>{assert.equal(fitNativePaperZoom(v,{width:11500,height:850}),.1);const src=readFileSync(new URL('../components/editor/MapEditor.vue',import.meta.url),'utf8');assert.match(src,/props\.split\?fitSplitWorkingZoom:fitNativePaperZoom/);const block=src.slice(src.indexOf('function fitToViewport()'),src.indexOf('function scheduleFit()'));assert.doesNotMatch(block,/scrollLeft\s*=|scrollTop\s*=|sharedAutoZoom/);assert.match(src,/new ResizeObserver\(scheduleFit\)/);assert.match(src,/autoFit.value=false/);assert.match(src,/nativeDragActive.value\|\|drawingFree.value\|\|toolGesture/)})

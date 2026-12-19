@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import ROISSYBUS from '~/assets/svg/services/roissybus.svg'
+import ORLYBUS from '~/assets/svg/services/orlybus.svg'
 import BUS_183 from '~/assets/svg/lines/bus/183.svg'
 import BUS_393 from '~/assets/svg/lines/bus/393.svg'
 import TVM from '~/assets/svg/lines/bus/tvm.svg'
@@ -36,6 +38,8 @@ const structuredLabel: Record<string, string> = {
 
 const picto = computed(() => {
   switch (line) {
+    case 'roissybus': return ROISSYBUS
+    case 'orlybus': return ORLYBUS
     case 'tzen1':
       return TZEN_1
     case 'tzen2':

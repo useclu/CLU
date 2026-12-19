@@ -1,0 +1,6 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {splitRatioAt} from '../src/workspace/split-workspace.ts'
+test('relative divider delta respects actual pane heights, not toolbar height',()=>{assert.equal(splitRatioAt(250+100,0,500),70);assert.equal(splitRatioAt(250-300,0,500),25);assert.equal(splitRatioAt(250+300,0,500),75)})
+test('production removes the empty compact track and uses guarded independent auto zoom',()=>{const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');const w=read('../src/workspace/ClassicWorkspace.vue'),css=read('../src/workspace/classic-workspace.css'),ed=read('../components/editor/MapEditor.vue');assert.doesNotMatch(w,/compactTracks|r251-compact|compactSize/);assert.doesNotMatch(css,/r251-compact/);assert.match(w,/first\+ev.clientY-startY/);assert.doesNotMatch(w,/commonAutoFitZoom|clu-shared-auto-zoom/);assert.match(w,/disambiguateOpenNames\(\);activeId.value/);assert.match(ed,/if\(zoom!==null\)viewZoom.value=zoom/);assert.match(ed,/nativeDragActive.value\|\|drawingFree.value\|\|toolGesture/);assert.match(ed,/autoFit.value=false/);assert.match(ed,/defineExpose\(\{viewZoom,autoFit,zoomIn/);assert.match(css,/grid-template-rows:minmax\(0,var\(--r25-top-track,50fr\)\) 6px minmax\(0,var\(--r25-bottom-track,50fr\)\)/)})

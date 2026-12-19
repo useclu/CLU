@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « CLU DESIGN » (lecture seule)
@@ -2058,7 +2061,7 @@ function toggleDirection() {
               stroke-linejoin="round"
             />
           </svg>
-          <span class="cd-title-word">Ligne</span>
+          <span class="cd-title-word">{{$clu('Ligne','Line')}}</span>
           <span
             class="cd-title-badge"
             :style="{ background: mainColor, color: readableOn(mainColor) }"
@@ -2415,7 +2418,7 @@ function toggleDirection() {
       class="cd-credit"
       :style="{ left: `${PAD + 0.4}em` }"
     >
-      <span>CLU Design — temps de parcours estimés, fond de carte généré (aucun lieu réel)</span>
+      <span>{{ signature }} · CLU Design — temps de parcours estimés, fond de carte généré (aucun lieu réel)</span>
     </div>
   </div>
 </template>

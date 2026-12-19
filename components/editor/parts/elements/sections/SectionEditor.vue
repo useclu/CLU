@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { editorLayoutRect } from '~/utils/editorViewportZoom'
+import { railAt, dragPoint } from '~/core/schematic/dropRail'
+import { editorLayoutRect } from '~/core/schematic/editorViewportZoom'
 import type { SortableEvent } from 'vue-draggable-plus'
 import { useToast } from 'primevue/usetoast'
 import {
@@ -11,6 +12,7 @@ import {
   provide,
   reactive,
   ref,
+  type Ref,
   watch,
 } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
@@ -18,6 +20,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { isBranch, isFork, isLoop, isParallelBranches } from '~/utils/types'
 import { useProject } from '~/stores/useProject'
 import useElementGrabbing from '~/composables/useElementGrabbing'
+import { isPlacedFreeBranch, mergeOrdinaryBranches, replaceFlowElements } from '~/core/schematic/freePath'
 
 const {
   inner = false,
@@ -53,16 +56,17 @@ useElementGrabbing((event) => {
 
 const sectionElementsGroup = computed(() => ({
   name: 'sectionElements',
-  put: !(
-    inner
-    && grabbedElementType.value === 'LOOP'
-  ),
+  put: (to:any,from:any,_el:any,event:unknown)=>{if(to.el.closest('[data-clu-layer-locked],[data-clu-layer-hidden]')||to.el.closest('[data-project-session]')!==from.el.closest('[data-project-session]'))return false;if(from.options.group?.name!=='sectionElements')return false;if(inner&&grabbedElementType.value==='LOOP')return false;const p=dragPoint(event);const hit=p&&railAt(to.el.closest('.editor-map-surface'),p);return !hit||hit.kind!=='free'},
 }))
 
+const freePlacement = inject<{layer:Ref<HTMLElement|null>}|null>('clu-free-placement',null)
+const placedElements = computed(() => freePlacement?.layer.value ? section.value.$lineSection.elements.filter(isPlacedFreeBranch) : [])
 const elements = computed({
-  get: () => section.value.$lineSection.elements,
-  set: val => section.value.$lineSection.elements = val,
+  get: () => freePlacement?.layer.value ? section.value.$lineSection.elements.filter(e=>!isPlacedFreeBranch(e)) : section.value.$lineSection.elements,
+  set: val => { section.value.$lineSection.elements = freePlacement?.layer.value ? replaceFlowElements(section.value.$lineSection.elements,val) : val },
 })
+function updateFlowElement(id:string,value:LineElement){const i=section.value.$lineSection.elements.findIndex(e=>e.id===id);if(i>=0)section.value.$lineSection.elements[i]=value}
+
 
 type ForkPairData =
   Fork['$fork'] & {
@@ -86,7 +90,7 @@ function pairedParallelBranchesForFork(
   }
 
   const pair =
-    section.value.$lineSection.elements
+    elements.value
       .find(
         element =>
           element.id === pairId,
@@ -113,7 +117,7 @@ function pairedForkForParallelBranches(
   }
 
   const fork =
-    section.value.$lineSection.elements
+    elements.value
       .find(
         element =>
           element.id === forkId,
@@ -138,7 +142,7 @@ provide(
     forkId: string,
   ): ParallelBranches | null => {
     const fork =
-      section.value.$lineSection.elements
+      elements.value
         .find(
           element =>
             element.id === forkId,
@@ -159,7 +163,7 @@ provide(
     parallelBranchesId: string,
   ): Fork | null => {
     const pair =
-      section.value.$lineSection.elements
+      elements.value
         .find(
           element =>
             element.id
@@ -396,7 +400,7 @@ const forkGroupLayouts = computed(() => {
 
   for (
     const element
-    of section.value.$lineSection.elements
+    of elements.value
   ) {
     if (!isFork(element)) {
       /*
@@ -509,8 +513,8 @@ interface ForkOverlayPeerGeometry {
 function forkOverlayPeerForElement(
   elementId: string,
 ): ForkOverlayPeerGeometry | null {
-  const elements =
-    section.value.$lineSection.elements
+  const flowElements =
+    elements.value
 
   const groups: Fork[][] = []
 
@@ -526,7 +530,7 @@ function forkOverlayPeerForElement(
     activeLines = new Set()
   }
 
-  for (const element of elements) {
+  for (const element of flowElements) {
     if (!isFork(element)) {
       if (
         isParallelBranches(element)
@@ -650,7 +654,7 @@ const forkClearance = computed(() => {
 
   for (
     const element
-    of section.value.$lineSection.elements
+    of elements.value
   ) {
     if (!isFork(element)) {
       continue
@@ -768,7 +772,7 @@ const structuralPrimaryLineGapEm =
 
     for (
       const element
-      of section.value.$lineSection.elements
+      of elements.value
     ) {
       if (!isFork(element)) {
         continue
@@ -964,7 +968,7 @@ function sourceBranchForForkAtIndex(
   fork: Fork,
 ): Branch | null {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   /*
    * IMPORTANT :
@@ -1050,7 +1054,7 @@ function forkOutputSections(
  */
 const forkCorridorContexts = computed(() => {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   return currentElements.map(
     (element, index): ForkCorridorContext => {
@@ -1109,7 +1113,7 @@ provide(
     elementId: string,
   ): ForkCorridorContext | null => {
     const index =
-      section.value.$lineSection.elements
+      elements.value
         .findIndex(
           element =>
             element.id === elementId,
@@ -1189,7 +1193,7 @@ function measureForkAnchorPullbacks() {
   const liveForkIds =
     new Set<string>()
 
-  section.value.$lineSection.elements
+  elements.value
     .forEach((element, index) => {
       if (!isFork(element)) {
         return
@@ -1332,7 +1336,7 @@ function scheduleForkAnchorPullback() {
 const forkAnchorSignature =
   computed(() =>
     JSON.stringify(
-      section.value.$lineSection.elements
+      elements.value
         .map((element) => {
           if (isBranch(element)) {
             return {
@@ -1417,7 +1421,7 @@ function sectionElementAnchorStyle(
     }
 
     const forkIndex =
-      section.value.$lineSection.elements
+      elements.value
         .findIndex(
           candidate =>
             candidate.id === fork.id,
@@ -1679,7 +1683,7 @@ type ForkOutputBranchData =
  */
 function syncForkOutputsFromSectionModel() {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   for (
     let elementIndex = 0;
@@ -1877,7 +1881,7 @@ function syncForkOutputsFromSectionModel() {
 const forkInputTopologySignature =
   computed(() =>
     JSON.stringify(
-      section.value.$lineSection.elements.map(
+      elements.value.map(
         element => {
           if (isBranch(element)) {
             return {
@@ -2017,7 +2021,7 @@ function forkOutputLineMembershipSignature(
 const sectionForkLayoutSignature =
   computed(() =>
     JSON.stringify(
-      section.value.$lineSection.elements
+      elements.value
         .filter(
           element => isFork(element),
         )
@@ -2135,7 +2139,7 @@ function preferredManualParallelNeighbor(
   fork: Fork,
 ): ParallelBranches | null {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   /*
    * L'utilisateur peut déposer le PB "après" une Fork RIGHT.
@@ -2193,7 +2197,7 @@ function movePairedParallelBranches(
   forkId: string,
 ) {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   let forkIndex =
     currentElements.findIndex(
@@ -2264,6 +2268,8 @@ function movePairedParallelBranches(
     pair,
   )
 
+  elements.value = currentElements
+
   pair.$parallelBranches.alignement =
     wantsBefore
       ? 'RIGHT'
@@ -2272,7 +2278,7 @@ function movePairedParallelBranches(
 
 function restorePersistedForkParallelPairs() {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   /*
    * 1. Les IDs persistés sont la source de vérité après F5.
@@ -2410,7 +2416,7 @@ async function pairNewManualParallelBranches(
   await nextTick()
 
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   const inserted =
     currentElements[hintedIndex]
@@ -2544,7 +2550,7 @@ function parallelNeighborForLoop(
   index: number,
 ): ParallelBranches | null {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   const before = currentElements[index - 1]
   const after = currentElements[index + 1]
@@ -2587,7 +2593,7 @@ function setLoopOffsetsIfNeeded(
 
 function syncLoopsWithParallelLevels() {
   const currentElements =
-    section.value.$lineSection.elements
+    elements.value
 
   for (
     let index = 0;
@@ -2657,7 +2663,7 @@ const loopParallelLevelSignature = computed(() =>
         ?.value
         ?? null,
     elements:
-      section.value.$lineSection.elements.map(
+      elements.value.map(
         element => {
           if (isLoop(element)) {
             return {
@@ -2699,7 +2705,7 @@ watch(
 const forkParallelPairSignature =
   computed(() =>
     JSON.stringify(
-      section.value.$lineSection.elements.map(
+      elements.value.map(
         element => {
           if (isFork(element)) {
             return {
@@ -2824,28 +2830,16 @@ watch(
   },
 )
 
+// Direct toolbar placement: same insertion, merging and native pairing as Sortable.
+function directToolDrop(event:Event){
+ const e=event as CustomEvent<{item:LineElement;index:number}>,item=e.detail?.item;
+ if(!item||elements.value.some(v=>v.id===item.id))return;
+ const index=Math.max(0,Math.min(elements.value.length,e.detail.index));
+ const next=[...elements.value];next.splice(index,0,item);elements.value=next;
+ onAction('ADD',{pullMode:'clone',newIndex:index} as SortableEvent);e.preventDefault();
+}
 function mergeAdjacentBranches() {
-  const elements = section.value.$lineSection.elements
-  let hasMerged = false
-
-  for (let i = 0; i < elements.length - 1; i++) {
-    const a = elements[i]
-    const b = elements[i + 1]
-
-    if (isBranch(a) && isBranch(b)) {
-      hasMerged = true
-
-      a.$branch.elements.push(
-        ...b.$branch.elements,
-      )
-
-      elements.splice(i + 1, 1)
-
-      i--
-    }
-  }
-
-  return hasMerged
+  return mergeOrdinaryBranches(section.value.$lineSection.elements)
 }
 
 function onAction(
@@ -2911,11 +2905,15 @@ function onAction(
     :style="sectionStyle"
   >
     <VueDraggable
+      :revert-on-spill="true"
       v-model="elements"
       :animation="150"
       class="elements open"
+      :data-native-section-id="section.id"
+      @clu-native-section-drop="directToolDrop"
       :group="sectionElementsGroup"
       ghost-class="section-ghost"
+      :move="(e:any)=>!e.related?.closest('[data-clu-layer-locked],[data-clu-layer-hidden]')&&!e.to?.closest('[data-clu-layer-locked],[data-clu-layer-hidden]')"
       :swap-threshold="inner ? .5 : .25"
       @update="e => onAction('UPDATE', e)"
       @add="e => onAction('ADD', e)"
@@ -2924,7 +2922,8 @@ function onAction(
       <SectionElement
         v-for="(element, i) in elements"
         :key="sectionElementRenderKey(element)"
-        v-model="elements[i]"
+        :model-value="element"
+        @update:model-value="updateFlowElement(element.id,$event)"
         :fluid="fluid"
         :style="
           sectionElementAnchorStyle(
@@ -2954,6 +2953,7 @@ function onAction(
         @fork-clearance-change="setForkClearance"
       />
     </VueDraggable>
+    <SectionElement v-for="element in placedElements" :key="element.id" :model-value="element" @update:model-value="updateFlowElement(element.id,$event)" />
   </div>
 </template>
 

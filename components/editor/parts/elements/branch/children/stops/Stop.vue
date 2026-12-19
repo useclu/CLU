@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { stopNameAngle, labelFootprint } from '~/core/schematic/visual-options'
 import { useElementHover, useElementSize } from '@vueuse/core'
-import { computed, inject, provide, reactive, ref } from 'vue'
+import { computed, inject, provide, reactive, ref, watch, type Ref } from 'vue'
 import { useProject } from '~/stores/useProject'
 import { STOP_PADDING } from '~/utils/dimensions'
-import { angledLabelWidthEm, stopGapEm } from '~/utils/editorLayout'
+import { angledLabelWidthEm, stopGapEm } from '~/core/schematic/editorLayout'
 import { LineContextKey, StopContextKey } from '~/utils/symbols'
 
 type TramStyle =
@@ -34,6 +35,11 @@ const lineContext = inject<LineContext>(LineContextKey)!
 const project = useProject()
 
 const showPropertiesDialog = ref(false)
+const dockedSelection=inject<Ref<string|null>|null>('clu-classic-inspector',null)
+const openDockedStop=inject<((id:string)=>void)|null>('clu-classic-open-stop',null)
+function captureEditSelection(event:MouseEvent){if(!(event.target instanceof Element)||!event.target.closest('.names,.dot')||!openDockedStop)return;event.stopPropagation();event.preventDefault();if(openDockedStop)openDockedStop(stop.value.id);else showPropertiesDialog.value=true}
+function openOnDoubleClick(event:MouseEvent){if(!openDockedStop||!(event.target instanceof Element)||!event.target.closest('.names,.dot'))return;event.stopPropagation();event.preventDefault();openDockedStop(stop.value.id)}
+if(dockedSelection)watch(dockedSelection,id=>{showPropertiesDialog.value=id===stop.value.id},{immediate:true})
 const showConnectionsEditor = ref(false)
 
 const el = ref()
@@ -128,9 +134,10 @@ const namesMargin = computed(() => {
 
   // Le métro gagne un peu d'air au-dessus de la voie. Les modes
   // RER / Transilien / train conservent exactement leur alignement.
-  const metroLift = (['METRO','VAL'].includes(project.line.mode)) ? .17 : 0
+  const metroLift = (['METRO','VAL'].includes(project.line.mode)) ? .38 : 0
+  const compactLift = project.line.mode==='CABLE' ? .13 : ['TRAM','TRAM_TRAIN','FUNICULAR'].includes(project.line.mode) ? .28 : 0
   return `calc(
-    .06em
+    .06em + ${compactLift}em
     - ${metroLift}em
     - ${textThicknessSpacing.value}em
   )`
@@ -181,7 +188,7 @@ const connectionsMargin = computed(() => {
 /* The stop-name angle has a real horizontal footprint. Reserve its width
  * in flex layout, otherwise neighbouring diagonal labels collide. */
 const angledLabelMinWidth = computed(() =>
-  `${angledLabelWidthEm(stop.value.$stop.name ?? '', isTramMode.value)}em`,
+  `${labelFootprint(stop.value.$stop.name ?? '',stop.value.$stop.subtitle ?? '',stopNameAngle(project.line))}em`,
 )
 
 /* `spacingAfter` existed in the dialog but was never consumed by the canvas.
@@ -192,7 +199,9 @@ const afterStopSpacing = computed(() => {
   const next = branch?.$branch.elements ?? []
   const index = next.findIndex(element => element.id === stop.value.id)
   const hasFollowingStop = index >= 0 && next.slice(index + 1).some(element => '$stop' in element || '$oneWayLoop' in element)
-  return `${stopGapEm(raw, hasFollowingStop)}em`
+  const gap=stopGapEm(raw, hasFollowingStop)
+  const footprint=labelFootprint(stop.value.$stop.name ?? '',stop.value.$stop.subtitle ?? '',stopNameAngle(project.line))
+  return `${Math.max(gap, -Math.max(0, footprint - 2.2))}em`
 })
 
 const connectionsInverted = computed(() =>
@@ -594,7 +603,7 @@ const isTramMode = computed(() =>
 
 const isTramHorizontal = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'HORIZONTAL',
+  && stopNameAngle(project.line) === 0,
 )
 
 // Style par défaut si le projet est ancien
@@ -664,14 +673,16 @@ provide<StopContext>(
     ref="el"
     v-bind="$attrs"
     class="stop-wrapper relative z-100"
+    @click.capture="captureEditSelection"
+    @dblclick.capture="openOnDoubleClick"
     :class="{
       reverse: inverted,
       future: isFuture,
       vertical: isVertical,
       'off-line': isOffLine,
-      'tram-horizontal': isTramHorizontal,
+      'tram-horizontal': stopNameAngle(project.line)===0,
       'tram-angled': isTramMode && !isTramHorizontal,
-      'angled-label': !isTramHorizontal,
+      'angled-label': stopNameAngle(project.line)!==0,
       'bus-angle': ['BUS', 'BRT', 'NOCTILIEN', 'CABLE', 'VELO', 'BOAT'].includes(project.line.mode ?? ''),
       'multi-line-stop': branchLines.length > 1,
       'shared-line-stop': isSharedStop,
@@ -681,7 +692,7 @@ provide<StopContext>(
       'urban-bubble-end':
         isUrbanBubble && !urbanBubbleNeighbors.next,
     }"
-    :style="{ marginRight: afterStopSpacing }"
+    :style="{ marginRight: 'calc('+afterStopSpacing+' + var(--clu-label-gap, 0px))' }"
     :data-line-ids="stopLineIdsAttribute"
     :data-shared-lines="
       isSharedStop
@@ -691,7 +702,7 @@ provide<StopContext>(
   >
 
     <div
-      class="flex items-start relative z-1"
+      class="stop-anchor flex items-start relative z-1"
       :class="{
         'flex-col-reverse': inverted,
         'flex-col': !inverted,
@@ -705,7 +716,7 @@ provide<StopContext>(
           :value="stop.$stop.name"
           :subtitle="stop.$stop.subtitle"
           :place-name="stop.$stop.placeName"
-          :interest-point="stop.$stop.interestPoint"
+          :interest-point="!!stop.$stop.subtitle?.trim() && stop.$stop.interestPoint"
           :prevent-subtitle-overlapping="stop.$stop.preventSubtitleOverlapping"
           :terminus="stop.$stop.terminus"
           :accessible="stop.$stop.accessible"
@@ -717,7 +728,9 @@ provide<StopContext>(
           :branch-start="isFirstStopInBranch"
           @click="(e: Event) => {
             e.stopPropagation()
-            showPropertiesDialog = true
+            if(openDockedStop) openDockedStop(stop.id)
+            else if(dockedSelection) dockedSelection.value=stop.id
+            else showPropertiesDialog = true
           }"
         />
       </div>
@@ -741,15 +754,6 @@ provide<StopContext>(
             :shared="isSharedStop"
             @click="(e: Event) => e.stopPropagation()"
           />
-          <div
-            v-if="stopData.terminusArrow === true && stopData.terminusArrowText?.trim() && isTramHorizontal"
-            class="stop-direction-indicator"
-            :class="{ 'at-branch-start': isFirstStopInBranch }"
-            aria-label="Direction"
-          >
-            <span aria-hidden="true">{{ isFirstStopInBranch ? '←' : '→' }}</span>
-            <span>{{ stopData.terminusArrowText.trim() }}</span>
-          </div>
         </div>
 
         <div
@@ -786,18 +790,10 @@ provide<StopContext>(
               </div>
             </Transition>
           </div>
-        </div>
         <!-- Les directions inclinées occupent une vraie rangée après les
              correspondances, au lieu de recouvrir les pictogrammes. -->
-        <div
-          v-if="stopData.terminusArrow === true && stopData.terminusArrowText?.trim() && !isTramHorizontal"
-          class="stop-direction-indicator stop-direction-indicator--after-connections"
-          :class="{ 'at-branch-start': isFirstStopInBranch }"
-          aria-label="Direction"
-        >
-          <span aria-hidden="true">{{ isFirstStopInBranch ? '←' : '→' }}</span>
-          <span>{{ stopData.terminusArrowText.trim() }}</span>
         </div>
+
       </div>
     </div>
   </div>
@@ -832,6 +828,7 @@ provide<StopContext>(
   padding-right: v-bind(rightMargin);
   min-width: 1em;
   min-height: 5em;
+  flex-shrink: 0;
   z-index: 20;
 
   display: flex;
@@ -916,7 +913,7 @@ provide<StopContext>(
   }
 
   /*
-   * Le fonctionnement BULB classique autorise le
+   * Le fonctionnement CLU classique autorise le
    * premier et le dernier nom à dépasser de la branche.
    *
    * C'est pratique pour les noms inclinés mais beaucoup
@@ -1034,7 +1031,10 @@ provide<StopContext>(
   }
 }
 
+.stop-anchor { height: 1em; flex: 0 0 1em; }
 .dot-connections {
+  height: 1em;
+  flex: 0 0 1em;
   display: flex;
   flex-direction: column;
   align-items: start;
@@ -1110,7 +1110,7 @@ provide<StopContext>(
 /* Les modes inclinés plaçaient l'indication sous le rail mais au même
  * niveau que les correspondances : c'est ce qui recouvrait la pastille M13.
  * Désormais l'indication suit la liste de correspondances dans le flux. */
-.stop-wrapper .dot-connections > .stop-direction-indicator--after-connections {
+.stop-wrapper .connections > .stop-direction-indicator--after-connections {
   position: relative;
   top: auto;
   right: auto;

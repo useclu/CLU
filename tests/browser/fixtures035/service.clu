@@ -1,0 +1,88 @@
+{
+  "format": "clu-desserte",
+  "schema": 1,
+  "project": {
+    "id": "64fb7f7f-6a2c-4a9d-a397-7dfec626613f",
+    "name": "Fixture D",
+    "lines": [
+      {
+        "id": "b4ab0b6e-e66d-44ce-871c-a8942ed95283",
+        "name": "Mission test",
+        "mode": "METRO",
+        "index": "99",
+        "color": "#1199dd",
+        "stations": [
+          {
+            "id": "fe3fdbf6-5420-4d05-bb6a-e9f9867dc243",
+            "name": "Audit A"
+          },
+          {
+            "id": "447bc6e8-85f8-4669-9cb1-19878a43f7a9",
+            "name": "Audit B"
+          }
+        ],
+        "routes": [
+          {
+            "id": "ff26608e-c34e-4c91-9851-422179b780eb",
+            "name": "Itinéraire principal",
+            "stationIds": [
+              "fe3fdbf6-5420-4d05-bb6a-e9f9867dc243",
+              "447bc6e8-85f8-4669-9cb1-19878a43f7a9"
+            ]
+          }
+        ],
+        "missions": []
+      }
+    ],
+    "periods": [
+      {
+        "id": "64ab4389-a5d9-4792-b6e2-15810c30871d",
+        "name": "Journée"
+      },
+      {
+        "id": "d6de8c45-6475-4d89-b5c6-15cce3cf426e",
+        "name": "Heures de pointe"
+      },
+      {
+        "id": "07c3a862-712e-4cff-8552-08a5e66f5efe",
+        "name": "Heures creuses"
+      },
+      {
+        "id": "bc129c4e-692a-4ab8-ae31-d5755fda0bbf",
+        "name": "Matin"
+      },
+      {
+        "id": "b5f0e225-d107-4ef4-974c-3aac125bf684",
+        "name": "Soirée"
+      },
+      {
+        "id": "e82dcab5-f82e-47bc-a998-ae6e9502ab0a",
+        "name": "Nuit"
+      },
+      {
+        "id": "ded8111e-3556-4138-8d7a-3ab3a2b3f03c",
+        "name": "Samedi"
+      },
+      {
+        "id": "1c64b7a5-48cf-40d7-b8a5-201420ce8c5e",
+        "name": "Dimanche et jours fériés"
+      },
+      {
+        "id": "d83e04e3-4d72-4c43-8744-6b523f500a39",
+        "name": "Week-end"
+      }
+    ],
+    "periodDefaults": true
+  },
+  "display": {
+    "showPeriod": true,
+    "showNames": true,
+    "showConnections": true,
+    "showSummary": true,
+    "differentColors": true,
+    "summaryPosition": "bottom",
+    "showFrequency": true,
+    "rowHeight": 38,
+    "missionWidth": 98
+  }
+}

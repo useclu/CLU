@@ -1,35 +1,25 @@
-import antfu from '@antfu/eslint-config'
+import tsParser from '@typescript-eslint/parser'
+import vueParser from 'vue-eslint-parser'
+import vue from 'eslint-plugin-vue'
 
-const ignores = [
-  'node_modules',
-  '*.log*',
-  '.nuxt',
-  '.nitro',
-  '.cache',
-  '.output',
-  '.env',
-  'dist',
-  '.DS_Store',
-  'dev/*',
-  '**/*.json',
-]
-
-export default antfu({
-  typescript: true,
-  javascript: true,
-  vue: true,
-  react: false,
-  ignores,
-}, {
-  rules: {
-    'curly': ['error', 'multi-line'],
-    'brace-style': 'off',
-    'antfu/if-newline': 'off',
-    'antfu/generic-spacing': 'off',
-    'react/prop-types': 'off',
-    'style/brace-style': ['error', '1tbs', { allowSingleLine: true }],
-    'style/jsx-one-expression-per-line': 'off',
-    'ts/ban-types': 'off',
+// Small, explicit ESLint 10 configuration. The focus is on code safety,
+// not mass reformatting of the existing editor. Type checking is separate.
+const safety = {
+  'no-debugger': 'error',
+  'no-dupe-keys': 'error',
+  'no-unreachable': 'error',
+  'no-unsafe-finally': 'error',
+  'no-fallthrough': 'error',
+  'no-constant-binary-expression': 'error',
+}
+export default [
+  { ignores: ['**/node_modules/**', '**/dist/**', '**/target/**', '**/.cache/**', '**/.git/**', '**/coverage/**', 'public/core/**'] },
+  { files: ['**/*.{js,mjs,cjs,ts,vue}'], rules: safety },
+  { files: ['**/*.ts'], languageOptions: { parser: tsParser, parserOptions: { ecmaVersion: 'latest', sourceType: 'module' } } },
+  {
+    files: ['**/*.vue'],
+    languageOptions: { parser: vueParser, parserOptions: { parser: tsParser, ecmaVersion: 'latest', sourceType: 'module' } },
+    plugins: { vue },
+    rules: { 'vue/no-parsing-error': 'error', 'vue/no-duplicate-attributes': 'error' },
   },
-  ignores,
-})
+]

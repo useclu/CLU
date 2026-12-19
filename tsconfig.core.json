@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": []
+  },
+  "include": [
+    "core/*.ts",
+    "core/classic/*.ts",
+    "core/schematic/*.ts",
+    "core/model.d.ts",
+    "types/model.d.ts",
+    "src/app/preview-readiness.ts",
+    "utils/stopSuggestionsCatalog.ts",
+    "utils/loadStopSuggestions.ts",
+    "src/workspace/classic-selection.ts",
+    "src/workspace/classic-layout.ts",
+    "src/workspace/compact-workspace.ts",
+    "src/workspace/split-workspace.ts",
+    "src/workspace/shared-placement.ts",
+    "src/workspace/preferences.ts",
+    "src/workspace/library.ts",
+    "src/workspace/storage.ts",
+    "core/geographic/*.ts",
+    "core/desserte/*.ts",
+    "src/workspace/library-share.ts",
+    "src/workspace/library-import.ts",
+    "src/workspace/library-catalogue.ts",
+    "src/workspace/export-presentation.ts",
+    "src/workspace/paper-snapshot.ts"
+  ]
+}

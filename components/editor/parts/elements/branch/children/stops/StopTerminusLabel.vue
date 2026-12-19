@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stopNameAngle, labelFootprint } from '~/core/schematic/visual-options'
 import { useResizeObserver } from '@vueuse/core'
 import {
   computed,
@@ -108,12 +109,12 @@ const tramStyle = computed<TramStyle>(() =>
 
 const isTramHorizontal = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'HORIZONTAL',
+  && stopNameAngle(project.line) === 0,
 )
 
 const isTramAngled = computed(() =>
   isTramMode.value
-  && tramStyle.value === 'ANGLED',
+  && stopNameAngle(project.line) !== 0,
 )
 
 /*
@@ -144,15 +145,15 @@ const tramWrapperStyle = computed(() => {
 
   if (isTramHorizontal.value) {
     return {
-      transform: 'none',
+      transform: reverse ? 'translateY(.35em)' : 'translateY(-.35em)',
     }
   }
 
   if (isTramAngled.value) {
     const baseShift =
       isMultiline.value
-        ? -2.85
-        : -1.65
+        ? -2.15
+        : -1.02
 
     /*
      * Un sous-titre de terminus incliné est le contenu le plus proche
@@ -164,9 +165,7 @@ const tramWrapperStyle = computed(() => {
         ? .32
         : 0
 
-    const shift = reverse
-      ? baseShift + subtitleClearance
-      : baseShift - subtitleClearance
+    const shift = (reverse ? 1 : -1) * (Math.abs(baseShift) + subtitleClearance + .42)
 
     return {
       transform:
@@ -291,22 +290,7 @@ onUnmounted(() => {
     }"
     :style="tramWrapperStyle"
   >
-    <div
-      v-if="showTerminusArrow"
-      class="terminus-line-direction"
-      :class="{
-        reverse,
-        'branch-start': branchStart,
-      }"
-    >
-      <span class="terminus-line-direction-arrow">
-        {{ terminusArrowSymbol }}
-      </span>
 
-      <span class="terminus-line-direction-text">
-        {{ effectiveTerminusArrowText }}
-      </span>
-    </div>
 
     <!--
       ======================================================
@@ -704,6 +688,9 @@ onUnmounted(() => {
 
 .terminus-label.tram-angled {
   width: 1em;
+  // Keep the black terminus panel clear of both the marker and rail.
+  top: -.72em;
+  &.reverse { top: .72em; }
 
   .tram-terminus-content {
     align-items: flex-start;

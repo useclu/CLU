@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { DraggableEvent } from 'vue-draggable-plus'
 import { v4 as uuidv4 } from 'uuid'
-import { computed, ref } from 'vue'
+import { finishPreviewedToolDrop } from '~/core/schematic/dropRail'
+import { createNativeElement, placeNativeOnFreeBranch } from '~/core/schematic/nativeBranch'
+import { computed, inject, ref, type Ref } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { VueDraggable } from 'vue-draggable-plus'
 import { storeToRefs } from 'pinia'
 import useElementGrabbing from '~/composables/useElementGrabbing'
 import { useProject } from '~/stores/useProject'
+
 
 interface Element {
   label: string
@@ -17,19 +20,19 @@ interface Element {
 
 const { grab, release } = useElementGrabbing()
 const isCompactEditorViewport = useMediaQuery('(max-width: 1100px)')
-const { line } = storeToRefs(useProject())
+import type { ToolPlacementStarter } from '~/core/schematic/toolPlacement'
+const directPlacement=inject<ToolPlacementStarter|null>('clu-tool-placement',null)
+const project=useProject()
+const { line } = storeToRefs(project)
 const { t } = useI18n()
 
-const isBusAreaMode = computed(() =>
-  line.value.mode === 'BUS'
-  || line.value.mode === 'BRT'
-  || line.value.mode === 'NOCTILIEN',
-)
+const sharedToolMode=inject<Ref<Line['mode']>|null>('clu-shared-tool-mode',null)
+const isBusAreaMode = computed(() => ['BUS','BRT','NOCTILIEN'].includes((sharedToolMode?sharedToolMode.value:line.value.mode)??''))
 
 const elements = ref<Element[]>([
   {
     label: 'ui.map_editor.toolbox.stop',
-    icon: 'i-bulb-stop',
+    icon: 'i-clu-stop',
     type: 'STOP',
   },
   /*
@@ -41,81 +44,22 @@ const elements = ref<Element[]>([
    */
   {
     label: 'ui.map_editor.toolbox.area_separator',
-    icon: 'i-bulb-spacer',
+    icon: 'i-clu-spacer',
     type: 'AREA_SEPARATOR',
   },
 ])
 
 function clone(element: Element): BranchElement {
-  switch (element.type) {
-    case 'STOP':
-      return {
-        id: uuidv4(),
-        $stop: {
-          name: '',
-          subtitle: '',
-          placeName: '',
-          accessible: 'undefined',
-          reverse: false,
-          interestPoint: false,
-          preventSubtitleOverlapping: true,
-          terminus: false,
-          closed: false,
-          future: false,
-          spacingAfter: 0,
-          outOfFareZone: false,
-          connections: [],
-          nameStyle: {
-            bold: true,
-            italic: false,
-            underline: false,
-            color: null,
-            image: null,
-            imageSize: 1,
-          },
-        },
-      }
-
-    case 'SPACER':
-      return {
-        id: uuidv4(),
-        $spacer: {
-          size: 5,
-        },
-      }
-
-    case 'AREA_SEPARATOR':
-      return {
-        id: uuidv4(),
-        $areaSeparator: {
-          /*
-           * Sur un plan Bus, l'AreaSeparator devient une limite
-           * entre plages Commune / Zone. On conserve néanmoins les
-           * valeurs historiques afin qu'un
-           * projet repassé vers un mode non-Bus retrouve le rendu
-           * classique de l'AreaSeparator sans migration.
-           */
-          cityName: t('ui.map_editor.defaults.city'),
-          zoneName: t('ui.map_editor.defaults.zone', { number: 1 }),
-          autoSpacing: true,
-          spacing: 3,
-          height: 10,
-          busCityBoundary: true,
-          busZoneBoundary: true,
-        },
-      }
-  }
+  return createNativeElement(element.type,uuidv4,{city:t('ui.map_editor.defaults.city'),zone:t('ui.map_editor.defaults.zone',{number:1})}) as BranchElement
 }
-
-function onStart(
-  e: DraggableEvent<Element>,
-) {
-  grab(e.data.type)
-}
+function onStart(e:DraggableEvent<Element>){grab(e.data.type)}
+function onEnd(e:DraggableEvent<Element>){const item=e.clonedData??clone(e.data);finishPreviewedToolDrop(e,item,(id,f)=>placeNativeOnFreeBranch(project.line.topology,id,item,f,uuidv4));release()}
 </script>
 
 <template>
     <VueDraggable
+      :revert-on-spill="true"
+      :disabled="!!directPlacement"
     v-model="elements"
     class="toolbox-section"
     :group="{
@@ -132,12 +76,16 @@ function onStart(
     :scroll="!isCompactEditorViewport"
     fallback-class="clu-touch-drag-fallback"
     @start="e => onStart(e as DraggableEvent<Element>)"
-    @end="release()"
+    @end="e => onEnd(e as DraggableEvent<Element>)"
   >
     <div
       v-for="element in elements"
       :key="element.label"
       class="toolbox-item"
+        :data-creation-tool="element.type"
+        :title="element.type==='STOP' ? 'Glisser un arrêt ou cliquer pour en poser plusieurs · Échap pour quitter' : $t(element.label)"
+        :aria-label="$t(element.label)"
+        @pointerdown.capture="directPlacement?.(element.type,clone(element),$event)"
     >
       <div class="item hidden">
         <div class="flex flex-col items-center">
@@ -216,3 +164,7 @@ function onStart(
 }
 
 </style>
+
+<style scoped>.toolbox-item.free-stop-active{outline:1px solid #6f9cda!important;background:rgba(100,150,220,.14)!important}</style>
+
+<style scoped>.toolbox-item{touch-action:none}</style>

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
+import Card from 'primevue/card'
 /*
  * =========================================================
  * APERÇU « ASTUCE — ROUEN » (lecture seule)
@@ -1515,7 +1519,7 @@ function treePath(x: number, y: number, size: number) {
   return `M ${x} ${y} L ${x} ${cy + r * 0.3} M ${x - r} ${cy} a ${r} ${r} 0 1 1 ${r * 2} 0 a ${r} ${r * 0.9} 0 0 1 ${-r * 2} 0 z`
 }
 
-const creditText = 'Aperçu CLU inspiré des dépliants de ligne Astuce — document non officiel'
+const creditText = 'Inspiré des dépliants de ligne Astuce — document non officiel'
 </script>
 
 <template>
@@ -1697,7 +1701,7 @@ const creditText = 'Aperçu CLU inspiré des dépliants de ligne Astuce — docu
     </div>
 
     <div class="ast-credit">
-      <span>{{ creditText }}</span>
+      <span>{{ signature }} · {{ creditText }}</span>
     </div>
   </div>
 </template>

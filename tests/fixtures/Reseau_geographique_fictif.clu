@@ -1,0 +1,229 @@
+{
+  "format": "clu-classic",
+  "schema": 2,
+  "version": "1.0.0",
+  "presetBased": false,
+  "line": {
+    "mode": null,
+    "index": null,
+    "color": null,
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 15,
+    "topology": [
+      {
+        "id": "1",
+        "$lineSection": {
+          "elements": []
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {},
+    "cluGeography": {
+      "schema": 1,
+      "nodes": [
+        {
+          "id": "demo-node-1",
+          "coordinates": [
+            2.341,
+            48.816
+          ],
+          "station": {
+            "name": "Gentilly",
+            "details": {
+              "subtitle": null,
+              "placeName": null,
+              "accessible": true,
+              "preventSubtitleOverlapping": false,
+              "interestPoint": false,
+              "terminus": false,
+              "closed": false,
+              "future": false,
+              "reverse": false,
+              "connections": [
+                {
+                  "id": "demo-rer",
+                  "$modeConnection": {
+                    "mode": "RER",
+                    "walk": false,
+                    "elements": [
+                      {
+                        "id": "demo-rer-b",
+                        "$modeConnectionElement": {
+                          "lineIndex": {
+                            "mode": "RER",
+                            "$builtinLineIndex": {
+                              "index": "B"
+                            }
+                          },
+                          "walk": false,
+                          "ornament": null
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "name": "Gentilly",
+              "urbanBubble": true
+            }
+          }
+        },
+        {
+          "id": "demo-node-2",
+          "coordinates": [
+            2.357,
+            48.812
+          ]
+        },
+        {
+          "id": "demo-node-3",
+          "coordinates": [
+            2.362,
+            48.808
+          ],
+          "station": {
+            "name": "Le Kremlin-Bicêtre"
+          }
+        },
+        {
+          "id": "demo-node-4",
+          "coordinates": [
+            2.363,
+            48.795
+          ],
+          "station": {
+            "name": "Villejuif"
+          }
+        },
+        {
+          "id": "demo-node-5",
+          "coordinates": [
+            2.374,
+            48.781
+          ],
+          "station": {
+            "name": "Les Ardoines fictif"
+          }
+        },
+        {
+          "id": "demo-node-6",
+          "coordinates": [
+            2.315,
+            48.796
+          ],
+          "station": {
+            "name": "Bagneux"
+          }
+        },
+        {
+          "id": "demo-node-7",
+          "coordinates": [
+            2.341,
+            48.794
+          ],
+          "station": {
+            "name": "Cachan"
+          }
+        },
+        {
+          "id": "demo-node-8",
+          "coordinates": [
+            2.385,
+            48.795
+          ],
+          "station": {
+            "name": "Vitry-sur-Seine"
+          }
+        },
+        {
+          "id": "demo-node-9",
+          "coordinates": [
+            2.381,
+            48.81
+          ],
+          "station": {
+            "name": "Ivry-sur-Seine"
+          }
+        },
+        {
+          "id": "demo-node-10",
+          "coordinates": [
+            2.393,
+            48.818
+          ],
+          "station": {
+            "name": "Quai fictif",
+            "details": {
+              "subtitle": null,
+              "placeName": null,
+              "accessible": "undefined",
+              "preventSubtitleOverlapping": false,
+              "interestPoint": false,
+              "terminus": true,
+              "closed": false,
+              "future": true,
+              "reverse": false,
+              "connections": [],
+              "name": "Quai fictif"
+            }
+          }
+        }
+      ],
+      "lines": [
+        {
+          "id": "demo-M19",
+          "name": "Métro 19 (fictif)",
+          "color": "#8c4ba5",
+          "mode": "METRO",
+          "index": "19"
+        },
+        {
+          "id": "demo-T15",
+          "name": "Tram T15 (fictif)",
+          "color": "#168b72",
+          "mode": "TRAM",
+          "index": "15"
+        }
+      ],
+      "paths": [
+        {
+          "id": "demo-M19-main",
+          "lineId": "demo-M19",
+          "nodeIds": [
+            "demo-node-1",
+            "demo-node-2",
+            "demo-node-3",
+            "demo-node-4",
+            "demo-node-5"
+          ]
+        },
+        {
+          "id": "demo-T15-main",
+          "lineId": "demo-T15",
+          "nodeIds": [
+            "demo-node-6",
+            "demo-node-7",
+            "demo-node-4",
+            "demo-node-8"
+          ]
+        },
+        {
+          "id": "demo-M19-branch",
+          "lineId": "demo-M19",
+          "nodeIds": [
+            "demo-node-3",
+            "demo-node-9",
+            "demo-node-10"
+          ]
+        }
+      ]
+    }
+  },
+  "customIndices": []
+}

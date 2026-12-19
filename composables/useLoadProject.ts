@@ -1,3 +1,5 @@
+import { createExportLoader, waitForLoaderPaint } from '~/src/workspace/export-presentation'
+import { parseSafeJson, PROJECT_IMPORT_LIMIT } from '~/core/import-security'
 import { useFileDialog } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { useConfirm } from 'primevue/useconfirm'
@@ -10,22 +12,22 @@ import { useProject } from '~/stores/useProject'
 import { normalizeMapFontFamily } from '~/utils/mapFonts'
 import { normalizeProjectForLoad } from '~/utils/projectCompatibility'
 
-export default function useLoadProject() {
+export default function useLoadProject(beforeLoad?:(project:Project)=>boolean, handleArchive?:(parsed:unknown)=>boolean|Promise<boolean>, explicitProject?:ReturnType<typeof useProject>, explicitIndices?:ReturnType<typeof useCustomLineIndices>) {
   const toast = useToast()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const confirm = useConfirm()
   const { projectMinimumVersion } = useVersion()
   const checkVersion = useProjectVersionCheck()
   const { open, onChange } = useFileDialog({
-    accept: 'application/json',
+    accept: '.clu,.json,application/json',
     multiple: false,
     directory: false,
     reset: true,
   })
 
-  const lineStore = useProject()
+  const lineStore = explicitProject??useProject()
   const { version, line, presetBased } = storeToRefs(lineStore)
-  const customIndicesStore = useCustomLineIndices()
+  const customIndicesStore = explicitIndices??useCustomLineIndices()
   const indicesStore = storeToRefs(customIndicesStore)
 
   function replaceCurrentLine(projectLine: Line) {
@@ -65,6 +67,7 @@ export default function useLoadProject() {
      * L'ouverture d'un fichier ne doit JAMAIS détruire silencieusement le plan
      * actuellement ouvert. On crée un snapshot avant le remplacement.
      */
+    if(beforeLoad && !beforeLoad(project)) return
     lineStore.createSafetySnapshot('manual')
 
     checkVersion(
@@ -160,13 +163,19 @@ export default function useLoadProject() {
   }
 
   const reader = new FileReader()
+  let removeLoader:(()=>void)|undefined
+  let generation=0
+  function clearLoader(){removeLoader?.();removeLoader=undefined}
 
-  reader.onload = (ev) => {
+
+  reader.onload = async (ev) => {
     try {
       const parsed =
-        JSON.parse(
+        parseSafeJson(
           ev.target?.result as string,
         ) as unknown
+
+      if (await handleArchive?.(parsed)) return
 
       const normalized =
         normalizeProjectForLoad(parsed)
@@ -194,9 +203,12 @@ export default function useLoadProject() {
         life: 7000,
       })
     }
+    finally { clearLoader() }
   }
 
+  reader.onabort = clearLoader
   reader.onerror = () => {
+    clearLoader()
     toast.add({
       summary:
         t('ui.toasts.load.failure.title'),
@@ -207,12 +219,22 @@ export default function useLoadProject() {
     })
   }
 
-  onChange((files) => {
+  onChange(async (files) => {
     if (
       files !== null
       && files.length > 0
     ) {
-      reader.readAsText(files[0])
+      if (files[0].size > PROJECT_IMPORT_LIMIT) {
+        toast.add({summary:t('ui.toasts.load.failure.title'), detail:'Fichier trop volumineux (32 Mo maximum).', severity:'error', life:7000})
+        return
+      }
+      const file=files[0],request=++generation
+      if (reader.readyState === FileReader.LOADING) reader.abort()
+      clearLoader()
+      const labels:Record<string,string>=locale.value==='en'?{title:'Opening project…',description:'CLU is preparing the file.',warning:'Keep this window open.'}:{title:'Ouverture du projet…',description:'CLU prépare le fichier.',warning:'Gardez cette fenêtre ouverte.'}
+      removeLoader=createExportLoader(key=>labels[key.split('.').pop()!]??'')
+      try{await waitForLoaderPaint();if(request===generation)reader.readAsText(file)}catch(e){if(request===generation)clearLoader();console.warn(e)}
+
     }
   })
 

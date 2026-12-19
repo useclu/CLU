@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { navigateTo } from '#app'
-import { definePageMeta } from '#imports'
+import Panel from 'primevue/panel'
+import Accordion from 'primevue/accordion'
+import AccordionContent from 'primevue/accordioncontent'
+import AccordionHeader from 'primevue/accordionheader'
+import AccordionPanel from 'primevue/accordionpanel'
+import { navigateTo } from '~/src/app/services'
 
-definePageMeta({
-  layout: 'default',
-})
 </script>
 
 <template>
@@ -18,7 +19,7 @@ definePageMeta({
           severity="success"
           size="small"
           :label="$t('ui.pages.faq.open_editor')"
-          @click="navigateTo('/editor')"
+          @click="navigateTo('/')"
         />
       </div>
     </Message>

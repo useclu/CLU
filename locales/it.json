@@ -118,7 +118,7 @@
       "browser_check": {
         "dismiss": "Ho capito",
         "header": "Questo browser non è supportato",
-        "summary_1": "Sembra che si stia usando <b>{browserName}</b>. Questo browser non è ufficialmente supportato da BULB. È possibile continuare, ma si rischia di incorrere in problemi grafici o comportamenti anomali.",
+        "summary_1": "Sembra che si stia usando <b>{browserName}</b>. Questo browser non è ufficialmente supportato da CLU. È possibile continuare, ma si rischia di incorrere in problemi grafici o comportamenti anomali.",
         "summary_2": "Per la migliore esperienza si raccomanda di utilizzare un browser basato su Chromium, come ad esempio Google Chrome, Microsoft Edge, Opera, Brave, etc.",
         "supported_browsers": "Browser supportati",
         "unsupported_browsers": "Browser non supportati"
@@ -171,7 +171,7 @@
         "close": "Chiudi",
         "disable_and_close": "Disabilita e chiudi",
         "header": "Buon Natale!",
-        "summary": "Buone feste! La neve è arrivata anche su BULB. È possibile disabilitarla in qualsiasi momento dalla barra in alto."
+        "summary": "Buone feste! La neve è arrivata anche su CLU. È possibile disabilitarla in qualsiasi momento dalla barra in alto."
       },
       "fork_properties": {
         "directional_arrows": {
@@ -217,7 +217,7 @@
       "new_update_available": {
         "header": "È disponibile un aggiornamento",
         "later": "Aggiornare in seguito",
-        "message": "La versione {version} di BULB è ora disponibile. Si desidera aggiornare la pagina per caricare l'aggiornamento? Il progetto aperto attualmente non verrà cancellato.",
+        "message": "La versione {version} di CLU è ora disponibile. Si desidera aggiornare la pagina per caricare l'aggiornamento? Il progetto aperto attualmente non verrà cancellato.",
         "update": "Aggiornare ora"
       },
       "ornament_editor": {
@@ -288,7 +288,7 @@
       "troubleshooting": {
         "github": "aprire un ticket su GitHub",
         "header": "Assistenza",
-        "notice": "Le informazioni in questa finestra sono utili per aiutarvi in caso di problemi con BULB. Se si trova un bug, è possibile {github} oppure {twitter} (in inglese o francese) allegando queste informazioni.",
+        "notice": "Le informazioni in questa finestra sono utili per aiutarvi in caso di problemi con CLU. Se si trova un bug, è possibile {github} oppure {twitter} (in inglese o francese) allegando queste informazioni.",
         "project": "Progetto",
         "technical_details": "Dettagli tecnici",
         "twitter": "contattarmi su Twitter (X)"
@@ -344,7 +344,7 @@
         "stop": "Fermata",
         "untitled_stop": "Fermata senza nome"
       },
-      "watermark": "Realizzato tramite BULB"
+      "watermark": "Realizzato tramite CLU"
     },
     "menu": {
       "custom_indices": "Indici personalizzati",

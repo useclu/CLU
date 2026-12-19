@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « RTM — MARSEILLE » (lecture seule)
@@ -2162,7 +2165,7 @@ function legendColumnLeft(column: number) {
     </template>
 
     <div class="rtm-credit">
-      Aperçu CLU inspiré des plans RTM — document non officiel
+      {{ signature }} · Inspiré des plans RTM — document non officiel
     </div>
   </div>
 </template>

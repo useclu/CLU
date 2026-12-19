@@ -1,5 +1,5 @@
-import { defineStore } from 'pinia'
-import { computed, reactive, ref, watch } from 'vue'
+import { defineStore, type Pinia } from 'pinia'
+import { computed, reactive, ref, watch, getCurrentInstance, inject, onScopeDispose, type InjectionKey } from 'vue'
 import useVersion from '~/composables/useVersion'
 import { compareVersions } from '~/utils/versions'
 
@@ -331,17 +331,14 @@ function archivePersistedProjectAtStartup() {
  * =========================================================
  */
 
-export const useProject = defineStore(
-  'project',
-  () => {
+function projectState(isolated = false) {
     /*
      * =========================================================
      * SAUVEGARDES AVANT HYDRATATION
      * =========================================================
      */
 
-    createRecoveryBackup()
-    archivePersistedProjectAtStartup()
+    if (!isolated) { createRecoveryBackup(); archivePersistedProjectAtStartup() }
 
     const {
       applicationVersion,
@@ -668,6 +665,15 @@ export const useProject = defineStore(
       )
     }
 
+    function captureEditHistory() {
+      flushPendingSnapshot()
+      return {past:[...past.value],future:[...future.value],current:currentSnapshot.value}
+    }
+    function restoreEditHistory(state: ReturnType<typeof captureEditHistory> | undefined) {
+      clearHistory()
+      if(state && state.current === createSnapshot()) {past.value=[...state.past];future.value=[...state.future]}
+    }
+
     function clearHistory() {
       clearHistoryTimer()
 
@@ -707,7 +713,7 @@ export const useProject = defineStore(
     }
 
     function markSafetyDirty() {
-      if (restoringHistory) {
+      if (isolated || restoringHistory) {
         return
       }
 
@@ -719,6 +725,7 @@ export const useProject = defineStore(
         SafetySnapshotReason =
           'manual',
     ) {
+      if (isolated) return false
       const saved =
         appendSafetySnapshot(
           serializeCurrentProjectState(),
@@ -1008,7 +1015,7 @@ export const useProject = defineStore(
      */
 
     if (
-      typeof window
+      !isolated && typeof window
       !== 'undefined'
     ) {
       type SafetyRuntime = {
@@ -1096,7 +1103,7 @@ export const useProject = defineStore(
        * On conserve également le parachute immuable
        * si aucun n'existe encore.
        */
-      createRecoveryBackup()
+      if (!isolated) createRecoveryBackup()
 
       presetBased.value = false
       version.value =
@@ -1137,6 +1144,7 @@ export const useProject = defineStore(
       ]
 
       line.annotations = []
+      delete line.cluLayers
 
       line.customModePictograms =
         {}
@@ -1151,6 +1159,7 @@ export const useProject = defineStore(
       markSafetyDirty()
     }
 
+    onScopeDispose(clearHistoryTimer)
     return {
       version,
       presetBased,
@@ -1166,6 +1175,8 @@ export const useProject = defineStore(
       undo,
       redo,
       clearHistory,
+      captureEditHistory,
+      restoreEditHistory,
 
       /*
        * Parachute immuable
@@ -1181,7 +1192,10 @@ export const useProject = defineStore(
       restoreSafetySnapshot,
       clearSafetyHistory,
     }
-  },
+}
+const usePersistentProject = defineStore(
+  'project',
+  () => projectState(),
   {
     persist: {
       storage: localStorage,
@@ -1216,3 +1230,13 @@ export const useProject = defineStore(
     },
   },
 )
+// The placement renderer gets a detached store-shaped object. It never creates
+// a persisted store or writes to the actual project's undo/recovery state.
+export const PlacementProjectKey: InjectionKey<ReturnType<typeof usePersistentProject>> = Symbol('placement-project')
+export const useProject = Object.assign((...args: Parameters<typeof usePersistentProject>): ReturnType<typeof usePersistentProject> => {
+  const local = getCurrentInstance() ? inject(PlacementProjectKey, null) : null
+  return local ?? usePersistentProject(...args)
+}, { $id: usePersistentProject.$id })
+
+// Sessions use the same command engine, without the singleton's persistence.
+export function createSessionProject(id:string,pinia:Pinia):ReturnType<typeof usePersistentProject>{return defineStore('clu-session-'+id,()=>projectState(true))(pinia) as ReturnType<typeof usePersistentProject>}

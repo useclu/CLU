@@ -10,7 +10,8 @@ export const BUS_SERVICE_PRESETS: IndexChoice<BuiltinLineIndex>[] = [
   { value: { mode: 'BUS', $builtinLineIndex: { index: '1620' } }, label: "Ligne 1620", color: '#3277AD' },
   { value: { mode: 'BUS', $builtinLineIndex: { index: '3702' } }, label: "Ligne 3702", color: '#45895B' },
   { value: { mode: 'BUS', $builtinLineIndex: { index: '9111' } }, label: "Express 9111 (ex-91.06)", color: '#276CC3' },
-  { value: { mode: 'BUS', $builtinLineIndex: { index: 'orlybus' } }, label: "Orlybus — historique", color: '#E94F35' },
+  { value: { mode: 'BUS', $builtinLineIndex: { index: 'roissybus' } }, label: 'Roissybus', color: '#8e4b9d' },
+  { value: { mode: 'BUS', $builtinLineIndex: { index: 'orlybus' } }, label: "Orlybus", color: '#E94F35' },
   { value: { mode: 'BUS', $builtinLineIndex: { index: '9517' } }, label: "Express 9517 (ex-Roissybus)", color: '#276CC3' },
 ]
 

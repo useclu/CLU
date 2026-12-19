@@ -8,8 +8,10 @@ import { useProject } from '~/stores/useProject'
 
 const {
   mode,
+  catalog=false,
 } = defineProps<{
   mode: Mode | null
+  catalog?: boolean
 }>()
 
 const { line } = storeToRefs(useProject())
@@ -19,7 +21,7 @@ const roundRectangle = computed(() => ['RER', 'TER', 'TRAIN', 'TRAIN_RER'].inclu
 const square = computed(() => ['BOAT', 'BUS', 'BRT', 'CABLE', 'NOCTILIEN', 'TRAM', 'TRAM_TRAIN', 'FUNICULAR', 'VELO'].includes(mode ?? ''))
 
 const customPictogram = computed(() => {
-  if (mode === null || mode === 'TRAIN_RER') {
+  if (catalog || mode === null || mode === 'TRAIN_RER') {
     return null
   }
 

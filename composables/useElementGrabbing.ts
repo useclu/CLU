@@ -1,5 +1,5 @@
 import { useEventBus } from '@vueuse/core'
-import { onMounted, onUnmounted } from 'vue'
+import { inject, getCurrentInstance, onMounted, onUnmounted } from 'vue'
 import { ElementGrabbingSignal } from '~/utils/symbols'
 
 type ElementType =
@@ -21,7 +21,10 @@ interface ElementGrabbingEvent {
 export default function useElementGrabbing(
   onGrab: (event: ElementGrabbingEvent) => void = () => {},
 ) {
-  const eventBus = useEventBus<ElementGrabbingEvent>(ElementGrabbingSignal)
+  const simulation = getCurrentInstance() ? inject('clu-placement-simulation', false) : false
+  if (simulation) return { grab: (_type: ElementType) => {}, release: () => {} }
+  const signal = getCurrentInstance()?inject<symbol>('clu-session-grabbing',ElementGrabbingSignal):ElementGrabbingSignal
+  const eventBus = useEventBus<ElementGrabbingEvent>(signal)
 
   onMounted(() => {
     eventBus.on(onGrab)

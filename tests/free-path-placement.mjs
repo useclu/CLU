@@ -1,0 +1,9 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { nearestAnchor, resolvePlacedPoints, nativePoint, screenPoint } from '../core/schematic/freePathPlacement.ts'
+const a={id:'a',x:10,y:30},b={id:'b',x:70,y:50}
+test('drawing coordinates are independent of viewport zoom and offset',()=>{for(const zoom of [.1,.37,1,1.8]){const point={x:150,y:250},origin={x:234,y:76};const resolved=nativePoint(screenPoint(point,origin,zoom),origin,zoom);assert.ok(Math.abs(resolved.x-point.x)<1e-9);assert.ok(Math.abs(resolved.y-point.y)<1e-9)}})
+test('only an endpoint near a station snaps, not a crossing in the middle',()=>{assert.equal(nearestAnchor({x:11,y:31},[a,b],5)?.id,'a');assert.equal(nearestAnchor({x:40,y:40},[a,b],5),undefined);assert.equal(nearestAnchor({x:11,y:31},[a,b],5,'a'),undefined)})
+test('saved endpoint identifiers follow a moved station without changing intermediate points',()=>{const points=[{x:10,y:30},{x:30,y:90},{x:70,y:50}];const saved=JSON.parse(JSON.stringify({points,placement:{startId:'a',endId:'b'}}));const actual=resolvePlacedPoints(saved.points,saved.placement,[{...a,x:20},b]);assert.deepEqual(actual,[{x:20,y:30},points[1],points[2]]);assert.deepEqual(saved.points,points);assert.deepEqual(resolvePlacedPoints(saved.points,saved.placement,[]),points)})
+test('a single attachment carries the entire drawn shape as its parent station moves',()=>{const points=[{x:10,y:30},{x:10,y:90},{x:70,y:90}];const actual=resolvePlacedPoints(points,{startId:'a'},[{...a,x:30,y:40}]);assert.deepEqual(actual,[{x:30,y:40},{x:30,y:100},{x:90,y:100}]);assert.deepEqual(points[1],{x:10,y:90})})
+test('a surviving attachment keeps the whole shape when the other station disappears',()=>{const points=[{x:10,y:30},{x:30,y:90},{x:70,y:50}];assert.deepEqual(resolvePlacedPoints(points,{startId:'a',endId:'b'},[{...a,x:20}]),[{x:20,y:30},{x:40,y:90},{x:80,y:50}])})

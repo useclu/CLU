@@ -1,0 +1,6 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {normalizePreferences,defaults,readPreferences,writePreferences} from '../src/workspace/preferences.ts'
+test('workspace preferences accept defaults and clamp corrupt values',()=>{assert.deepEqual(normalizePreferences(null),defaults);const p=normalizePreferences({theme:'bogus',leftWidth:9999,rightWidth:-5,grid:false,swap:true,glass:false});assert.equal(p.theme,'system');assert.equal(p.leftWidth,420);assert.equal(p.rightWidth,180);assert.equal(p.grid,false);assert.equal(p.swap,true);assert.equal(p.glass,false)})
+test('preferences survive saving and loading without modifying project data',()=>{const store=new Map();Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)}});const prefs={...defaults,theme:'dark',swap:true,left:false};writePreferences(prefs);assert.deepEqual(readPreferences(),prefs);delete globalThis.localStorage})
+test('storage blocked or corrupt falls back to defaults',()=>{Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('blocked')}});assert.deepEqual(readPreferences(),defaults);assert.doesNotThrow(()=>writePreferences(defaults));delete globalThis.localStorage})

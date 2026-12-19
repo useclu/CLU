@@ -6,7 +6,7 @@
 </template>
 
 <style lang="scss">
-body, #__nuxt {
+body, #app {
   min-height: 100vh;
 }
 </style>

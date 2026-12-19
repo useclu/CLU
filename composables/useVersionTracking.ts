@@ -9,14 +9,18 @@ export default function useVersionTracking() {
   const confirm = useConfirm()
   const { t } = useI18n()
   const { applicationVersion } = useVersion()
-  const pollingRate = import.meta.env.VITE_APP_VERSION_POLLING_RATE
+  const configuredRate = Number(import.meta.env.VITE_APP_VERSION_POLLING_RATE)
+  const pollingRate = Number.isFinite(configuredRate) && configuredRate > 0 ? configuredRate : 60_000
 
   const latestVersion = ref<string>(applicationVersion)
   const { pause } = useIntervalFn(check, pollingRate)
 
   function check() {
     fetch('/version.txt')
-      .then(res => res.text())
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.text()
+      })
       .then(text => text.trim())
       .then((version) => {
         if (compareVersions(version, latestVersion.value) > 0) {

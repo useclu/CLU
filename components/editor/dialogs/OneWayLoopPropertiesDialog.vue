@@ -449,6 +449,7 @@ const allowCity = computed(() =>
 
   <StopPropertiesDialog
     v-if="activeStop"
+    nested
     v-model:visible="showStopProperties"
     v-model="activeStopModel"
     :allow-city="allowCity"

@@ -1,23 +1,8 @@
-export type StopSuggestionMode =
-  | 'METRO'
-  | 'RER'
-  | 'TRAIN'
-  | 'TRAM'
+import { normalizeStopSuggestionText } from '../core/stop-suggestion-text.ts'
+export { normalizeStopSuggestionText } from '../core/stop-suggestion-text.ts'
 
-export type StopSuggestionService = {
-  mode: StopSuggestionMode
-  index: string
-  walk: boolean
-  served: boolean
-}
-
-export type StopSuggestion = {
-  id: string
-  name: string
-  aliases: string[]
-  services: StopSuggestionService[]
-  source: 'CLU'
-}
+import type { StopSuggestion, StopSuggestionMode, StopSuggestionService } from '../core/stop-suggestion-types.ts'
+export type { StopSuggestion, StopSuggestionMode, StopSuggestionService } from '../core/stop-suggestion-types.ts'
 
 /*
  * Catalogue intégré des suggestions d'arrêts CLU.
@@ -17521,53 +17506,30 @@ export const stopSuggestionsCatalog: StopSuggestion[] = [
   },
 ]
 
-export function normalizeStopSuggestionText(
-  value: string,
-) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('fr')
-    .replace(/[’']/g, '')
-    .replace(/[–—‑-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+type SearchCandidate = { text: string; words: string[] }
+type SearchEntry = { suggestion: StopSuggestion; candidates: SearchCandidate[]; nameLength: number }
+
+// Compute search keys once, on first use. The original catalogue and returned
+// suggestion objects are unchanged; accents, priority and tie-breaking remain identical.
+let searchEntries: SearchEntry[] | undefined
+function getSearchEntries(): SearchEntry[] {
+  return searchEntries ??= stopSuggestionsCatalog.map(suggestion => {
+    const candidates = [suggestion.name, ...suggestion.aliases].map(value => {
+      const text = normalizeStopSuggestionText(value)
+      return { text, words: text.split(' ') }
+    })
+    return { suggestion, candidates, nameLength: candidates[0].text.length }
+  })
 }
 
-function suggestionTextScore(
-  suggestion: StopSuggestion,
-  query: string,
-) {
-  const candidates = [
-    suggestion.name,
-    ...suggestion.aliases,
-  ].map(normalizeStopSuggestionText)
-
+function suggestionTextScore(candidates: SearchCandidate[], query: string): number {
   let score = 0
-
-  for (const candidate of candidates) {
-    if (candidate === query) {
-      score = Math.max(score, 1000)
-      continue
-    }
-
-    if (candidate.startsWith(query)) {
-      score = Math.max(score, 800)
-      continue
-    }
-
-    const words = candidate.split(' ')
-
-    if (words.some(word => word.startsWith(query))) {
-      score = Math.max(score, 600)
-      continue
-    }
-
-    if (candidate.includes(query)) {
-      score = Math.max(score, 400)
-    }
+  for (const { text, words } of candidates) {
+    if (text === query) return 1000
+    if (text.startsWith(query)) score = Math.max(score, 800)
+    else if (words.some(word => word.startsWith(query))) score = Math.max(score, 600)
+    else if (text.includes(query)) score = Math.max(score, 400)
   }
-
   return score
 }
 
@@ -17591,12 +17553,9 @@ export function searchStopSuggestions(
     limit = 6,
   } = options
 
-  return stopSuggestionsCatalog
-    .map((suggestion) => {
-      let score = suggestionTextScore(
-        suggestion,
-        query,
-      )
+  return getSearchEntries()
+    .map(({ suggestion, candidates, nameLength }) => {
+      let score = suggestionTextScore(candidates, query)
 
       if (score === 0) {
         return null
@@ -17616,9 +17575,7 @@ export function searchStopSuggestions(
         }
       }
 
-      score -= normalizeStopSuggestionText(
-        suggestion.name,
-      ).length / 1000
+      score -= nameLength / 1000
 
       return {
         suggestion,

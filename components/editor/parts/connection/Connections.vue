@@ -194,7 +194,7 @@ function modeConnectionSignature(
       )
 
   /*
-   * Chaque vraie ligne BULB est comparée
+   * Chaque vraie ligne CLU est comparée
    * sur son contenu fonctionnel ET visuel.
    *
    * Le customPictogram représente désormais

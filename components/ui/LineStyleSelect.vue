@@ -9,6 +9,7 @@ interface LineStyleChoice {
 const STYLES: LineStyleChoice[] = [
   { label: 'data.line_style.plain', value: 'PLAIN' },
   { label: 'data.line_style.striped', value: 'STRIPED' },
+  {label:'Pointillés',value:'DOTTED'},{label:'Tirets',value:'DASHED'},{label:'Tirets longs',value:'LONG_DASH'},{label:'Alterné',value:'DASH_DOT'},{label:'Double trait',value:'DOUBLE'},{label:'Trait creux',value:'HOLLOW'},
 ]
 
 function findStyleByValue(value: LineStyle | null) {
@@ -32,13 +33,13 @@ watch(style, val => selectedStyle.value = findStyleByValue(val))
     <template #value="slotProps">
       <div v-if="slotProps.value" class="flex items-center gap-3">
         <LineStyle :style="slotProps.value.value" />
-        <span>{{ $t(slotProps.value.label.toLowerCase()) }}</span>
+        <span>{{ slotProps.value.label.startsWith('data.')?$t(slotProps.value.label):slotProps.value.label }}</span>
       </div>
     </template>
     <template #option="slotProps">
       <div class="flex items-center gap-3">
         <LineStyle :style="slotProps.option.value" />
-        <span>{{ $t(slotProps.option.label.toLowerCase()) }}</span>
+        <span>{{ slotProps.option.label.startsWith('data.')?$t(slotProps.option.label):slotProps.option.label }}</span>
       </div>
     </template>
   </Select>

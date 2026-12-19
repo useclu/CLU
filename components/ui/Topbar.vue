@@ -1,22 +1,20 @@
 <script setup lang="ts">
+import Menubar from 'primevue/menubar'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from '#app'
+import { useRoute } from '~/src/app/services'
 import useCluPreviewMode, { type PreviewMode } from '~/composables/useCluPreviewMode'
 import { useProject } from '~/stores/useProject'
-import { useSnow } from '~/stores/useSnow'
 
 const project = useProject()
 const { canUndo, canRedo } = storeToRefs(project)
 const { undo, redo } = project
 
-const { snowEnabled, isWinter } = storeToRefs(useSnow())
 
 const route = useRoute()
 const normalizedRoutePath = computed(() => route.path.replace(/\/+$/, '') || '/')
 const isEditorRoute = computed(() => normalizedRoutePath.value === '/editor')
-const isGameRoute = computed(() => normalizedRoutePath.value === '/game')
 const {
   previewMode,
   isPreviewing,
@@ -375,14 +373,10 @@ function returnToEditing() {
 }
 
 
-function toggleSnow() {
-  snowEnabled.value = !snowEnabled.value
-}
 </script>
 
 <template>
-  <template v-if="!isGameRoute">
-    <Menubar class="bulb-topbar">
+    <Menubar class="clu-topbar">
       <template #start>
         <div class="topbar-shell">
           <div class="topbar-primary">
@@ -472,14 +466,7 @@ function toggleSnow() {
               <TopbarPageButton
                 :label="$t('ui.topbar.editor')"
                 icon="i-tabler-map"
-                to="/editor"
-              />
-
-              <TopbarPageButton
-                v-if="isEditorRoute"
-                :label="$t('ui.topbar.metropole')"
-                icon="i-tabler-train"
-                to="/game"
+                to="/"
               />
             </div>
 
@@ -523,14 +510,7 @@ function toggleSnow() {
               @click="toggleUtilityMenu"
             />
 
-            <Button
-              v-if="isWinter"
-              class="winter-action"
-              text
-              rounded
-              :icon="snowEnabled ? 'i-tabler-snowflake' : 'i-tabler-snowflake-off'"
-              @click="toggleSnow()"
-            />
+            
           </div>
         </div>
       </template>
@@ -547,7 +527,7 @@ function toggleSnow() {
     id="clu-file-menu"
     class="file-menu-direct"
     role="menu"
-    aria-label="Fichier"
+    :aria-label="$clu('Fichier','File')"
     @click="onFileMenuActionClick"
   >
     <div class="popover-content file-popover-content">
@@ -716,23 +696,14 @@ function toggleSnow() {
     class="topbar-popover"
   >
     <div class="popover-content utility-popover-content">
-      <NuxtLink
+      <RouterLink
         class="utility-menu-link"
-        to="/editor"
+        to="/"
         @click="closeUtilityMenu"
       >
         <i class="i-tabler-map" />
         <span>{{ $t('ui.topbar.editor') }}</span>
-      </NuxtLink>
-
-      <NuxtLink
-        class="utility-menu-link"
-        to="/game"
-        @click="closeUtilityMenu"
-      >
-        <i class="i-tabler-train" />
-        <span>{{ $t('ui.topbar.metropole') }}</span>
-      </NuxtLink>
+      </RouterLink>
 
       <Divider />
 
@@ -750,7 +721,7 @@ function toggleSnow() {
 
       <a
         class="utility-menu-link"
-        href="https://discord.gg/EPt3scCQH8"
+        href="https://discord.gg/3n66er9vGD"
         target="_blank"
         rel="noopener noreferrer"
         :aria-label="$t('ui.topbar.discord_join')"
@@ -885,7 +856,6 @@ function toggleSnow() {
       />
     </template>
   </Dialog>
-  </template>
 </template>
 
 <style scoped lang="scss">
@@ -922,7 +892,7 @@ function toggleSnow() {
   box-shadow: var(--clu-shadow-menu);
   backdrop-filter: blur(18px);
 }
-.bulb-topbar {
+.clu-topbar {
   position: relative;
   z-index: 100;
 
@@ -946,67 +916,67 @@ function toggleSnow() {
  * d'outils de macOS. Libellés plus contrastés, survol doux,
  * menu ouvert = capsule « enfoncée ».
  */
-.bulb-topbar :deep(.p-button) {
+.clu-topbar :deep(.p-button) {
   border-radius: 999px;
 }
 
-.bulb-topbar :deep(.p-button.p-button-text.p-button-secondary) {
+.clu-topbar :deep(.p-button.p-button-text.p-button-secondary) {
   color: var(--clu-label);
 }
 
 /* Fichier doit avoir exactement le même contraste que Outils / Prévisualiser. */
-.bulb-topbar :deep(.topbar-file-trigger.p-button),
-.bulb-topbar :deep(.topbar-file-trigger .p-button-label) {
+.clu-topbar :deep(.topbar-file-trigger.p-button),
+.clu-topbar :deep(.topbar-file-trigger .p-button-label) {
   color: var(--clu-label) !important;
   opacity: 1;
 }
 
-.bulb-topbar :deep(.p-button.p-button-text.p-button-secondary .p-button-icon) {
+.clu-topbar :deep(.p-button.p-button-text.p-button-secondary .p-button-icon) {
   color: var(--clu-label-secondary);
   transition: color .18s ease;
 }
 
-.bulb-topbar :deep(.p-button.p-button-text:not(:disabled):hover) {
+.clu-topbar :deep(.p-button.p-button-text:not(:disabled):hover) {
   background: var(--clu-fill-hover);
 }
 
-.bulb-topbar :deep(.p-button.p-button-text:not(:disabled):active),
-.bulb-topbar :deep(.p-button.p-button-text.is-open:not(:disabled)) {
+.clu-topbar :deep(.p-button.p-button-text:not(:disabled):active),
+.clu-topbar :deep(.p-button.p-button-text.is-open:not(:disabled)) {
   background: var(--clu-fill-press);
 }
 
-.bulb-topbar :deep(.p-button.p-button-text.is-open .p-button-icon),
-.bulb-topbar :deep(.p-button.p-button-text:not(:disabled):hover .p-button-icon) {
+.clu-topbar :deep(.p-button.p-button-text.is-open .p-button-icon),
+.clu-topbar :deep(.p-button.p-button-text:not(:disabled):hover .p-button-icon) {
   color: var(--clu-label);
 }
 
-.bulb-topbar :deep(.p-button:disabled) {
+.clu-topbar :deep(.p-button:disabled) {
   opacity: .38;
 }
 
 /* Prévisualisation active : capsule teintée d'accent. */
-.bulb-topbar :deep(.p-button.p-button-text.is-previewing) {
+.clu-topbar :deep(.p-button.p-button-text.is-previewing) {
   background: var(--clu-accent-soft);
   color: var(--clu-accent-strong);
 }
 
-.bulb-topbar :deep(.p-button.p-button-text.is-previewing .p-button-icon) {
+.clu-topbar :deep(.p-button.p-button-text.is-previewing .p-button-icon) {
   color: var(--clu-accent-strong);
 }
 
-.bulb-topbar :deep(.p-button.p-button-text.is-previewing:not(:disabled):hover),
-.bulb-topbar :deep(.p-button.p-button-text.is-previewing.is-open) {
+.clu-topbar :deep(.p-button.p-button-text.is-previewing:not(:disabled):hover),
+.clu-topbar :deep(.p-button.p-button-text.is-previewing.is-open) {
   background: color-mix(in srgb, var(--p-primary-color) 22%, transparent);
 }
 
-.bulb-topbar :deep(.p-menubar-start) {
+.clu-topbar :deep(.p-menubar-start) {
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.bulb-topbar :deep(.p-menubar-root-list),
-.bulb-topbar :deep(.p-menubar-button) {
+.clu-topbar :deep(.p-menubar-root-list),
+.clu-topbar :deep(.p-menubar-button) {
   display: none !important;
 }
 
@@ -1078,7 +1048,7 @@ function toggleSnow() {
 }
 
 /*
- * Éditeur de plan / CLU Métropole : contrôle segmenté.
+ * Accès à l’éditeur de plan.
  * La page active est la capsule claire en relief.
  */
 .desktop-page-actions {
@@ -1410,7 +1380,7 @@ function toggleSnow() {
 
 /* Téléphones : 1re ligne navigation, 2e ligne Fichier/Outils/Prévisualiser. */
 @media (max-width: 720px) {
-  .bulb-topbar {
+  .clu-topbar {
     padding: .25rem .35rem;
   }
 

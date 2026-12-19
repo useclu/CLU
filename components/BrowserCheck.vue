@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { browserName, isFirefox, isSafari } from '@basitcodeenv/vue3-device-detect'
+import { browserName, isFirefox, isSafari } from '~/src/app/device'
 import { ref } from 'vue'
 
 const visible = ref(isFirefox || isSafari)

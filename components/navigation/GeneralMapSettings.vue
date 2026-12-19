@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, watch } from 'vue'
+import { computed, watch, ref, onMounted, onBeforeUnmount } from 'vue'
+import { MODES } from '~/data/modes'
+import { readTransportCatalog, transportIcon } from '~/src/workspace/transport-catalog'
+import { CATALOG_SERVICES, builtinModeKey, serviceKey, isCatalogOverride } from '~/src/workspace/catalog-services'
+import { CATALOG_SERVICE_ICONS } from '~/src/workspace/catalog-service-icons'
 import { useI18n } from 'vue-i18n'
 
 import cdgExpressIcon from '~/assets/svg/services/cdg_express.svg'
@@ -14,6 +18,7 @@ import terIcon from '~/assets/svg/services/ter.svg'
 import tgvIcon from '~/assets/svg/services/tgv.svg'
 
 import { useProject } from '~/stores/useProject'
+import { stopNameAngle, normalizeStopAngle, STOP_ANGLES } from '~/core/schematic/visual-options'
 import { MAP_FONT_OPTIONS, normalizeMapFontFamily } from '~/utils/mapFonts'
 import {
   modeToDotsColorPolicy,
@@ -24,6 +29,14 @@ import {
 
 
 const { t } = useI18n()
+const props=defineProps<{preserveLoadedStyle?:boolean; hideTransportService?:boolean; serviceOnly?:boolean}>()
+function applyModeDefaults(mode:Mode){
+  line.value.lineThickness=modeToLineThickness(mode)
+  line.value.lineStyle=modeToLineStyle(mode)
+  line.value.dotsColorPolicy=modeToDotsColorPolicy(mode)
+  line.value.frameTerminusNames=modeToTerminusFramePolicy(mode)
+}
+function setModeFromControl(mode:Mode){const changed=line.value.mode!==mode;line.value.mode=mode;if(props.preserveLoadedStyle&&changed)applyModeDefaults(mode)}
 
 type TramStyle =
   | 'ANGLED'
@@ -49,10 +62,12 @@ type CustomTransportService = {
   name: string
   icon: string | null
   renderMode: Mode
+  catalogId?: string
 }
 
 type LineWithTransportService = Line & {
   transportService?: TransportService | null
+  catalogServiceIcon?: {service:string;image:string}
 
   customTransportService?:
     Partial<CustomTransportService>
@@ -280,11 +295,46 @@ const customServiceRenderMode =
         transportService.value
         === 'CUSTOM'
       ) {
-        line.value.mode = value
+        setModeFromControl(value)
       }
     },
   })
 
+const catalogueModes=ref(readTransportCatalog(localStorage))
+function refreshCatalogue(){catalogueModes.value=readTransportCatalog(localStorage)}
+onMounted(()=>{window.addEventListener('clu-transport-catalog-change',refreshCatalogue);window.addEventListener('storage',refreshCatalogue)})
+onBeforeUnmount(()=>{window.removeEventListener('clu-transport-catalog-change',refreshCatalogue);window.removeEventListener('storage',refreshCatalogue)})
+const catalogueChoices=computed(()=>{
+  const choices=[...MODES.map(m=>({id:builtinModeKey(m.value),label:t(m.label),mode:m.value,kind:'mode',icon:catalogueModes.value.find(x=>x.id===builtinModeKey(m.value))?.icon??null})),...CATALOG_SERVICES.filter(s=>!['CDGVAL','ORLYVAL','ROISSYBUS','ORLYBUS'].includes(s.id)||s.id===transportService.value).map(s=>({id:serviceKey(s.id),label:s.name,mode:s.mode as Mode,kind:'service',icon:catalogueModes.value.find(x=>x.id===serviceKey(s.id))?.icon??CATALOG_SERVICE_ICONS[s.id]})),...catalogueModes.value.filter(m=>!isCatalogOverride(m.id)).map(m=>({id:m.id,label:m.name,mode:m.renderMode,kind:'custom',icon:transportIcon(m)}))]
+  const current=(line.value as LineWithTransportService).customTransportService
+  if(transportService.value==='CUSTOM'&&current&&!choices.some(c=>c.id===current.catalogId)){choices.push({id:current.catalogId??'legacy:custom',label:current.name||'Service personnalisé',mode:current.renderMode??line.value.mode??'TRAIN',kind:'legacy',icon:current.icon??null})}
+  if(line.value.mode&&!transportService.value&&!choices.some(c=>c.id===builtinModeKey(line.value.mode!)))choices.push({id:builtinModeKey(line.value.mode),label:line.value.mode,mode:line.value.mode,kind:'mode',icon:null})
+  return choices
+})
+const currentCatalogueId=computed(()=>{
+ const service=transportService.value
+ if(service==='CUSTOM')return (line.value as LineWithTransportService).customTransportService?.catalogId??'legacy:custom'
+ return service?serviceKey(service):line.value.mode?builtinModeKey(line.value.mode):null
+})
+const indexCatalogueId=computed(()=>currentCatalogueId.value?.startsWith('mode:')?null:currentCatalogueId.value)
+function applyCatalogueChoice(id:string|null){
+ const option=catalogueChoices.value.find(c=>c.id===id);if(!option||option.kind==='legacy')return
+ const target=line.value as LineWithTransportService,changed=currentCatalogueId.value!==id
+ if(changed){target.index=null;setModeFromControl(option.mode)}
+ if(option.kind==='mode'){
+  delete target.catalogServiceIcon
+  transportService.value=null
+  const override=catalogueModes.value.find(x=>x.id===option.id)?.icon
+  if(override){target.customModePictograms??={};target.customModePictograms[option.mode]={image:override}}
+ }else if(option.kind==='service'){
+  const service=option.id.slice(8) as TransportService;const override=catalogueModes.value.find(x=>x.id===option.id)?.icon
+  if(override)target.catalogServiceIcon={service,image:override};else if(changed)delete target.catalogServiceIcon
+  transportService.value=service
+ }else{
+  delete target.catalogServiceIcon
+  target.customTransportService={name:option.label,icon:option.icon,renderMode:option.mode,catalogId:option.id};transportService.value='CUSTOM'
+ }
+}
 const displayedTransportMode =
   computed<Mode | null>(() => {
     if (transportService.value) {
@@ -363,7 +413,7 @@ function setTransportMode(
 
   transportService.value = null
 
-  line.value.mode = mode
+  setModeFromControl(mode)
 }
 
 function setTransportService(
@@ -387,8 +437,7 @@ function setTransportService(
     const custom =
       ensureCustomTransportService()
 
-    line.value.mode =
-      custom.renderMode
+    setModeFromControl(custom.renderMode)
 
     transportService.value =
       'CUSTOM'
@@ -408,8 +457,7 @@ function setTransportService(
     return
   }
 
-  line.value.mode =
-    option.renderMode
+  setModeFromControl(option.renderMode)
 
   transportService.value =
     normalizedSelection
@@ -482,6 +530,7 @@ const stopSuggestionsEnabled =
 const emit = defineEmits<{
   openCustomMapSize: []
   openCustomLineThickness: []
+  openCrop: []
 }>()
 
 const tramStyle =
@@ -503,6 +552,10 @@ const tramStyle =
     },
   })
 
+const angleOptions=[{value:-30,label:'Normal · −30°'},{value:0,label:'Horizontal · 0°'},{value:-45,label:'Diagonal · −45°'},{value:-60,label:'Incliné · −60°'},{value:-90,label:'Vertical · −90°'},{value:'custom',label:'Personnalisé'}]
+const customAngle=ref(false)
+const angleChoice=computed({get:()=>customAngle.value||!STOP_ANGLES.includes(stopNameAngle(line.value) as typeof STOP_ANGLES[number])?'custom':stopNameAngle(line.value),set:(value:number|string)=>{customAngle.value=value==='custom';if(value!=='custom'){line.value.stopNameAngle=normalizeStopAngle(value);(line.value as Line&{tramStyle?:TramStyle}).tramStyle=value===0?'HORIZONTAL':'ANGLED'}}})
+const angleValue=computed({get:()=>stopNameAngle(line.value),set:(v:number)=>{line.value.stopNameAngle=normalizeStopAngle(v);(line.value as Line&{tramStyle?:TramStyle}).tramStyle=line.value.stopNameAngle===0?'HORIZONTAL':'ANGLED'}})
 const mapFontFamily =
   computed<MapFontFamily>({
     get: () =>
@@ -518,7 +571,7 @@ const mapFontFamily =
 watch(
   () => line.value.mode,
   (val) => {
-    if (!val) {
+    if (!val || props.preserveLoadedStyle) {
       return
     }
 
@@ -578,350 +631,18 @@ function setTramStyle(
 
       <div class="section-content">
         <div class="setting-field">
-          <label class="setting-label">
-            {{ $t('ui.properties.mode') }}
-          </label>
-
-          <ModeSelect
-            :model-value="
-              displayedTransportMode
-            "
-            @update:model-value="
-              setTransportMode
-            "
-          />
-
-          <span
-            v-if="transportService"
-            class="setting-description"
-          >
-            {{ $t('ui.general_settings.mode_managed_before') }}
-            {{
-              getTransportServiceLabel(
-                serviceSelection,
-              )
-            }}.
-
-            {{ $t('ui.general_settings.mode_managed_after') }}
-          </span>
-        </div>
-
-        <div class="setting-field">
-          <label class="setting-label">
-            {{ $t('ui.properties.index') }}
-          </label>
-
-          <IndexSelect
-            v-model="line.index"
-            :mode="line.mode"
-            @update-color="updateColor"
-          />
-        </div>
-
-        <div
-          v-if="!transportService"
-          class="setting-field"
-        >
-          <label class="setting-label">
-            {{ $t('ui.general_settings.color_code') }}
-          </label>
-
-          <ColorSelect
-            v-model="line.color"
-          />
-        </div>
-
-        <div class="identity-separator">
-          <span>{{ $t('ui.general_settings.or') }}</span>
-        </div>
-
-        <div class="setting-field">
-          <label class="setting-label">
-            {{ $t('ui.general_settings.transport_service') }}
-          </label>
-
-          <Select
-            :model-value="
-              serviceSelection
-            "
-            :options="
-              transportServiceOptions
-            "
-            option-label="label"
-            option-value="value"
-            class="
-              w-full
-              transport-service-select
-            "
-            @update:model-value="
-              setTransportService
-            "
-          >
-            <template #value="slotProps">
-              <div
-                class="
-                  transport-service-option
-                  transport-service-option-value
-                "
-              >
-                <div
-                  v-if="
-                    getTransportServiceIcon(
-                      slotProps.value,
-                    )
-                  "
-                  class="
-                    transport-service-icon-box
-                  "
-                >
-                  <img
-                    :src="
-                      getTransportServiceIcon(
-                        slotProps.value,
-                      )
-                      ?? undefined
-                    "
-                    class="
-                      transport-service-icon
-                    "
-                    alt=""
-                    aria-hidden="true"
-                  >
-                </div>
-
-                <div
-                  v-else-if="
-                    slotProps.value
-                    === 'CUSTOM'
-                  "
-                  class="
-                    transport-service-icon-box
-                  "
-                >
-                  <i
-                    class="
-                      i-tabler-sparkles
-                      transport-service-fallback-icon
-                    "
-                  />
-                </div>
-
-                <span
-                  class="
-                    transport-service-label
-                  "
-                >
-                  {{
-                    getTransportServiceLabel(
-                      slotProps.value,
-                    )
-                  }}
-                </span>
-              </div>
-            </template>
-
-            <template #option="slotProps">
-              <div
-                class="
-                  transport-service-option
-                "
-              >
-                <div
-                  v-if="
-                    getTransportServiceIcon(
-                      slotProps.option.value,
-                    )
-                  "
-                  class="
-                    transport-service-icon-box
-                  "
-                >
-                  <img
-                    :src="
-                      getTransportServiceIcon(
-                        slotProps.option.value,
-                      )
-                      ?? undefined
-                    "
-                    class="
-                      transport-service-icon
-                    "
-                    alt=""
-                    aria-hidden="true"
-                  >
-                </div>
-
-                <div
-                  v-else-if="
-                    slotProps.option.value
-                    === 'CUSTOM'
-                  "
-                  class="
-                    transport-service-icon-box
-                  "
-                >
-                  <i
-                    class="
-                      i-tabler-sparkles
-                      transport-service-fallback-icon
-                    "
-                  />
-                </div>
-
-                <div
-                  v-else
-                  class="
-                    transport-service-icon-box
-                    transport-service-icon-box-empty
-                  "
-                />
-
-                <span
-                  class="
-                    transport-service-label
-                  "
-                >
-                  {{
-                    slotProps.option.value
-                    === 'CUSTOM'
-                      ? $t('ui.general_settings.service_custom')
-                      : slotProps.option.label
-                  }}
-                </span>
-              </div>
-            </template>
+          <label class="setting-label">{{ $t('ui.properties.mode') }}</label>
+          <Select :model-value="currentCatalogueId" :options="catalogueChoices" option-label="label" option-value="id" class="w-full" @update:model-value="applyCatalogueChoice">
+            <template #value="{value}"><div v-if="catalogueChoices.find(c=>c.id===value)" class="transport-service-option"><img v-if="catalogueChoices.find(c=>c.id===value)?.icon" :src="catalogueChoices.find(c=>c.id===value)?.icon||undefined" class="transport-service-icon" alt=""><Mode v-else :mode="catalogueChoices.find(c=>c.id===value)?.mode??null" catalog/><span>{{catalogueChoices.find(c=>c.id===value)?.label}}</span></div><span v-else>{{ $t('components.mode_select.placeholder') }}</span></template>
+            <template #option="{option}"><div class="transport-service-option"><img v-if="option.icon" :src="option.icon" class="transport-service-icon" alt=""><Mode v-else :mode="option.mode" catalog/><span>{{option.label}}</span></div></template>
           </Select>
-
-          <span class="setting-description">
-            {{ selectedServiceOption.description }}
-          </span>
         </div>
-
-        <div
-          v-if="
-            transportService === 'CUSTOM'
-          "
-          class="custom-service-card"
-        >
-          <div class="custom-service-title">
-            <i
-              class="
-                i-tabler-adjustments-star
-              "
-            />
-
-            <span>
-              {{ $t('ui.general_settings.custom_service_title') }}
-            </span>
-          </div>
-
-          <div class="setting-field">
-            <label class="setting-label">
-              {{ $t('ui.general_settings.custom_service_name') }}
-            </label>
-
-            <InputText
-              v-model="customServiceName"
-              :placeholder="$t('ui.general_settings.custom_service_placeholder')"
-            />
-          </div>
-
-          <div class="setting-field">
-            <label class="setting-label">
-              {{ $t('ui.general_settings.custom_service_pictogram') }}
-            </label>
-
-            <div
-              v-if="customServiceIcon"
-              class="
-                custom-service-icon-preview
-              "
-            >
-              <img
-                :src="customServiceIcon"
-                alt=""
-              >
-
-              <Button
-                type="button"
-                icon="i-tabler-trash"
-                severity="danger"
-                text
-                rounded
-                :title="$t('ui.general_settings.remove_pictogram')"
-                @click="
-                  removeCustomServiceIcon()
-                "
-              />
-            </div>
-
-            <label
-              class="
-                custom-service-upload-button
-              "
-            >
-              <i class="i-tabler-upload" />
-
-              <span>
-                {{
-                  customServiceIcon
-                    ? $t('ui.general_settings.change_pictogram')
-                    : $t('ui.general_settings.add_pictogram')
-                }}
-              </span>
-
-              <input
-                type="file"
-                accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp"
-                @change="
-                  selectCustomServiceIcon
-                "
-              >
-            </label>
-
-            <span class="setting-description">
-              {{ $t('ui.general_settings.custom_service_image_hint') }}
-            </span>
-          </div>
-
-          <div class="setting-field">
-            <label class="setting-label">
-              {{ $t('ui.general_settings.render_type') }}
-            </label>
-
-            <Select
-              v-model="
-                customServiceRenderMode
-              "
-              :options="
-                customServiceRenderOptions
-              "
-              option-label="label"
-              option-value="value"
-              class="w-full"
-            />
-
-            <span class="setting-description">
-              {{ $t('ui.general_settings.render_type_hint') }}
-            </span>
-          </div>
-        </div>
-
-        <div
-          v-if="transportService"
-          class="setting-field"
-        >
-          <label class="setting-label">
-            {{ $t('ui.general_settings.color_code') }}
-          </label>
-
-          <ColorSelect
-            v-model="line.color"
-          />
-        </div>
+        <div class="setting-field"><label class="setting-label">{{ $t('ui.properties.index') }}</label><IndexSelect v-model="line.index" :mode="line.mode" :catalog-id="indexCatalogueId" @update-color="updateColor"/></div>
+        <div class="setting-field"><label class="setting-label">{{ $t('ui.general_settings.color_code') }}</label><ColorSelect v-model="line.color"/></div>
       </div>
     </section>
 
+    <template v-if="!serviceOnly">
     <section class="settings-section">
       <div class="section-header">
         <div class="section-icon">
@@ -1015,64 +736,10 @@ function setTramStyle(
           </span>
         </div>
 
-        <div
-          v-if="
-            line.mode === 'TRAM'
-          "
-          class="setting-field"
-        >
-          <span class="setting-label">
-            {{ $t('ui.general_settings.tram_style') }}
-          </span>
-
-          <div class="segmented-control">
-            <button
-              type="button"
-              class="segment-button"
-              :class="{
-                selected:
-                  tramStyle
-                  === 'ANGLED',
-              }"
-              @click="
-                setTramStyle('ANGLED')
-              "
-            >
-              {{ $t('ui.general_settings.tram_angled') }}
-            </button>
-
-            <button
-              type="button"
-              class="segment-button"
-              :class="{
-                selected:
-                  tramStyle
-                  === 'HORIZONTAL',
-              }"
-              @click="
-                setTramStyle(
-                  'HORIZONTAL',
-                )
-              "
-            >
-              {{ $t('ui.general_settings.tram_horizontal') }}
-            </button>
-          </div>
-
-          <span class="setting-description">
-            <template
-              v-if="
-                tramStyle
-                === 'ANGLED'
-              "
-            >
-              {{ $t('ui.general_settings.tram_angled_hint') }}
-            </template>
-
-            <template v-else>
-              {{ $t('ui.general_settings.tram_horizontal_hint') }}
-            </template>
-          </span>
+        <div class="setting-field">
+          <label class="setting-label">Angle des noms d’arrêts</label>
+          <Select v-model="angleChoice" :options="angleOptions" option-value="value" option-label="label" class="w-full"/>
+          <label v-if="angleChoice==='custom'" class="setting-description">Angle : {{angleValue}}° <input type="range" min="-90" max="90" step="1" v-model.number="angleValue"/><input type="number" min="-90" max="90" step="1" v-model.number="angleValue"/></label>
         </div>
 
         <div class="setting-field">
@@ -1333,9 +1000,11 @@ function setTramStyle(
               )
             "
           />
+          <button type="button" class="clu-crop-button" @click="emit('openCrop')"><i class="i-tabler-crop"/> {{$clu('Rogner','Crop')}}</button>
         </div>
       </div>
     </section>
+    </template>
   </div>
 </template>
 

@@ -68,7 +68,7 @@ const customIndex = computed<CustomLineIndexDescription>(() => {
 })
 
 const hasCustomImage = computed(() =>
-  isCustom(index) && Boolean(customIndex.value.image),
+  isCustom(index) && Boolean(customIndex.value.image||customIndex.value.visual),
 )
 </script>
 
@@ -114,6 +114,7 @@ const hasCustomImage = computed(() =>
       :suffix="customIndex.suffix"
       :color="customIndex.color"
       :image="customIndex.image"
+      :visual="customIndex.visual"
     />
   </div>
 </template>

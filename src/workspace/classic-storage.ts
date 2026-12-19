@@ -1,0 +1,11 @@
+import { openLocalDatabase } from '../../core/indexed-db.ts'
+import { parseClassicState, type ClassicState } from '../../core/classic/state.ts'
+export { CLASSIC_KEY, parseClassicState, migrateClassicLibrary, type ClassicState } from '../../core/classic/state.ts'
+function openDatabase(): Promise<IDBDatabase> { return openLocalDatabase('clu-classic-v2', 'workspace') }
+export async function readClassicState():Promise<ClassicState|undefined>{const db=await openDatabase();try{return await new Promise((resolve,reject)=>{const r=db.transaction('workspace','readonly').objectStore('workspace').get('state');r.onsuccess=()=>{try{resolve(r.result===undefined?undefined:parseClassicState(r.result))}catch(e){reject(e)}};r.onerror=()=>reject(r.error)})}finally{db.close()}}
+export async function writeClassicState(state:ClassicState):Promise<void>{const value=parseClassicState(JSON.parse(JSON.stringify(state)));const db=await openDatabase();try{await new Promise<void>((resolve,reject)=>{const t=db.transaction('workspace','readwrite');t.objectStore('workspace').put(value,'state');t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(t.error)})}finally{db.close()}}
+
+import {parseModeWorkspaces,type ModeWorkspaces} from '../../core/classic/mode-workspaces.ts'
+/** New key in the existing profile database; the R8 state stays intact as a recovery copy. */
+export async function readModeWorkspaces():Promise<ModeWorkspaces|undefined>{const db=await openDatabase();try{return await new Promise((resolve,reject)=>{const r=db.transaction('workspace','readonly').objectStore('workspace').get('mode-workspaces');r.onsuccess=()=>{try{resolve(r.result===undefined?undefined:parseModeWorkspaces(r.result))}catch(e){reject(e)}};r.onerror=()=>reject(r.error)})}finally{db.close()}}
+export async function writeModeWorkspaces(state:ModeWorkspaces|string):Promise<void>{const value=parseModeWorkspaces(JSON.parse(typeof state==='string'?state:JSON.stringify(state)));const db=await openDatabase();try{await new Promise<void>((resolve,reject)=>{const t=db.transaction('workspace','readwrite');t.objectStore('workspace').put(value,'mode-workspaces');t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(t.error)})}finally{db.close()}}

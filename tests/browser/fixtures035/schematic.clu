@@ -1,0 +1,29 @@
+{
+  "format": "clu-classic",
+  "schema": 2,
+  "version": "1.0.0",
+  "presetBased": false,
+  "line": {
+    "mode": null,
+    "index": null,
+    "color": "#ab12cd",
+    "lineThickness": "0.375",
+    "lineStyle": "PLAIN",
+    "dotsColorPolicy": "INHERIT",
+    "fullyAccessible": false,
+    "frameTerminusNames": true,
+    "fontFamily": "PARISINE",
+    "mapSize": 15,
+    "topology": [
+      {
+        "id": "1",
+        "$lineSection": {
+          "elements": []
+        }
+      }
+    ],
+    "annotations": [],
+    "customModePictograms": {}
+  },
+  "customIndices": []
+}

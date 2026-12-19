@@ -13,11 +13,7 @@ const active = ref(false)
     </div>
 
     <VueDraggable
-      class="receiver" :model-value="[]" group="sectionElements" :sort="false" draggable="."
-      @dragenter="active = true" @dragleave="active = false" @drop="active = false"
-    />
-    <VueDraggable
-      class="receiver" :model-value="[]" group="branchElements" :sort="false" draggable="."
+      class="receiver" :model-value="[]" :group="{name:'trash',put:(_to:any,from:any)=>['sectionElements','branchElements'].includes(from.options.group?.name),pull:false}" :sort="false" draggable="."
       @dragenter="active = true" @dragleave="active = false" @drop="active = false"
     />
   </div>
@@ -36,7 +32,7 @@ const active = ref(false)
   align-items: center;
 
   transition: background-color .2s ease, border-color .2s ease, color .2s ease;
-  &.active {
+  &.active, &.free-rail-trash-hover {
     background-color: var(--p-red-500);
     border-color: var(--p-red-700);
     border-style: solid;

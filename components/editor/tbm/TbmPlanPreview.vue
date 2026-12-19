@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « TBM — BORDEAUX » (lecture seule)
@@ -1530,7 +1533,7 @@ function leaderPath(model: StopModel) {
       class="tbm-credit"
       :style="{ left: `${SIDEBAR_W + 2}em` }"
     >
-      <span>Aperçu CLU inspiré des fiches de ligne TBM — document non officiel</span>
+      <span>{{ signature }} · Inspiré des fiches de ligne TBM — document non officiel</span>
     </div>
   </div>
 </template>

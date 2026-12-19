@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useDocumentSignature } from '~/composables/useDocumentSignature'
+const signature = useDocumentSignature()
+
 /*
  * =========================================================
  * APERÇU « ILÉVIA — LILLE » (lecture seule)
@@ -1575,7 +1578,7 @@ function rowKey(row: ItemGroup[], index: number) {
     </template>
 
     <div class="ilv-credit">
-      Aperçu CLU inspiré des plans de ligne ilévia — document non officiel
+      {{ signature }} · Inspiré des plans de ligne ilévia — document non officiel
     </div>
   </div>
 </template>

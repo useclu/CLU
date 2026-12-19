@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { isMobile } from '@basitcodeenv/vue3-device-detect'
+import { isMobile } from '~/src/app/device'
 import { useLocalStorage } from '@vueuse/core'
 import { ref } from 'vue'
 import usePdfExportMap from '~/composables/usePdfExportMap'

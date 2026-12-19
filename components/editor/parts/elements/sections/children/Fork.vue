@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { editorLayoutRect } from '~/utils/editorViewportZoom'
+import { editorLayoutRect } from '~/core/schematic/editorViewportZoom'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import leftArrow from '~/assets/svg/left-arrow.svg'
 import rightArrow from '~/assets/svg/right-arrow.svg'
@@ -967,7 +967,7 @@ function measureRenderedSourcePrimaryLineGapEm():
   }
 
   const sourceBranch =
-    document.querySelector<HTMLElement>(
+    (el.value?.closest('.editor-map-surface') ?? document).querySelector<HTMLElement>(
       `.branch-wrapper[data-branch-id="${CSS.escape(sourceBranchId)}"]`,
     )
 
@@ -1399,7 +1399,7 @@ function sourceBranchElement():
     return null
   }
 
-  return document.querySelector<HTMLElement>(
+  return (el.value?.closest('.editor-map-surface') ?? document).querySelector<HTMLElement>(
     `.branch-wrapper[data-branch-id="${CSS.escape(sourceBranchId)}"]`,
   )
 }
@@ -1558,7 +1558,7 @@ function findNearestRail(
 
   if (sourceBranchId) {
     const exactBranch =
-      document.querySelector<HTMLElement>(
+      (el.value?.closest('.editor-map-surface') ?? document).querySelector<HTMLElement>(
         `.branch-wrapper[data-branch-id="${CSS.escape(sourceBranchId)}"]`,
       )
 
@@ -1595,7 +1595,7 @@ function findNearestRail(
       localCandidates.length > 0
         ? localCandidates
         : Array.from(
-            document.querySelectorAll<SVGGElement>(
+            (el.value?.closest('.editor-map-surface') ?? document).querySelectorAll<SVGGElement>(
               selector,
             ),
           )
@@ -1680,7 +1680,7 @@ function findInputRail(
 
   if (sourceBranchId) {
     const exactBranch =
-      document.querySelector<HTMLElement>(
+      (el.value?.closest('.editor-map-surface') ?? document).querySelector<HTMLElement>(
         `.branch-wrapper[data-branch-id="${CSS.escape(sourceBranchId)}"]`,
       )
 
@@ -2367,7 +2367,7 @@ function externalParallelBranchesRoot():
     return null
   }
 
-  return document.querySelector<HTMLElement>(
+  return (el.value?.closest('.editor-map-surface') ?? document).querySelector<HTMLElement>(
     `[data-parallel-branches-id="${CSS.escape(pair.id)}"]`,
   )
 }
@@ -3152,7 +3152,7 @@ function getY(value: number) {
 }
 
 /*
- * Tracé historique de BULB.
+ * Tracé historique de CLU.
  * On le conserve tel quel.
  */
 function getOriginalPath(
